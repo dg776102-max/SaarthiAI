@@ -93,4 +93,22 @@ async function generate({ prompt, signal, log = () => {}, env = process.env, fet
   throw Object.assign(new Error(msg), { cloudflare: true });
 }
 
-module.exports = { config, generate, localEnhance, sizeFor, DEFAULT_MODELS };
+// Startup self-test: confirms this computer can reach Cloudflare and that the token is valid (this does not use any free allowance).
+async function check({ env = process.env, fetchImpl = fetch } = {}) {
+  const cfg = config(env);
+  if (!cfg.ready) return { ok: false, reason: 'not set up (add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to .env)' };
+  let lastReason = '';
+  for (const path of ['/user/tokens/verify', `/accounts/${cfg.accountId}/tokens/verify`]) {
+    try {
+      const res = await fetchImpl(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(10000) });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && data.success !== false) return { ok: true };
+      lastReason = data && data.errors && data.errors[0] && data.errors[0].message || `HTTP ${res.status}`;
+    } catch (e) {
+      return { ok: false, reason: 'cannot reach Cloudflare from this computer (' + String(e && (e.cause && e.cause.code || e.message) || e).slice(0, 80) + '). Check the internet connection or firewall.' };
+    }
+  }
+  return { ok: false, reason: 'Cloudflare refused the token: ' + lastReason };
+}
+
+module.exports = { config, generate, check, localEnhance, sizeFor, DEFAULT_MODELS };

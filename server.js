@@ -2061,6 +2061,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
+  cloudflare.check().then(r => console.log(r.ok ? 'Saarthi Imagine: Cloudflare reached, token OK (pictures are ready)' : 'Saarthi Imagine: ' + r.reason)).catch(() => {});
   console.log(`AI: ${AI_READY ? 'configured' : 'not configured'} | Web search: ${FREE_SEARCH ? 'Ollama (same key, with free backups)' : 'off'} | API keys: ${AI_KEYS.length} | Email: ${hasSmtp ? 'configured' : 'not configured'}`);
   if (ENV_FALLBACK_FILE) console.warn(`! Settings were read from "${ENV_FALLBACK_FILE}". Please rename that file to exactly ".env" (a dot, then env, no extension).`);
   if (AI_READY) {
