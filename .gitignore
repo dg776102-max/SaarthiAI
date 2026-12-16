@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+db.json
+generated/
+node_modules/
+*.log

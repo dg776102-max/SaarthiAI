@@ -397,6 +397,9 @@ async function reviewUrl(rawUrl, opts = {}) {
       result.description = metaContent(html, 'description') || metaContent(html, 'og:description');
       result.siteName = metaContent(html, 'og:site_name');
       result.language = (/<html\b[^>]*\blang\s*=\s*["']?([\w-]+)/i.exec(html) || [])[1] || '';
+      if (/(^|\.)(instagram|facebook|fb)\.(com|watch)$/i.test(finalU.hostname) && !result.description) {
+        result.notes.push('Instagram and Facebook usually show a login page to automatic readers, so the post text could not be read. Paste the caption or comments here as text and I will review them.');
+      }
       if (VIDEO_HOSTS.test(finalU.hostname)) {
         const v = await readVideo(finalU, html);
         result.kind = 'video'; result.video = v;

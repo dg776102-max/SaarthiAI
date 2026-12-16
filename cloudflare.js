@@ -1,0 +1,89 @@
+'use strict';
+/*
+ * Saarthi Imagine: real picture generation with Cloudflare Workers AI (free daily allowance, no card needed).
+ * Set in .env:   CLOUDFLARE_ACCOUNT_ID=...   CLOUDFLARE_API_TOKEN=...   (token needs the "Workers AI" permission)
+ * Only models from the free-tier list below are used. If one fails, the next one is tried.
+ */
+const DEFAULT_MODELS = [
+  '@cf/black-forest-labs/flux-1-schnell',
+  '@cf/bytedance/stable-diffusion-xl-lightning',
+  '@cf/stabilityai/stable-diffusion-xl-base-1.0',
+  '@cf/lykon/dreamshaper-8-lcm'
+];
+
+function config(env = process.env) {
+  const accountId = String(env.CLOUDFLARE_ACCOUNT_ID || env.CF_ACCOUNT_ID || '').trim();
+  const token = String(env.CLOUDFLARE_API_TOKEN || env.CF_API_TOKEN || '').trim();
+  const base = String(env.CF_API_BASE || 'https://api.cloudflare.com/client/v4').replace(/\/+$/, '');
+  const models = String(env.CF_IMAGE_MODELS || '').split(/[,\n]/).map(s => s.trim()).filter(m => /^@cf\/[\w./-]+$/.test(m));
+  return { accountId, token, base, models: models.length ? models : DEFAULT_MODELS, ready: /^[0-9a-f]{32}$/i.test(accountId) && token.length > 20 };
+}
+
+function sizeFor(prompt) {
+  const t = String(prompt || '').toLowerCase();
+  if (/\b(portrait|vertical|phone wallpaper|9:16|poster|story|reel)\b/.test(t)) return { width: 768, height: 1024, label: 'portrait' };
+  if (/\b(landscape|wide|banner|widescreen|16:9|desktop wallpaper|cinematic|thumbnail)\b/.test(t)) return { width: 1024, height: 576, label: 'wide' };
+  return { width: 1024, height: 1024, label: 'square' };
+}
+
+// Quick, no-AI prompt upgrade used when the Ollama writer is unavailable.
+function localEnhance(prompt) {
+  const p = String(prompt || '').replace(/\s+/g, ' ').trim();
+  const has = re => re.test(p);
+  const bits = [p.replace(/[.\s]+$/, '')];
+  if (!has(/\b(style|painting|photo|render|illustration|anime|cartoon|3d|sketch|watercolor|pixel|realistic)\b/i)) bits.push('highly detailed digital illustration, rich textures, sharp focus');
+  if (!has(/\b(light|lighting|sunset|sunrise|neon|glow|moonlight|studio)\b/i)) bits.push('cinematic lighting, soft depth of field');
+  if (!has(/\b(color|colour|palette|vibrant|pastel|dark|bright)\b/i)) bits.push('balanced vibrant colour palette');
+  bits.push('well composed, professional quality, no text, no watermark');
+  return bits.join(', ');
+}
+
+async function runOne({ cfg, model, prompt, size, signal, fetchImpl = fetch }) {
+  const url = `${cfg.base}/accounts/${cfg.accountId}/ai/run/${model}`;
+  const isFlux = /flux/i.test(model);
+  const body = isFlux ? { prompt, steps: 6 } : { prompt, width: size.width, height: size.height, num_steps: /lightning/i.test(model) ? 6 : /lcm/i.test(model) ? 8 : 20 };
+  const res = await fetchImpl(url, { method: 'POST', headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+  const type = res.headers.get('content-type') || '';
+  if (/^image\//i.test(type)) {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!res.ok || buf.length < 500) throw new Error(`Cloudflare returned an empty picture (HTTP ${res.status}).`);
+    return { buffer: buf, ext: /jpe?g/i.test(type) ? 'jpg' : 'png' };
+  }
+  let data = null;
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok || !data || data.success === false) {
+    const msg = data && data.errors && data.errors[0] && data.errors[0].message || `HTTP ${res.status}`;
+    const e = new Error(String(msg).slice(0, 200)); e.status = res.status; throw e;
+  }
+  const b64 = data.result && (data.result.image || data.result.images && data.result.images[0]);
+  if (!b64 || typeof b64 !== 'string') throw new Error('Cloudflare did not return a picture.');
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length < 500) throw new Error('Cloudflare returned an empty picture.');
+  const ext = buf[0] === 0xff && buf[1] === 0xd8 ? 'jpg' : 'png';
+  return { buffer: buf, ext };
+}
+
+async function generate({ prompt, signal, log = () => {}, env = process.env, fetchImpl }) {
+  const cfg = config(env);
+  if (!cfg.ready) throw Object.assign(new Error('Cloudflare is not set up. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to your .env file and restart the server.'), { notConfigured: true });
+  const size = sizeFor(prompt);
+  let lastErr = null;
+  for (const model of cfg.models) {
+    try {
+      const out = await runOne({ cfg, model, prompt, size, signal, fetchImpl });
+      return { ...out, model, size };
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      lastErr = e;
+      log(`${model}: ${String(e && e.message || e).slice(0, 160)}`);
+      if (e && (e.status === 401 || e.status === 403)) break; // wrong token/permission: other models will not help
+    }
+  }
+  const msg = lastErr && lastErr.status === 401 || lastErr && lastErr.status === 403
+    ? 'Cloudflare refused the token. Check that it has the "Workers AI" permission and that the Account ID is correct.'
+    : lastErr && /limit|quota|neurons|capacity/i.test(String(lastErr.message)) ? 'Today\'s free Cloudflare image allowance is used up. It resets daily; try again later.'
+    : 'Cloudflare could not make the picture just now: ' + String(lastErr && lastErr.message || 'unknown error').slice(0, 160);
+  throw Object.assign(new Error(msg), { cloudflare: true });
+}
+
+module.exports = { config, generate, localEnhance, sizeFor, DEFAULT_MODELS };
