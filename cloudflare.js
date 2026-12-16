@@ -11,9 +11,16 @@ const DEFAULT_MODELS = [
   '@cf/lykon/dreamshaper-8-lcm'
 ];
 
+// Finds the Cloudflare settings even if they were saved under a slightly different name (CLOUDFLARE_ACCOUNT_ID, CF_ACCOUNT_ID,
+// CLOUDFLARE_ACCOUNT, ACCOUNT_ID, CLOUDFLARE_API_TOKEN, CF_API_TOKEN, CLOUDFLARE_TOKEN, CLOUDFLARE_API_KEY ...).
+function pick(env, exact, test) {
+  for (const k of exact) if (String(env[k] || '').trim()) return String(env[k]).trim();
+  for (const k of Object.keys(env)) if (/cloudflare|(^|_)cf(_|$)|workers_?ai/i.test(k) && test(k, String(env[k] || '').trim())) return String(env[k]).trim();
+  return '';
+}
 function config(env = process.env) {
-  const accountId = String(env.CLOUDFLARE_ACCOUNT_ID || env.CF_ACCOUNT_ID || '').trim();
-  const token = String(env.CLOUDFLARE_API_TOKEN || env.CF_API_TOKEN || '').trim();
+  const accountId = pick(env, ['CLOUDFLARE_ACCOUNT_ID', 'CF_ACCOUNT_ID', 'CLOUDFLARE_ACCOUNT', 'ACCOUNT_ID'], (k, v) => /^[0-9a-f]{32}$/i.test(v));
+  const token = pick(env, ['CLOUDFLARE_API_TOKEN', 'CF_API_TOKEN', 'CLOUDFLARE_TOKEN', 'CLOUDFLARE_API_KEY', 'CF_TOKEN'], (k, v) => /token|key|secret/i.test(k) && v.length > 20 && !/^[0-9a-f]{32}$/i.test(v));
   const base = String(env.CF_API_BASE || 'https://api.cloudflare.com/client/v4').replace(/\/+$/, '');
   const models = String(env.CF_IMAGE_MODELS || '').split(/[,\n]/).map(s => s.trim()).filter(m => /^@cf\/[\w./-]+$/.test(m));
   return { accountId, token, base, models: models.length ? models : DEFAULT_MODELS, ready: /^[0-9a-f]{32}$/i.test(accountId) && token.length > 20 };
