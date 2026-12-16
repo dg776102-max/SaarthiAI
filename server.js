@@ -1207,8 +1207,8 @@ async function handleChat(req, res, body) {
       if (!upgraded) upgraded = cloudflare.localEnhance(before ? `${before}. ${idea}` : idea);
       upgraded = upgraded.slice(0, 1400);
       task.done('enhance', how === 'AI' ? 'Prompt upgraded by the AI' : 'Prompt upgraded', [oneLine(upgraded, 200)]);
-      streamEvent(res, { chunk: `**Upgraded prompt**\n\n> ${upgraded}\n\n` });
-      assistantText = `**Upgraded prompt**\n\n> ${upgraded}\n\n`;
+      streamEvent(res, { chunk: `**Upgraded prompt**\n\n${upgraded}\n\n` });
+      assistantText = `**Upgraded prompt**\n\n${upgraded}\n\n`;
       task.start('paint', 'Sending it to the free Cloudflare image model');
       streamEvent(res, { imagePending: { shape: cloudflare.sizeFor(upgraded).label } });
       let made;
