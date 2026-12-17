@@ -1787,7 +1787,7 @@ const server = http.createServer(async (req, res) => {
     if (route === 'GET /api/health') {
       return json(res, 200, {
         ok: true, service: 'Saarthi AI backend', aiConfigured: AI_READY, searchConfigured: FREE_SEARCH, apiKeys: AI_KEYS.length, emailConfigured: hasSmtp,
-        aiStyle: AI_STYLE, imageGeneration: 'built-in', imagine: cloudflare.config().ready ? 'cloudflare' : 'not-set-up', coder: 'built-in', webSearch: FREE_SEARCH ? 'ollama' : 'off', twoStep: TWO_STEP,
+        aiStyle: AI_STYLE, imageGeneration: 'built-in', imagine: cloudflare.config().ready ? 'cloudflare' : 'not-set-up', imagineStatus: cloudflare.status(), coder: 'built-in', webSearch: FREE_SEARCH ? 'ollama' : 'off', twoStep: TWO_STEP,
         agentRun: AGENT_RUN ? { enabled: true, allow: AGENT_RUN_ALLOW, ...runner.capabilities(), pythonPath: undefined } : { enabled: false }
       });
     }

@@ -13,9 +13,10 @@ const DEFAULT_MODELS = [
 
 // Finds the Cloudflare settings even if they were saved under a slightly different name (CLOUDFLARE_ACCOUNT_ID, CF_ACCOUNT_ID,
 // CLOUDFLARE_ACCOUNT, ACCOUNT_ID, CLOUDFLARE_API_TOKEN, CF_API_TOKEN, CLOUDFLARE_TOKEN, CLOUDFLARE_API_KEY ...).
+const tidy = v => String(v == null ? '' : v).trim().replace(/^(?:[A-Z_]+=)?\s*["'`]+|["'`]+\s*$/g, '').replace(/\s+/g, '').trim();
 function pick(env, exact, test) {
-  for (const k of exact) if (String(env[k] || '').trim()) return String(env[k]).trim();
-  for (const k of Object.keys(env)) if (/cloudflare|(^|_)cf(_|$)|workers_?ai/i.test(k) && test(k, String(env[k] || '').trim())) return String(env[k]).trim();
+  for (const k of exact) if (tidy(env[k])) return tidy(env[k]);
+  for (const k of Object.keys(env)) if (/cloudflare|(^|_)cf(_|$)|workers_?ai/i.test(k) && test(k, tidy(env[k]))) return tidy(env[k]);
   return '';
 }
 function config(env = process.env) {
@@ -150,4 +151,10 @@ async function check({ env = process.env, fetchImpl = fetch } = {}) {
   return { ok: false, reason: 'Cloudflare would not let this token use Workers AI: ' + String(aiErr && aiErr.message || 'unknown error') };
 }
 
-module.exports = { config, generate, check, localEnhance, sizeFor, DEFAULT_MODELS };
+// Says what is missing without showing any secret (used by /api/health).
+function status(env = process.env) {
+  const c = config(env);
+  return { accountId: /^[0-9a-f]{32}$/i.test(c.accountId) ? 'ok' : c.accountId ? 'wrong format (must be 32 letters/digits)' : 'missing', token: c.token.length > 20 ? 'ok' : c.token ? 'too short' : 'missing' };
+}
+
+module.exports = { config, status, generate, check, localEnhance, sizeFor, DEFAULT_MODELS };
