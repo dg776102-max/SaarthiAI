@@ -13,7 +13,7 @@ const DEFAULT_MODELS = [
 
 // Finds the Cloudflare settings even if they were saved under a slightly different name (CLOUDFLARE_ACCOUNT_ID, CF_ACCOUNT_ID,
 // CLOUDFLARE_ACCOUNT, ACCOUNT_ID, CLOUDFLARE_API_TOKEN, CF_API_TOKEN, CLOUDFLARE_TOKEN, CLOUDFLARE_API_KEY ...).
-const tidy = v => String(v == null ? '' : v).trim().replace(/^(?:[A-Z_]+=)?\s*["'`]+|["'`]+\s*$/g, '').replace(/\s+/g, '').trim();
+const tidy = v => String(v == null ? '' : v).trim().replace(/^[A-Z][A-Z0-9_]*\s*=\s*/, '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, '').trim();
 function pick(env, exact, test) {
   for (const k of exact) if (tidy(env[k])) return tidy(env[k]);
   for (const k of Object.keys(env)) if (/cloudflare|(^|_)cf(_|$)|workers_?ai/i.test(k) && test(k, tidy(env[k]))) return tidy(env[k]);
