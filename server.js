@@ -2066,7 +2066,7 @@ server.listen(PORT, () => {
   if (ENV_FALLBACK_FILE) console.warn(`! Settings were read from "${ENV_FALLBACK_FILE}". Please rename that file to exactly ".env" (a dot, then env, no extension).`);
   if (AI_READY) {
     console.log(`AI provider: ${AI_STYLE === 'ollama' ? 'Ollama' : 'OpenAI-compatible'} at ${AI_STYLE === 'ollama' ? OLLAMA_ROOT : AI_BASE_URL}`);
-    console.log(`Models: ${MODELS.map(m => `${m.name} = ${m.imageCreator ? 'AI-drawn SVG (+ built-in painter backup)' : m.coder ? (m.apiModels.length ? m.apiModels.join(' → ') : 'auto-detected best coder model (+ built-in library backup)') : m.apiModels.join(' → ')}`).join(' | ')}`);
+    console.log(`Models: ${MODELS.map(m => `${m.name} = ${m.imageCreator ? 'AI-drawn SVG (+ built-in painter backup)' : m.coder ? (m.apiModels.length ? m.apiModels.join(' → ') : 'auto-detected best coder model (+ built-in library backup)') : m.cfImage ? 'Cloudflare free image models (' + cloudflare.config().models.map(x => x.split('/').pop()).join(', ') + ')' : m.apiModels.join(' → ')}`).join(' | ')}`);
     console.log(`Coder + Image Creator: use your Ollama models (auto-detected) with built-in backups | Backup keys: ${Math.max(0, AI_KEYS.length - 1)}`);
   } else {
     if (AI_STYLE === 'ollama') {

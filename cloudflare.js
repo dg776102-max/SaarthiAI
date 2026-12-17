@@ -59,8 +59,9 @@ async function runOne({ cfg, model, prompt, size, signal, fetchImpl = fetch }) {
   let data = null;
   try { data = await res.json(); } catch (_) {}
   if (!res.ok || !data || data.success === false) {
-    const msg = data && data.errors && data.errors[0] && data.errors[0].message || `HTTP ${res.status}`;
-    const e = new Error(String(msg).slice(0, 200)); e.status = res.status; throw e;
+    const first = data && data.errors && data.errors[0] || {};
+    const msg = first.message || `HTTP ${res.status}`;
+    const e = new Error(String(msg).slice(0, 200)); e.status = res.status; e.code = first.code; throw e;
   }
   const b64 = data.result && (data.result.image || data.result.images && data.result.images[0]);
   if (!b64 || typeof b64 !== 'string') throw new Error('Cloudflare did not return a picture.');
@@ -83,32 +84,70 @@ async function generate({ prompt, signal, log = () => {}, env = process.env, fet
       if (signal && signal.aborted) throw e;
       lastErr = e;
       log(`${model}: ${String(e && e.message || e).slice(0, 160)}`);
-      if (e && (e.status === 401 || e.status === 403)) break; // wrong token/permission: other models will not help
+      // 5035 = "this model needs a Workers Paid plan": skip it and try the next free model.
+      const paidOnly = e && e.code === 5035;
+      if (e && (e.status === 401 || e.status === 403) && !paidOnly) break; // wrong token/permission: other models will not help
     }
   }
-  const msg = lastErr && lastErr.status === 401 || lastErr && lastErr.status === 403
-    ? 'Cloudflare refused the token. Check that it has the "Workers AI" permission and that the Account ID is correct.'
-    : lastErr && /limit|quota|neurons|capacity/i.test(String(lastErr.message)) ? 'Today\'s free Cloudflare image allowance is used up. It resets daily; try again later.'
-    : 'Cloudflare could not make the picture just now: ' + String(lastErr && lastErr.message || 'unknown error').slice(0, 160);
+  const code = lastErr && lastErr.code;
+  const text = String(lastErr && lastErr.message || '');
+  const msg = code === 9109
+    ? 'This Cloudflare token is not allowed to use this account. In the Cloudflare dashboard, edit the token and set Account Resources to this account.'
+    : (lastErr && (lastErr.status === 401 || lastErr.status === 403))
+      ? 'Cloudflare refused the token. It needs the "Workers AI: Read" and "Workers AI: Edit" permissions (Read alone only lists models) for this account, and the Account ID must match.'
+      : /daily free allocation|neurons|quota/i.test(text) ? 'Today\'s free Cloudflare image allowance is used up. It resets daily; try again later.'
+      : /capacity/i.test(text) ? 'Cloudflare is busy right now (model capacity). Try again in a minute.'
+      : 'Cloudflare could not make the picture just now: ' + text.slice(0, 160);
   throw Object.assign(new Error(msg), { cloudflare: true });
 }
 
-// Startup self-test: confirms this computer can reach Cloudflare and that the token is valid (this does not use any free allowance).
+// Startup self-test: confirms this computer can reach Cloudflare and that the token can really use Workers AI.
+// It only reads (no picture is made here, so no free allowance is used).
 async function check({ env = process.env, fetchImpl = fetch } = {}) {
   const cfg = config(env);
   if (!cfg.ready) return { ok: false, reason: 'not set up (add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to .env)' };
-  let lastReason = '';
+
+  // 1. Is the token string accepted by Cloudflare? User tokens verify on /user/tokens/verify,
+  //    account tokens on /accounts/<id>/tokens/verify, so both are tried.
+  let tokenOk = false, tokenReason = '', scopeProblem = false;
   for (const path of ['/user/tokens/verify', `/accounts/${cfg.accountId}/tokens/verify`]) {
     try {
-      const res = await fetchImpl(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(10000) });
+      const res = await fetchImpl(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(12000) });
       const data = await res.json().catch(() => null);
-      if (res.ok && data && data.success !== false) return { ok: true };
-      lastReason = data && data.errors && data.errors[0] && data.errors[0].message || `HTTP ${res.status}`;
+      if (res.ok && data && data.success !== false) { tokenOk = true; break; }
+      const first = (data && data.errors && data.errors[0]) || {};
+      tokenReason = first.message || `HTTP ${res.status}`;
+      if (first.code === 9109) { scopeProblem = true; break; }
     } catch (e) {
       return { ok: false, reason: 'cannot reach Cloudflare from this computer (' + String(e && (e.cause && e.cause.code || e.message) || e).slice(0, 80) + '). Check the internet connection or firewall.' };
     }
   }
-  return { ok: false, reason: 'Cloudflare refused the token: ' + lastReason };
+
+  // 2. Can this token use Workers AI on this account? (a read: it lists models, it does not draw anything)
+  let aiErr = null;
+  try {
+    const res = await fetchImpl(`${cfg.base}/accounts/${cfg.accountId}/ai/models/search`, { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(12000) });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data && data.success !== false) return { ok: true };
+    if (res.status === 429) return { ok: true }; // busy right now, but the token was accepted
+    const first = (data && data.errors && data.errors[0]) || {};
+    aiErr = { status: res.status, code: first.code, message: first.message || `HTTP ${res.status}` };
+  } catch (e) {
+    if (!tokenOk) return { ok: false, reason: 'Cloudflare refused the token: ' + (tokenReason || 'unknown error') };
+    return { ok: true }; // the token verified fine; the extra read failed for another reason
+  }
+
+  if (aiErr && (aiErr.code === 9109 || scopeProblem)) {
+    return { ok: false, reason: 'this token is not allowed to use Account ' + cfg.accountId.slice(0, 6) + '… . In the Cloudflare dashboard, edit the token and set Account Resources to that account.' };
+  }
+  if (!tokenOk) {
+    // Cloudflare does not recognise this token at all (revoked, expired or rolled after it leaked).
+    return { ok: false, reason: 'Cloudflare refused the token: ' + (tokenReason || 'unknown error') + '. Create a new token with the "Workers AI: Read" and "Workers AI: Edit" permissions, put it in .env and restart.' };
+  }
+  if (aiErr && (aiErr.code === 10000 || /auth/i.test(aiErr.message))) {
+    return { ok: false, reason: 'the token is valid but Cloudflare refuses Workers AI with it (' + aiErr.message + '). Give it the "Workers AI: Read" and "Workers AI: Edit" permissions, then restart the server.' };
+  }
+  return { ok: false, reason: 'Cloudflare would not let this token use Workers AI: ' + String(aiErr && aiErr.message || 'unknown error') };
 }
 
 module.exports = { config, generate, check, localEnhance, sizeFor, DEFAULT_MODELS };

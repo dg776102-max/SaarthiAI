@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+env.txt
+.env.txt
 db.json
 generated/
 node_modules/
