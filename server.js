@@ -9,6 +9,7 @@ const { createOllamaClient, collectKeys, isKeyProblemText } = require('./ollama'
 const urlreview = require('./urlreview'); // read + safety-check links
 const youtube = require('./youtube');
 const runner = require('./runner');
+const persist = require('./persist');
 const cloudflare = require('./cloudflare'); // Saarthi Imagine: real pictures from Cloudflare Workers AI (free models) // YouTube / Shorts search and 'watching' (no API key)
 const svgmaker = require('./svgmaker'); // AI-written SVG pictures (sanitised)
 const { promisify } = require('util');
@@ -286,6 +287,7 @@ function saveDb() {
   fs.writeFileSync(tempPath, JSON.stringify(db, null, 2), { mode: 0o600 });
   fs.renameSync(tempPath, DB_FILE);
   try { fs.chmodSync(DB_FILE, 0o600); } catch (_) {}
+  persist.push(fs.readFileSync(DB_FILE, 'utf8')); // copy to Redis when REDIS_URL is set (keeps accounts on hosts that wipe the disk)
 }
 
 const hasSmtp = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -2085,5 +2087,5 @@ server.listen(PORT, () => {
 
 // Graceful shutdown makes local development and deployments less likely to corrupt the JSON store.
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => server.close(() => process.exit(0)));
+  process.on(signal, () => { setTimeout(() => process.exit(0), 6000).unref(); persist.flush().finally(() => server.close(() => process.exit(0))); });
 }
