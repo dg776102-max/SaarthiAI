@@ -5,3 +5,6 @@ db.json
 generated/
 node_modules/
 *.log
+env
+env.txt
+*.env.txt
