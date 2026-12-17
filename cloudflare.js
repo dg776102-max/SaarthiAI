@@ -154,7 +154,7 @@ async function check({ env = process.env, fetchImpl = fetch } = {}) {
 // Says what is missing without showing any secret (used by /api/health).
 function status(env = process.env) {
   const c = config(env);
-  return { accountId: /^[0-9a-f]{32}$/i.test(c.accountId) ? 'ok' : c.accountId ? 'wrong format (must be 32 letters/digits)' : 'missing', token: c.token.length > 20 ? 'ok' : c.token ? 'too short' : 'missing' };
+  return { accountId: /^[0-9a-f]{32}$/i.test(c.accountId) ? 'ok' : c.accountId ? 'wrong format (must be 32 letters/digits)' : 'missing', token: c.token.length > 20 ? 'ok' : c.token ? 'too short' : 'missing', tokenStartsWith: c.token ? c.token.slice(0, 8) : '', tokenLength: c.token.length };
 }
 
 module.exports = { config, status, generate, check, localEnhance, sizeFor, DEFAULT_MODELS };
