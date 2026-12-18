@@ -590,7 +590,7 @@ header{min-height:0}
        <option value="swift">Saarthi Swift</option>
        <option value="smart">Saarthi Smart</option>
        <option value="coder">Saarthi Coder</option>
-       <option value="photo">Saarthi Imagine</option>
+       <option value="photo">Saarthi Imagine 2.1</option>
       </select>
       <select id="effort" class="pill" aria-label="Thinking effort" title="How hard Saarthi thinks before answering">
        <option value="auto">Thinking: Auto</option>
@@ -667,7 +667,7 @@ const FALLBACK_MODELS=[
  {id:'swift',name:'Saarthi Swift',description:'Fast replies for everyday questions'},
  {id:'smart',name:'Saarthi Smart',description:'More capable analysis, writing, and reasoning'},
  {id:'coder',name:'Saarthi Coder',description:'Built-in coder: writes complete files for common tasks and reviews pasted code'},
- {id:'photo',name:'Saarthi Imagine',description:'Real AI pictures. Saarthi first upgrades and personalizes your prompt'}
+ {id:'photo',name:'Saarthi Imagine 2.1',description:'Real AI pictures. Saarthi first upgrades and personalizes your prompt'}
 ];
 let MODELS=FALLBACK_MODELS;
 let user=null, token=null, isGuest=false, chats=[], cur=null, busy=false, authMode='login', pendingEmail='', settings={language:'auto',theme:'system',accentColor:DEFAULT_AC,memory:'',saveHistory:true,webSearch:false};
@@ -756,7 +756,7 @@ function applySettings(){
 function updateComposerModelHint(){
  const isImg=['image','photo'].includes($('model').value);$('effort').disabled=busy||isImg;
  $('q').placeholder=isImg?'Describe the image to create… (be specific about style, subject and lighting)':'Ask Saarthi anything…  (type / for commands)';
- $('q').setAttribute('aria-label',isImg?'Describe an image for Saarthi Imagine':'Message Saarthi');
+ $('q').setAttribute('aria-label',isImg?'Describe an image for Saarthi Imagine 2.1':'Message Saarthi');
 }
 $('model').onchange=()=>{store.set('sa_model_'+(isGuest?'guest':user.email),$('model').value);updateLimit();updateComposerModelHint()};
 $('effort').value=store.get('sa_effort','auto')||'auto';$('effort').onchange=()=>store.set('sa_effort',$('effort').value);
@@ -1084,7 +1084,7 @@ function fileIcon(n){const e=(String(n).split('.').pop()||'').toLowerCase();retu
 /* "Creating image" placeholder: a grid of dots with a glowing wave and a percentage, shown while the picture is made */
 function showImagePending(slot,shape){
  slot.innerHTML='';const wrap=document.createElement('div');wrap.className='imgpend '+(shape||'square');
- const lab=document.createElement('div');lab.className='ipl';lab.textContent='Creating image';
+ const lab=document.createElement('div');lab.className='ipl';lab.textContent='Saarthi Imagine 2.1 is creating your picture';
  const cv=document.createElement('canvas');cv.className='ipc';const pct=document.createElement('div');pct.className='ipp';pct.textContent='0%';
  wrap.append(lab,cv,pct);slot.append(wrap);
  const ctx=cv.getContext('2d');let raf=0,t0=performance.now(),stopped=false,shown=0,finish=false,done=0;

@@ -5,10 +5,13 @@
  * Only models from the free-tier list below are used. If one fails, the next one is tried.
  */
 const DEFAULT_MODELS = [
+  '@cf/black-forest-labs/flux-2-dev',          // best quality
+  '@cf/black-forest-labs/flux-2-klein-9b',
+  '@cf/black-forest-labs/flux-2-klein-4b',     // fast and light
+  '@cf/leonardo/lucid-origin',
   '@cf/black-forest-labs/flux-1-schnell',
   '@cf/bytedance/stable-diffusion-xl-lightning',
-  '@cf/stabilityai/stable-diffusion-xl-base-1.0',
-  '@cf/lykon/dreamshaper-8-lcm'
+  '@cf/stabilityai/stable-diffusion-xl-base-1.0'
 ];
 
 // Finds the Cloudflare settings even if they were saved under a slightly different name (CLOUDFLARE_ACCOUNT_ID, CF_ACCOUNT_ID,
@@ -48,9 +51,18 @@ function localEnhance(prompt) {
 
 async function runOne({ cfg, model, prompt, size, signal, fetchImpl = fetch }) {
   const url = `${cfg.base}/accounts/${cfg.accountId}/ai/run/${model}`;
+  const isFlux2 = /flux-2/i.test(model);
   const isFlux = /flux/i.test(model);
-  const body = isFlux ? { prompt, steps: 6 } : { prompt, width: size.width, height: size.height, num_steps: /lightning/i.test(model) ? 6 : /lcm/i.test(model) ? 8 : 20 };
-  const res = await fetchImpl(url, { method: 'POST', headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+  let res;
+  if (isFlux2) {
+    // FLUX.2 models take multipart/form-data (the Content-Type header with its boundary is set by fetch)
+    const form = new FormData();
+    form.append('prompt', prompt); form.append('width', String(size.width)); form.append('height', String(size.height));
+    res = await fetchImpl(url, { method: 'POST', headers: { Authorization: `Bearer ${cfg.token}` }, body: form, signal });
+  } else {
+    const body = isFlux ? { prompt, steps: 6 } : { prompt, width: size.width, height: size.height, num_steps: /lightning/i.test(model) ? 6 : /lcm/i.test(model) ? 8 : 20 };
+    res = await fetchImpl(url, { method: 'POST', headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+  }
   const type = res.headers.get('content-type') || '';
   if (/^image\//i.test(type)) {
     const buf = Buffer.from(await res.arrayBuffer());

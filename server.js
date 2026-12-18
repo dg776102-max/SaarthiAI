@@ -209,8 +209,8 @@ const MODELS = [
   },
   {
     id: 'photo',
-    name: 'Saarthi Imagine',
-    description: 'Real AI pictures (Cloudflare free models). Saarthi first upgrades and personalizes your prompt',
+    name: 'Saarthi Imagine 2.1',
+    description: 'Real AI pictures (FLUX.2 on Cloudflare, free). Saarthi first upgrades and personalizes your prompt',
     apiModels: [],
     cfImage: true
   }
@@ -1187,7 +1187,7 @@ async function handleChat(req, res, body) {
       const isChange = idea.length < 70 && prevPrompt && /^(?:make|add|remove|change|now|and|but|with|without|more|less|bigger|smaller|darker|brighter|in |use |turn |put )/i.test(idea);
       const before = isChange ? String(prevPrompt.display !== undefined ? prevPrompt.display : prevPrompt.content).replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim().slice(0, 500) : '';
       const task = makeTask(res);
-      task.plan([{ id: 'think', title: 'Understanding your idea' }, { id: 'enhance', title: 'Upgrading and personalizing your prompt' }, { id: 'paint', title: 'Creating the picture' }]);
+      task.plan([{ id: 'think', title: 'Understanding your idea' }, { id: 'enhance', title: 'Upgrading and personalizing your prompt' }, { id: 'paint', title: 'Creating your picture with Saarthi Imagine 2.1' }]);
       task.start('think');
       const lang = detectLanguageLabel(idea);
       task.done('think', `You asked: "${oneLine(idea, 90)}"`, [`Language: ${lang}`, before ? 'This changes your previous picture.' : 'A new picture.', `Shape: ${cloudflare.sizeFor(idea).label}`]);
@@ -1207,7 +1207,7 @@ async function handleChat(req, res, body) {
       task.done('enhance', how === 'AI' ? 'Prompt upgraded by the AI' : 'Prompt upgraded', [oneLine(upgraded, 200)]);
       streamEvent(res, { chunk: `**Upgraded prompt**\n\n${upgraded}\n\n` });
       assistantText = `**Upgraded prompt**\n\n${upgraded}\n\n`;
-      task.start('paint', 'Sending it to the free Cloudflare image model');
+      task.start('paint', 'Saarthi Imagine 2.1 is painting it');
       streamEvent(res, { imagePending: { shape: cloudflare.sizeFor(upgraded).label } });
       let made;
       try {
@@ -1219,7 +1219,7 @@ async function handleChat(req, res, body) {
         throw Object.assign(new Error(e.message), { statusCode: 502, imageGeneration: true });
       }
       const saved = saveGeneratedImage(made.buffer, made.ext);
-      task.done('paint', `Made with ${made.model.split('/').pop()}`, [`${made.size.width}×${made.size.height}`]);
+      task.done('paint', 'Made with Saarthi Imagine 2.1', [`${made.size.width}×${made.size.height}`]);
       const imageRecord = { url: saved.url, thumb: saved.thumb || saved.url, title: idea.slice(0, 100), source: 'Saarthi Imagine', credit: '', license: '', page: '' };
       streamEvent(res, { images: [imageRecord] });
       const tail = `Here is your picture. Open it to see it larger or use Download to save it. Tell me what to change (colours, style, mood, details) and I will make a new version.`;
