@@ -39,7 +39,7 @@ function isKeyProblemText(text) { return KEY_PROBLEM_TEXT.test(String(text || ''
 const CODER_PREFS = [/qwen3-coder/i, /kimi-k\d/i, /code|coder|devstral/i, /gpt-oss:120b/i, /deepseek/i, /glm/i, /minimax/i, /gpt-oss/i, /qwen3/i, /mistral-large/i, /llama3\.3|llama4/i, /gemma/i];
 const NOT_CHAT = /embed|rerank|whisper|tts|bge-|nomic|minilm|all-minilm|-vl\b|vision|llava|moondream|ocr/i;
 
-function createOllamaClient({ baseUrl, keys, log = console, searchBase = 'https://ollama.com' }) {
+function createOllamaClient({ baseUrl, keys, log = console, searchBase = 'https://ollama.com', fallback = null }) {
   const root = String(baseUrl || '').replace(/\/+$/, '');
   const state = keys.map(() => ({ badUntil: 0, used: 0, failures: 0, lastStatus: 0 }));
   const mask = i => (i >= 0 && keys[i]) ? '…' + keys[i].slice(-4) : 'no key';
@@ -69,7 +69,7 @@ function createOllamaClient({ baseUrl, keys, log = console, searchBase = 'https:
   // fetch against the Ollama server, rotating keys on key problems. Returns a Response (response.keyIndex = key used).
   async function request(path, init = {}, base = root) {
     const url = String(base).replace(/\/+$/, '') + path;
-    if (!keys.length) { const r = await fetch(url, init); r.keyIndex = -1; return r; } // local Ollama needs no key
+    if (!keys.length) { if (fallback && path === '/api/chat') { const fb = await viaFallback(path, init, null); if (fb) return fb; } const r = await fetch(url, init); r.keyIndex = -1; return r; } // local Ollama needs no key
     let last = null;
     for (const i of order()) {
       const r = await fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${keys[i]}` } });
@@ -80,7 +80,17 @@ function createOllamaClient({ baseUrl, keys, log = console, searchBase = 'https:
       if (isKeyProblem(r.status, detail)) { markBad(i, r.status, r.headers.get('retry-after')); last = r; continue; }
       return r;
     }
-    return last;
+    return await viaFallback(path, init, last);
+  }
+  // When every Ollama key is refused (402 / 401 / 403 / 429), let the optional fallback (Cloudflare Workers AI) answer chat requests.
+  let fallbackNoted = 0;
+  async function viaFallback(path, init, failed) {
+    if (!fallback || path !== '/api/chat') return failed;
+    try {
+      const r = await fallback(path, init);
+      if (r) { if (Date.now() - fallbackNoted > 60e3) { fallbackNoted = Date.now(); log.warn('[CHAT_FALLBACK] Ollama refused every key, answering with Cloudflare Workers AI instead.'); } return r; }
+    } catch (e) { if (init && init.signal && init.signal.aborted) throw e; }
+    return failed;
   }
 
   const jsonHeaders = { 'Content-Type': 'application/json', Accept: 'application/json' };

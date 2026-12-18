@@ -124,7 +124,7 @@ function ollamaRoot(value) {
 const OLLAMA_ROOT = ollamaRoot(AI_BASE_URL);
 const AI_IS_LOCAL = AI_STYLE === 'ollama' && looksLocalOllamaBase(AI_BASE_URL);
 const AI_READY = AI_KEYS.length > 0 || (AI_STYLE === 'ollama' && AI_IS_LOCAL);
-const ollamaClient = createOllamaClient({ baseUrl: OLLAMA_ROOT, keys: AI_STYLE === 'ollama' ? AI_KEYS : [], log: console, searchBase: process.env.OLLAMA_SEARCH_BASE || 'https://ollama.com' });
+const ollamaClient = createOllamaClient({ baseUrl: OLLAMA_ROOT, keys: AI_STYLE === 'ollama' ? AI_KEYS : [], log: console, searchBase: process.env.OLLAMA_SEARCH_BASE || 'https://ollama.com', fallback: (p, init) => cloudflare.chatFallback(p, init, { log: m => console.warn('[CF_CHAT]', m) }) });
 // Saarthi Image Creator is built in (see builtin.js): it paints original SVG pictures itself and never calls Ollama.
 const GENERATED_IMAGES_DIR = path.resolve(process.env.GENERATED_IMAGES_DIR || path.join(__dirname, 'generated'));
 // API model IDs below use names returned by https://ollama.com/api/tags (not CLI *:cloud aliases).

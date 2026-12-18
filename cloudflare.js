@@ -157,4 +157,84 @@ function status(env = process.env) {
   return { accountId: /^[0-9a-f]{32}$/i.test(c.accountId) ? 'ok' : c.accountId ? 'wrong format (must be 32 letters/digits)' : 'missing', token: c.token.length > 20 ? 'ok' : c.token ? 'too short' : 'missing', tokenStartsWith: c.token ? c.token.slice(0, 8) : '', tokenLength: c.token.length };
 }
 
-module.exports = { config, status, generate, check, localEnhance, sizeFor, DEFAULT_MODELS };
+
+// ---- Free chat fallback: when Ollama refuses every key (HTTP 402 and similar), answer with Cloudflare Workers AI instead ----
+const CHAT_GENERAL = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct'];
+const CHAT_FAST = ['@cf/meta/llama-3.1-8b-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+const CHAT_CODE = ['@cf/qwen/qwen2.5-coder-32b-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+function chatModelsFor(ollamaModel, env = process.env) {
+  const forced = String(env.CF_CHAT_MODELS || '').split(/[,\n]/).map(x => x.trim()).filter(m => /^@cf\/[\w./-]+$/.test(m));
+  if (forced.length) return forced;
+  const n = String(ollamaModel || '').toLowerCase();
+  if (/coder|code|devstral/.test(n)) return CHAT_CODE;
+  if (/20b|12b|8b|7b|mini|small|swift/.test(n)) return CHAT_FAST;
+  return CHAT_GENERAL;
+}
+const ndjsonLine = o => new TextEncoder().encode(JSON.stringify(o) + '\n');
+
+// Same shape as the Ollama request() helper: returns a Response in Ollama's format, or null when this fallback cannot help.
+async function chatFallback(path, init = {}, { env = process.env, fetchImpl = fetch, log = () => {} } = {}) {
+  if (path !== '/api/chat') return null;
+  const cfg = config(env);
+  if (!cfg.ready || String(env.CF_CHAT_FALLBACK || 'true').toLowerCase() === 'false') return null;
+  let body; try { body = JSON.parse(init.body || '{}'); } catch (_) { return null; }
+  const msgs = Array.isArray(body.messages) ? body.messages : [];
+  if (msgs.some(m => m && Array.isArray(m.images) && m.images.length)) return null; // pictures need a vision model; leave the original error
+  const messages = msgs.map(m => ({ role: ['system', 'assistant'].includes(m.role) ? m.role : 'user', content: String(m.content == null ? '' : m.content) }));
+  const stream = body.stream !== false;
+  const max = Math.min(8192, Math.max(256, Number(body.options && body.options.num_predict) || 4096));
+  const url = `${cfg.base}/accounts/${cfg.accountId}/ai/v1/chat/completions`;
+  let lastErr = null;
+  for (const model of chatModelsFor(body.model, env)) {
+    try {
+      const res = await fetchImpl(url, {
+        method: 'POST', signal: init.signal,
+        headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, messages, stream, max_tokens: max, temperature: 0.7 })
+      });
+      if (!res.ok) { lastErr = new Error(`HTTP ${res.status}`); log(`chat ${model}: HTTP ${res.status}`); if (res.status === 401 || res.status === 403) break; continue; }
+      const meta = { 'x-saarthi-provider': 'cloudflare', 'x-saarthi-model': model };
+      if (!stream) {
+        const data = await res.json();
+        const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || (data.result && data.result.response) || '';
+        if (!String(text).trim()) { lastErr = new Error('empty'); continue; }
+        const r = new Response(JSON.stringify({ model, message: { role: 'assistant', content: String(text) }, done: true }), { status: 200, headers: { 'Content-Type': 'application/json', ...meta } });
+        r.keyIndex = -1; return r;
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '', sent = false, closed = false;
+      const out = new ReadableStream({
+        async pull(ctl) {
+          try {
+            for (;;) {
+              const nl = buf.indexOf('\n');
+              if (nl === -1) {
+                const { done, value } = await reader.read();
+                if (done) { if (!closed) { closed = true; ctl.enqueue(ndjsonLine({ model, message: { role: 'assistant', content: '' }, done: true })); } return ctl.close(); }
+                buf += dec.decode(value, { stream: true }); continue;
+              }
+              const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+              if (!line.startsWith('data:')) continue;
+              const payload = line.slice(5).trim();
+              if (payload === '[DONE]') { closed = true; ctl.enqueue(ndjsonLine({ model, message: { role: 'assistant', content: '' }, done: true })); return ctl.close(); }
+              let j; try { j = JSON.parse(payload); } catch (_) { continue; }
+              const d = j.choices && j.choices[0] && j.choices[0].delta || {};
+              const think = d.reasoning_content || d.reasoning || '';
+              const text = d.content || '';
+              if (think) { sent = true; ctl.enqueue(ndjsonLine({ model, message: { role: 'assistant', thinking: think }, done: false })); return; }
+              if (text) { sent = true; ctl.enqueue(ndjsonLine({ model, message: { role: 'assistant', content: text }, done: false })); return; }
+            }
+          } catch (e) { ctl.error(e); }
+        },
+        cancel() { try { reader.cancel(); } catch (_) {} }
+      });
+      const r = new Response(out, { status: 200, headers: { 'Content-Type': 'application/x-ndjson', ...meta } });
+      r.keyIndex = -1; return r;
+    } catch (e) { if (init.signal && init.signal.aborted) throw e; lastErr = e; log(`chat ${model}: ${String(e && e.message || e).slice(0, 120)}`); }
+  }
+  log('Cloudflare chat fallback failed: ' + String(lastErr && lastErr.message || lastErr));
+  return null;
+}
+
+module.exports = { config, status, check, generate, chatFallback, chatModelsFor, localEnhance, sizeFor, DEFAULT_MODELS };
