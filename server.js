@@ -128,7 +128,7 @@ const ollamaClient = createOllamaClient({ baseUrl: OLLAMA_ROOT, keys: AI_STYLE =
 // Saarthi Image Creator is built in (see builtin.js): it paints original SVG pictures itself and never calls Ollama.
 const GENERATED_IMAGES_DIR = path.resolve(process.env.GENERATED_IMAGES_DIR || path.join(__dirname, 'generated'));
 // API model IDs below use names returned by https://ollama.com/api/tags (not CLI *:cloud aliases).
-const OLLAMA_DEFAULTS = { fast: ['gpt-oss:20b', 'gemma4:12b'], smart: ['gpt-oss:120b', 'gemma4:31b'], deep: ['gpt-oss:120b', 'gemma4:31b'] };
+const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3:8b'] };
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 const DEFAULT_MODELS = AI_STYLE === 'ollama' ? OLLAMA_DEFAULTS : OPENAI_DEFAULTS;
 // Free web search needs no key (see freeWebSearch). Set FREE_WEB_SEARCH=false to turn it off.
