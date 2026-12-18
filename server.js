@@ -142,6 +142,8 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 // Optional "run code on the server" (Node.js / Python / shell with internet, npm and pip). OFF unless AGENT_RUN=true.
 const AGENT_RUN = String(process.env.AGENT_RUN || '').toLowerCase() === 'true';
 const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCase() === 'users' ? 'users' : 'local';
+// With AGENT_RUN_ALLOW=users every signed-in account may run code on the server (guests may not). Optionally list emails in AGENT_RUN_USERS to limit it to them.
+const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_TIMEOUT = Math.min(300, Math.max(5, Number(process.env.AGENT_RUN_TIMEOUT) || 60));
 function isLocalRequest(req) {
   const remote = req.socket.remoteAddress || '';
@@ -204,13 +206,6 @@ const MODELS = [
     apiModels: configuredModels(process.env.AI_MODEL_CODER, []),
     think: process.env.AI_THINK_CODER === undefined ? 'medium' : process.env.AI_THINK_CODER,
     coder: true
-  },
-  {
-    id: 'image',
-    name: 'Saarthi Image Creator',
-    description: 'Draws original pictures as SVG from your description (AI-drawn, with a built-in painter as backup)',
-    apiModels: configuredModels(process.env.AI_MODEL_IMAGE, []),
-    imageCreator: true
   },
   {
     id: 'photo',
@@ -1109,7 +1104,8 @@ async function handleChat(req, res, body) {
   }
   const messages = cleanMessages(body.messages);
   const images = body.images ? cleanImages(body.images) : [];
-  const modelId = typeof body.model === 'string' ? body.model : 'swift';
+  let modelId = typeof body.model === 'string' ? body.model : 'swift';
+  if (modelId === 'image') modelId = 'photo'; // the old built-in painter was removed; Saarthi Imagine replaces it
   const model = MODELS.find(item => item.id === modelId);
   if (!model) return json(res, 400, { error: 'Unknown model selected.' });
 
@@ -1224,7 +1220,7 @@ async function handleChat(req, res, body) {
       }
       const saved = saveGeneratedImage(made.buffer, made.ext);
       task.done('paint', `Made with ${made.model.split('/').pop()}`, [`${made.size.width}×${made.size.height}`]);
-      const imageRecord = { url: saved.url, thumb: saved.thumb || saved.url, title: idea.slice(0, 100), source: 'Saarthi Image Creator', credit: '', license: '', page: '' };
+      const imageRecord = { url: saved.url, thumb: saved.thumb || saved.url, title: idea.slice(0, 100), source: 'Saarthi Imagine', credit: '', license: '', page: '' };
       streamEvent(res, { images: [imageRecord] });
       const tail = `Here is your picture. Open it to see it larger or use Download to save it. Tell me what to change (colours, style, mood, details) and I will make a new version.`;
       streamEvent(res, { chunk: tail });
@@ -2001,8 +1997,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (route === 'POST /api/run') {
       if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off. Set AGENT_RUN=true in .env to turn it on (use it only on your own computer).' });
-      if (AGENT_RUN_ALLOW === 'local' ? !isLocalRequest(req) : (body.isGuest === true || !authEmail(req, body))) {
-        return json(res, 403, { error: AGENT_RUN_ALLOW === 'local' ? 'Server code running only works from the computer that hosts Saarthi.' : 'Please sign in to run code.' });
+      if (AGENT_RUN_ALLOW === 'local') {
+        if (!isLocalRequest(req)) return json(res, 403, { error: 'Server code running only works from the computer that hosts Saarthi.' });
+      } else {
+        const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
+        if (!who) return json(res, 403, { error: 'Please sign in to run code on the server.' });
+        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: `Running code on the server is limited to certain accounts. Your account (${who}) is not on the list.` });
+        if (rateLimited(`runuser:${who}`, 40, 3600000)) return json(res, 429, { error: 'You have used your 40 server runs for this hour. Try again later.' });
       }
       if (rateLimited(`run:${clientIp(req)}`, 12, 60000)) return json(res, 429, { error: 'Too many runs. Please wait a moment.' });
       const lang = ({ js: 'node', javascript: 'node', node: 'node', py: 'python', python: 'python', sh: 'bash', bash: 'bash', shell: 'bash' })[String(body.language || '').toLowerCase()];

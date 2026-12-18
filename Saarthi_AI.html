@@ -2,9 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><title>Saarthi AI</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f7f9;--side:#eceef2;--card:#fff;--tx:#161a23;--mu:#6b7280;--bd:#dfe2e9;--ac:#e8871e;--acx:#1f1e1d;--ub:#e6e9f0}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f7fc;--side:#e8eef8;--card:#fff;--tx:#14213a;--mu:#62708a;--bd:#d8e1f0;--ac:#2b6bef;--acx:#ffffff;--ub:#dfe9fb}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#13151a;--side:#0e1014;--card:#1b1e25;--tx:#e9ebf0;--mu:#8b92a0;--bd:#2a2e38;--ub:#232733}}
-:root[data-theme="dark"]{--bg:#13151a;--side:#0e1014;--card:#1b1e25;--tx:#e9ebf0;--mu:#8b92a0;--bd:#2a2e38;--ub:#232733}
+:root[data-theme="dark"]{--bg:#0f1521;--side:#0a0f19;--card:#161e2d;--tx:#e8eefb;--mu:#8d9ab3;--bd:#25324a;--ub:#1d2940}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--tx);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
@@ -346,9 +346,9 @@ header{min-height:0;padding:10px 16px}
 /* ===== classic Saarthi workspace restoration (motion remains enabled) =====
    Keep the newer animated auth card and retain interaction animations, but return the app workspace
    to the original warm palette, restrained borders, familiar pill suggestions and low-shadow composer. */
-#app{background:var(--bg);--bg:#faf9f5;--side:#f0eee6;--card:#fff;--tx:#1f1e1d;--mu:#73726c;--bd:#e3e0d5;--ub:#ece9de}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) #app{--bg:#262624;--side:#1f1e1d;--card:#30302e;--tx:#f0eee6;--mu:#9c9a92;--bd:#424240;--ub:#3a3936}}
-:root[data-theme="dark"] #app{--bg:#262624;--side:#1f1e1d;--card:#30302e;--tx:#f0eee6;--mu:#9c9a92;--bd:#424240;--ub:#3a3936}
+#app{background:var(--bg);--bg:#f6f9fe;--side:#e9f0fa;--card:#fff;--tx:#14213a;--mu:#62708a;--bd:#d9e2f1;--ub:#e0eafb}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) #app{--bg:#111a2b;--side:#0b121f;--card:#172237;--tx:#e8eefb;--mu:#8d9ab3;--bd:#26344e;--ub:#1f2d46}}
+:root[data-theme="dark"] #app{--bg:#111a2b;--side:#0b121f;--card:#172237;--tx:#e8eefb;--mu:#8d9ab3;--bd:#26344e;--ub:#1f2d46}
 #app, #app button, #app input, #app textarea, #app select{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 #app h1,#app h2,#app .serif,#app .logo,#app .m h3,#app .m h4{font-family:Georgia,"Times New Roman",serif;letter-spacing:normal}
 #side{width:260px;background:var(--side);box-shadow:none}
@@ -380,8 +380,8 @@ header{min-height:0}
 .chip{box-shadow:none}
 .chip:hover{box-shadow:none}
 #settingsOverlay{--bg:#faf9f5;--side:#f0eee6;--card:#fff;--tx:#1f1e1d;--mu:#73726c;--bd:#e3e0d5}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) #settingsOverlay{--bg:#262624;--side:#1f1e1d;--card:#30302e;--tx:#f0eee6;--mu:#9c9a92;--bd:#424240}}
-:root[data-theme="dark"] #settingsOverlay{--bg:#262624;--side:#1f1e1d;--card:#30302e;--tx:#f0eee6;--mu:#9c9a92;--bd:#424240}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) #settingsOverlay{--bg:#111a2b;--side:#0b121f;--card:#172237;--tx:#e8eefb;--mu:#8d9ab3;--bd:#26344e}}
+:root[data-theme="dark"] #settingsOverlay{--bg:#111a2b;--side:#0b121f;--card:#172237;--tx:#e8eefb;--mu:#8d9ab3;--bd:#26344e}
 #settingsOverlay .dialog{border-radius:16px;box-shadow:0 12px 36px #0002}
 #settingsOverlay .snav button.on{background:var(--side)}
 
@@ -499,6 +499,34 @@ header{min-height:0}
 .runfile{margin-top:8px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .runfile img,.runfile video{max-width:100%;border-radius:8px;border:1px solid var(--bd)}
 .runfile a{color:var(--ac);font-size:13px}
+
+/* ---- Thinking / steps panel: Manus timeline + Google AI status + Claude thinking block ---- */
+.task{position:relative;max-width:680px;margin:8px 0 12px;border:1px solid color-mix(in srgb,var(--ac) 22%,var(--bd));border-radius:16px;background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 7%,var(--card)),var(--card));box-shadow:var(--sh1);overflow:hidden}
+.task:not(.fin)::after{content:"";position:absolute;left:0;top:0;height:2px;width:35%;background:linear-gradient(90deg,transparent,var(--ac),transparent);animation:tbar 1.5s ease-in-out infinite}
+@keyframes tbar{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+.task .thead{padding:12px 14px;font-weight:600;font-size:13.5px}
+.task:not(.fin) .ttitle{background:linear-gradient(90deg,var(--tx) 0%,var(--ac) 40%,var(--tx) 80%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:tshim 2.2s linear infinite}
+@keyframes tshim{0%{background-position:120% 0}100%{background-position:-100% 0}}
+.task.fin .thead{color:var(--tx)}.task.fin .ttitle::before{content:"✓ ";color:var(--ac)}
+.task .ttime{background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--ac);padding:2px 9px;border-radius:999px;font-weight:600}
+.task .tsteps{padding:6px 14px 14px;border-top:1px solid color-mix(in srgb,var(--ac) 14%,var(--bd))}
+.task .step{gap:12px;padding-top:12px}
+.task .step:not(:last-child)::before{left:10px;top:31px;width:2px;border-radius:2px;background:linear-gradient(var(--bd),transparent)}
+.task .step.done:not(:last-child)::before{background:color-mix(in srgb,var(--ac) 55%,var(--bd))}
+.task .sico{width:21px;height:21px;font-size:12px;color:#fff;border-width:2px}
+.task .step.active .sico{box-shadow:0 0 0 4px color-mix(in srgb,var(--ac) 18%,transparent)}
+.task .step.done .sico{color:var(--acx)}
+.task .stitle{font-size:13.5px;font-weight:600}
+.task .sdetail{font-size:12.5px;margin-top:2px}
+.task .sitems{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.task .sitems li{padding:4px 10px;border:1px solid var(--bd);background:var(--card);border-radius:999px;max-width:100%;font-size:12px;line-height:1.35}
+.task .sitems li::before{position:static;margin-right:6px}
+.task .sthought{margin-top:10px;border:1px solid color-mix(in srgb,var(--ac) 20%,var(--bd));border-left:3px solid var(--ac);border-radius:10px;background:color-mix(in srgb,var(--ac) 5%,var(--card));padding:8px 12px}
+.task .sthlabel{display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-size:12px}
+.task .sthlabel::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ac);animation:tpulse 1.2s ease-in-out infinite}
+.task.fin .sthlabel::before{animation:none;opacity:.5}
+@keyframes tpulse{50%{transform:scale(.55);opacity:.5}}
+.task .sthtext{font-style:italic;margin-top:4px;max-height:170px}
 </style></head><body>
 <div id="auth">
  <div class="box">
@@ -563,7 +591,6 @@ header{min-height:0}
        <option value="smart">Saarthi Smart</option>
        <option value="coder">Saarthi Coder</option>
        <option value="photo">Saarthi Imagine</option>
-       <option value="image">Saarthi Image Creator</option>
       </select>
       <select id="effort" class="pill" aria-label="Thinking effort" title="How hard Saarthi thinks before answering">
        <option value="auto">Thinking: Auto</option>
@@ -599,7 +626,7 @@ header{min-height:0}
   <label for="setColor">Accent colour</label>
   <div class="swatches" id="swatches"></div>
   <p class="hint">Or pick your own colour:</p>
-  <input id="setColor" type="color" value="#e8871e">
+  <input id="setColor" type="color" value="#2b6bef">
    </div>
    <div class="pane" id="pane-language">
   <label for="setLanguage">Response language</label>
@@ -634,14 +661,13 @@ const store = {
  get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(_){return d}},
  set(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(_){}}
 };
-const DEFAULT_AC='#e8871e',OLD_AC='#c96442';
+const DEFAULT_AC='#2b6bef',DEFAULT_AC_DARK='#6f9dff',OLD_AC='#c96442',OLD_ACS=['#c96442','#e8871e'];
 const escapeHtml=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');
 const FALLBACK_MODELS=[
  {id:'swift',name:'Saarthi Swift',description:'Fast replies for everyday questions'},
  {id:'smart',name:'Saarthi Smart',description:'More capable analysis, writing, and reasoning'},
  {id:'coder',name:'Saarthi Coder',description:'Built-in coder: writes complete files for common tasks and reviews pasted code'},
- {id:'photo',name:'Saarthi Imagine',description:'Real AI pictures. Saarthi first upgrades and personalizes your prompt'},
- {id:'image',name:'Saarthi Image Creator',description:'Built-in painter: draws original scenes and art from your description'}
+ {id:'photo',name:'Saarthi Imagine',description:'Real AI pictures. Saarthi first upgrades and personalizes your prompt'}
 ];
 let MODELS=FALLBACK_MODELS;
 let user=null, token=null, isGuest=false, chats=[], cur=null, busy=false, authMode='login', pendingEmail='', settings={language:'auto',theme:'system',accentColor:DEFAULT_AC,memory:'',saveHistory:true,webSearch:false};
@@ -697,7 +723,7 @@ async function startAccount(account){
  isGuest=false;user={...account};settings={...settings,...(account.settings||{})};
  $('auth').classList.add('hide');$('app').classList.remove('hide');$('who').textContent=(user.name||'Account')+' · '+user.email;$('out').textContent='Log out';$('out').classList.remove('hide');
  applySettings();await Promise.all([loadModels(),loadChats(),refreshAccount()]);
- const savedModel=store.get('sa_model_'+user.email,'swift');if(MODELS.some(m=>m.id===savedModel))$('model').value=savedModel;
+ let savedModel=store.get('sa_model_'+user.email,'swift');if(savedModel==='image')savedModel='photo';if(MODELS.some(m=>m.id===savedModel))$('model').value=savedModel;
  if(!cur)newChat();updateLimit();
 }
 function startGuest(){
@@ -718,10 +744,11 @@ function updateLimit(){
   lim.title='Points reset daily at midnight ('+String(user.pointsResetTimeZone||'Asia/Kolkata')+').';return}
  lim.textContent='';lim.title='';
 }
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(typeof applySettings==='function'&&settings.theme==='system')applySettings()})}catch(_){}
 function applySettings(){
- const root=document.documentElement;const AC=(!settings.accentColor||(settings.accentColor===OLD_AC&&!store.get('sa_ac_set',false)))?DEFAULT_AC:settings.accentColor;root.style.setProperty('--ac',AC);
+ const root=document.documentElement;const isDarkNow=settings.theme==='dark'||(settings.theme!=='light'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);const picked=(!settings.accentColor||(OLD_ACS.includes(String(settings.accentColor).toLowerCase())&&!store.get('sa_ac_set',false)))?DEFAULT_AC:settings.accentColor;const AC=(picked===DEFAULT_AC&&isDarkNow)?DEFAULT_AC_DARK:picked;root.style.setProperty('--ac',AC);
  /* light (pastel) accents get dark button text so it stays readable */
- {const h=String(AC).replace('#','');const n=parseInt(h.length===6?h:'e8871e',16),lin=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};
+ {const h=String(AC).replace('#','');const n=parseInt(h.length===6?h:'2b6bef',16),lin=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};
   const L=0.2126*lin(n>>16&255)+0.7152*lin(n>>8&255)+0.0722*lin(n&255);root.style.setProperty('--acx',L>0.35?'#1f1e1d':'#ffffff')}
  if(settings.theme==='system')root.removeAttribute('data-theme');else root.setAttribute('data-theme',settings.theme);
  updateLimit();
@@ -1090,7 +1117,7 @@ function renderGallery(slot,imgs){
  ok.forEach((i,n)=>{const f=document.createElement('figure');f.style.setProperty('--i',n);f.tabIndex=0;f.setAttribute('role','button');f.setAttribute('aria-label','Open picture: '+(i.title||'picture'));
   const im=document.createElement('img');im.alt=i.title||'';im.loading='lazy';im.referrerPolicy='no-referrer';im.onload=()=>im.classList.add('ld');im.onerror=()=>{f.remove();if(!g.children.length)g.remove()};im.src=i.thumb;
   const c=document.createElement('figcaption');c.textContent=i.title||i.source||'';f.append(im,c);
-  if(i.source==='Saarthi Image Creator'){const a=document.createElement('a');a.className='gen-download';a.href=i.url;a.download='saarthi-generated-image'+(/\.svg(?:$|\?)/i.test(i.url)?'.svg':/\.jpe?g(?:$|\?)/i.test(i.url)?'.jpg':/\.webp(?:$|\?)/i.test(i.url)?'.webp':'.png');a.textContent='Download';a.onclick=e=>e.stopPropagation();f.append(a)}
+  if(i.source==='Saarthi Image Creator'||i.source==='Saarthi Imagine'){const a=document.createElement('a');a.className='gen-download';a.href=i.url;a.download='saarthi-generated-image'+(/\.svg(?:$|\?)/i.test(i.url)?'.svg':/\.jpe?g(?:$|\?)/i.test(i.url)?'.jpg':/\.webp(?:$|\?)/i.test(i.url)?'.webp':'.png');a.textContent='Download';a.onclick=e=>e.stopPropagation();f.append(a)}
   const open=()=>openLightbox(i);f.onclick=open;f.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};g.append(f)});
  slot.append(g);
  const src=document.createElement('div');src.className='galnote';src.textContent='Pictures from '+[...new Set(ok.map(i=>i.source).filter(Boolean))].join(' and ')+' · tap one to enlarge';slot.append(src);
@@ -1267,7 +1294,7 @@ function openSettings(){
 /* settings: left menu switches panels; accent colour swatches */
 function showPane(name){document.querySelectorAll('.snav button').forEach(b=>b.classList.toggle('on',b.dataset.pane===name));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='pane-'+name))}
 document.querySelectorAll('.snav button').forEach(b=>b.onclick=()=>showPane(b.dataset.pane));
-const SWATCHES=[['#e8871e','Saffron'],['#c96442','Terracotta'],['#f97316','Orange'],['#2f6fed','Blue'],['#1f9d6b','Green'],['#7c5cff','Purple'],['#e0527a','Pink'],['#5b6573','Slate'],['#e08a1e','Amber'],['#8ab4f8','Pastel blue'],['#8fd3b0','Pastel green'],['#fdba8c','Pastel orange'],['#f4a6c0','Pastel pink'],['#c4b5fd','Pastel lavender'],['#fde68a','Pastel yellow']];
+const SWATCHES=[['#2b6bef','Blue'],['#0ea5e9','Sky'],['#4f46e5','Indigo'],['#e8871e','Saffron'],['#c96442','Terracotta'],['#f97316','Orange'],['#1f9d6b','Green'],['#7c5cff','Purple'],['#e0527a','Pink'],['#5b6573','Slate'],['#e08a1e','Amber'],['#8ab4f8','Pastel blue'],['#8fd3b0','Pastel green'],['#fdba8c','Pastel orange'],['#f4a6c0','Pastel pink'],['#c4b5fd','Pastel lavender'],['#fde68a','Pastel yellow']];
 function markSwatch(){const v=($('setColor').value||'').toLowerCase();document.querySelectorAll('#swatches button').forEach(b=>b.classList.toggle('on',b.dataset.c===v))}
 SWATCHES.forEach(([c,n])=>{const b=document.createElement('button');b.type='button';b.dataset.c=c;b.title=n;b.setAttribute('aria-label',n);b.style.background=c;b.onclick=()=>{$('setColor').value=c;markSwatch()};$('swatches').append(b)});
 $('setColor').addEventListener('input',markSwatch);
