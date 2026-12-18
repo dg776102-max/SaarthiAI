@@ -247,7 +247,9 @@ header{min-height:52px}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:4px 0 4px}
 .gallery figure{margin:0;position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--bd);aspect-ratio:4/3;cursor:zoom-in;animation:pop .4s var(--ease) both;animation-delay:calc(var(--i,0)*80ms);background:linear-gradient(100deg,var(--side) 30%,color-mix(in srgb,var(--tx) 9%,var(--side)) 50%,var(--side) 70%);background-size:200% 100%;animation-name:pop,shimmer;animation-duration:.4s,1.3s;animation-iteration-count:1,infinite;animation-timing-function:var(--ease),linear}
 .gallery figure img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s,transform .5s var(--ease)}
-.gallery figure img.ld{opacity:1}
+.gallery figure img.ld{opacity:1;animation:imageRise .9s cubic-bezier(.22,.8,.22,1) both}
+@keyframes imageRise{0%{clip-path:inset(100% 0 0 0 round 14px);transform:translateY(18px) scale(.985)}100%{clip-path:inset(0 0 0 0 round 0);transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.gallery figure img.ld{animation:none;clip-path:none}}
 .gallery figure:hover img{transform:scale(1.06)}
 .gallery figcaption{position:absolute;left:0;right:0;bottom:0;padding:22px 9px 7px;font-size:11.5px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7));opacity:0;transform:translateY(5px);transition:opacity .25s,transform .25s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gallery figure:hover figcaption,.gallery figure:focus-visible figcaption{opacity:1;transform:none}
@@ -590,7 +592,6 @@ header{min-height:0}
        <option value="swift">Saarthi Swift</option>
        <option value="smart">Saarthi Smart</option>
        <option value="coder">Saarthi Coder</option>
-       <option value="photo">Saarthi Imagine 2.1</option>
       </select>
       <select id="effort" class="pill" aria-label="Thinking effort" title="How hard Saarthi thinks before answering">
        <option value="auto">Thinking: Auto</option>
@@ -667,7 +668,6 @@ const FALLBACK_MODELS=[
  {id:'swift',name:'Saarthi Swift',description:'Fast replies for everyday questions'},
  {id:'smart',name:'Saarthi Smart',description:'More capable analysis, writing, and reasoning'},
  {id:'coder',name:'Saarthi Coder',description:'Built-in coder: writes complete files for common tasks and reviews pasted code'},
- {id:'photo',name:'Saarthi Imagine 2.1',description:'Real AI pictures. Saarthi first upgrades and personalizes your prompt'}
 ];
 let MODELS=FALLBACK_MODELS;
 let user=null, token=null, isGuest=false, chats=[], cur=null, busy=false, authMode='login', pendingEmail='', settings={language:'auto',theme:'system',accentColor:DEFAULT_AC,memory:'',saveHistory:true,webSearch:false};
@@ -731,9 +731,9 @@ function startGuest(){
  $('auth').classList.add('hide');$('app').classList.remove('hide');$('who').textContent='Guest · chats are temporary';$('out').textContent='Exit guest';$('out').classList.remove('hide');
  applySettings();loadModels().finally(()=>{newChat();updateLimit()});
 }
-async function loadModels(){try{const data=await api('/api/models');if(Array.isArray(data.models)&&data.models.length)MODELS=data.models;const selected=$('model').value;const options=MODELS.map(m=>`<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');$('model').innerHTML=options;if(MODELS.some(m=>m.id===selected))$('model').value=selected;updateComposerModelHint();}catch(e){$('lim').textContent='Backend unavailable';updateComposerModelHint();}}
+async function loadModels(){try{const data=await api('/api/models');if(Array.isArray(data.models)&&data.models.length)MODELS=data.models.filter(m=>m&&m.id!=='photo'&&m.id!=='image');const selected=$('model').value;const options=MODELS.map(m=>`<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');$('model').innerHTML=options;if(MODELS.some(m=>m.id===selected))$('model').value=selected;updateComposerModelHint();}catch(e){$('lim').textContent='Backend unavailable';updateComposerModelHint();}}
 async function refreshAccount(){if(isGuest||!token)return;try{const data=await api('/api/auth/me');if(data.user){user={...user,...data.user};settings={...settings,...(data.user.settings||{})};applySettings();updateLimit()}}catch(e){if(e.status===401){store.set('sa_token',null);token=null;location.reload()}}}
-async function loadChats(){if(isGuest){chats=[];return}try{const data=await api('/api/chats');chats=(data.chats||[]).map(c=>({id:c.id,title:c.title||'New chat',updatedAt:Number(c.updatedAt)||0,pinned:!!c.pinned,saved:true,msgs:(c.messages||[]).map(m=>({role:m.role,text:m.content||'',model:m.role==='assistant'?(m.model||'Saarthi AI'):undefined,elapsedMs:m.elapsedMs||null,files:m.files,images:m.images,at:Number(m.at)||null,feedback:m.feedback||null,task:m.task||null}))}));chats.sort((a,b)=>(Number(b.updatedAt)||0)-(Number(a.updatedAt)||0));if(chats.length){cur=chats[0];render()}else{cur=null}}catch(e){if(!/turned off/i.test(e.message))console.error(e)}}
+async function loadChats(){if(isGuest){chats=[];return}try{const data=await api('/api/chats');chats=(data.chats||[]).map(c=>({id:c.id,title:c.title||'New chat',updatedAt:Number(c.updatedAt)||0,pinned:!!c.pinned,saved:true,msgs:(c.messages||[]).map(m=>({role:m.role,text:m.content||'',model:m.role==='assistant'?(m.model==='Saarthi Imagine 2.1'?'Saarthi':(m.model||'Saarthi AI')):undefined,elapsedMs:m.elapsedMs||null,files:m.files,images:m.images,at:Number(m.at)||null,feedback:m.feedback||null,task:m.task||null}))}));chats.sort((a,b)=>(Number(b.updatedAt)||0)-(Number(a.updatedAt)||0));if(chats.length){cur=chats[0];render()}else{cur=null}}catch(e){if(!/turned off/i.test(e.message))console.error(e)}}
 function updateLimit(){
  const lim=$('lim');if(!lim)return;
  if(isGuest){lim.textContent='Guest · temporary chats';lim.title='Guest chats are temporary; the daily message cap protects shared AI usage.';return}
@@ -754,9 +754,9 @@ function applySettings(){
  updateLimit();
 }
 function updateComposerModelHint(){
- const isImg=['image','photo'].includes($('model').value);$('effort').disabled=busy||isImg;
- $('q').placeholder=isImg?'Describe the image to create… (be specific about style, subject and lighting)':'Ask Saarthi anything…  (type / for commands)';
- $('q').setAttribute('aria-label',isImg?'Describe an image for Saarthi Imagine 2.1':'Message Saarthi');
+ $('effort').disabled=busy;
+ $('q').placeholder='Ask Saarthi anything… Try “Make an image of…” or type / for commands';
+ $('q').setAttribute('aria-label','Message Saarthi');
 }
 $('model').onchange=()=>{store.set('sa_model_'+(isGuest?'guest':user.email),$('model').value);updateLimit();updateComposerModelHint()};
 $('effort').value=store.get('sa_effort','auto')||'auto';$('effort').onchange=()=>store.set('sa_effort',$('effort').value);
@@ -1022,7 +1022,7 @@ function setSendMode(generating){const b=$('send');b.innerHTML=generating?STOP_I
 setSendMode(false);
 let activeCtrl=null;
 /* slash commands: type / to see them */
-const COMMANDS=[{name:'/simplify',desc:'Explain the last answer again in much simpler words'},{name:'/youtube',desc:'Search YouTube and read the videos, then answer. Add what you want to find',arg:true},{name:'/shorts',desc:'Search YouTube Shorts and read them. Add what you want to find',arg:true},{name:'/honesty',desc:'Blunt, honest answer: what is certain, what is a guess. Add a question, or use alone to re-check the last answer',arg:true}];
+const COMMANDS=[{name:'/simplify',desc:'Explain the last answer again in much simpler words'},{name:'/upgradify',desc:'Create an image and let Saarthi enrich your prompt',arg:true},{name:'/youtube',desc:'Search YouTube and read the videos, then answer. Add what you want to find',arg:true},{name:'/shorts',desc:'Search YouTube Shorts and read them. Add what you want to find',arg:true},{name:'/honesty',desc:'Blunt, honest answer: what is certain, what is a guess. Add a question, or use alone to re-check the last answer',arg:true}];
 let cmdSel=0;
 function showCommands(){
  const v=q.value;const box=$('cmds');
@@ -1081,19 +1081,19 @@ function renderReviews(slot,cards){
 /* ===== web pictures, picture viewer, file downloads, attachments ===== */
 function fileIcon(n){const e=(String(n).split('.').pop()||'').toLowerCase();return({pdf:'📕',doc:'📘',docx:'📘',ppt:'📙',pptx:'📙',xls:'📗',xlsx:'📗',csv:'📗',png:'🖼',jpg:'🖼',jpeg:'🖼',webp:'🖼',gif:'🖼',zip:'🗜'})[e]||'📄'}
 
-/* "Creating image" placeholder: a grid of dots with a glowing wave and a percentage, shown while the picture is made */
+/* "Creating image" placeholder: an animated field of dots with truthful elapsed-time text. */
 function showImagePending(slot,shape){
  slot.innerHTML='';const wrap=document.createElement('div');wrap.className='imgpend '+(shape||'square');
- const lab=document.createElement('div');lab.className='ipl';lab.textContent='Saarthi Imagine 2.1 is creating your picture';
- const cv=document.createElement('canvas');cv.className='ipc';const pct=document.createElement('div');pct.className='ipp';pct.textContent='0%';
+ const lab=document.createElement('div');lab.className='ipl';lab.textContent='Saarthi is creating your picture';
+ const cv=document.createElement('canvas');cv.className='ipc';const pct=document.createElement('div');pct.className='ipp';pct.textContent='0s elapsed';pct.title='Elapsed time; the image service does not provide a completion percentage.';
  wrap.append(lab,cv,pct);slot.append(wrap);
- const ctx=cv.getContext('2d');let raf=0,t0=performance.now(),stopped=false,shown=0,finish=false,done=0;
+ const ctx=cv.getContext('2d');let raf=0,t0=performance.now(),stopped=false,finish=false,done=0,lastSeconds=-1;
  const color=()=>getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()||'#2f7cf6';
  const size=()=>{const r=cv.getBoundingClientRect();const d=Math.min(2,window.devicePixelRatio||1);cv.width=Math.max(10,r.width*d);cv.height=Math.max(10,r.height*d);return{w:cv.width,h:cv.height,d}};
  let S=size();
  const frame=now=>{
   if(stopped)return;const t=(now-t0)/1000;
-  const target=finish?100:Math.min(93,100*(1-Math.exp(-t/14)));shown+=(target-shown)*(finish?0.25:0.06);pct.textContent=Math.round(shown)+'%';
+  const seconds=Math.floor(t);if(seconds!==lastSeconds){lastSeconds=seconds;pct.textContent=seconds+'s elapsed'}
   const cols=26,rows=Math.max(8,Math.round(cols*S.h/S.w));const gx=S.w/cols,gy=S.h/rows;const c=color();
   ctx.clearRect(0,0,S.w,S.h);
   const bx=(0.5+0.38*Math.sin(t*0.9))*S.w,by=(0.5+0.34*Math.sin(t*0.63+1.2))*S.h,bx2=(0.5+0.4*Math.cos(t*0.55+2))*S.w,by2=(0.5+0.36*Math.cos(t*0.8))*S.h;
@@ -1105,7 +1105,7 @@ function showImagePending(slot,shape){
    ctx.globalAlpha=0.28+0.72*k;ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fill();
   }
   ctx.globalAlpha=1;
-  if(finish&&shown>99){done++;if(done>8){stopped=true;wrap.remove();return}}
+  if(finish){done++;if(done>8){stopped=true;wrap.remove();return}}
   raf=requestAnimationFrame(frame)};
  raf=requestAnimationFrame(frame);
  const ro=window.ResizeObserver?new ResizeObserver(()=>{S=size()}):null;if(ro)ro.observe(cv);
@@ -1117,10 +1117,10 @@ function renderGallery(slot,imgs){
  ok.forEach((i,n)=>{const f=document.createElement('figure');f.style.setProperty('--i',n);f.tabIndex=0;f.setAttribute('role','button');f.setAttribute('aria-label','Open picture: '+(i.title||'picture'));
   const im=document.createElement('img');im.alt=i.title||'';im.loading='lazy';im.referrerPolicy='no-referrer';im.onload=()=>im.classList.add('ld');im.onerror=()=>{f.remove();if(!g.children.length)g.remove()};im.src=i.thumb;
   const c=document.createElement('figcaption');c.textContent=i.title||i.source||'';f.append(im,c);
-  if(i.source==='Saarthi Image Creator'||i.source==='Saarthi Imagine'){const a=document.createElement('a');a.className='gen-download';a.href=i.url;a.download='saarthi-generated-image'+(/\.svg(?:$|\?)/i.test(i.url)?'.svg':/\.jpe?g(?:$|\?)/i.test(i.url)?'.jpg':/\.webp(?:$|\?)/i.test(i.url)?'.webp':'.png');a.textContent='Download';a.onclick=e=>e.stopPropagation();f.append(a)}
+  if(i.source==='Saarthi Image Creator'||i.source==='Saarthi'||/^\/generated\//.test(i.url)){const a=document.createElement('a');a.className='gen-download';a.href=i.url;a.download='saarthi-generated-image'+(/\.svg(?:$|\?)/i.test(i.url)?'.svg':/\.jpe?g(?:$|\?)/i.test(i.url)?'.jpg':/\.webp(?:$|\?)/i.test(i.url)?'.webp':'.png');a.textContent='Download';a.onclick=e=>e.stopPropagation();f.append(a)}
   const open=()=>openLightbox(i);f.onclick=open;f.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};g.append(f)});
  slot.append(g);
- const src=document.createElement('div');src.className='galnote';src.textContent='Pictures from '+[...new Set(ok.map(i=>i.source).filter(Boolean))].join(' and ')+' · tap one to enlarge';slot.append(src);
+ const src=document.createElement('div');src.className='galnote';src.textContent='Pictures from '+[...new Set(ok.map(i=>i.source==='Saarthi Imagine'?'Saarthi':i.source).filter(Boolean))].join(' and ')+' · tap one to enlarge';slot.append(src);
 }
 function openLightbox(i){
  const lb=$('lightbox');$('lbImg').src=i.full||i.url||i.thumb;$('lbImg').alt=i.title||'';const cap=$('lbCap');cap.textContent='';
@@ -1231,7 +1231,14 @@ async function send(){
    apiText='Please re-examine your previous answer with strict honesty. Tell me what you are confident about, what you were only guessing, what you could not verify, and any mistakes, overclaims or missing caveats in it. Correct anything that was wrong.';
   }else apiText=rest;
  }
- const modelId=$('model').value,model=MODELS.find(m=>m.id===modelId)||MODELS[0];
+ const imageCommand=/^\/upgradify\b/i.test(text);
+ const codeRequest=/\b(?:write|debug|fix|compile|run)\b.{0,45}\b(?:code|script|program|python|javascript|typescript|node|sql|html|css|json)\b/i.test(text);
+ const imageIntent=imageCommand||(!codeRequest&&/\b(?:make|create|generate|draw|paint|design|illustrate|render|produce)\b.{0,70}\b(?:images?|pictures?|photos?|photographs?|illustrations?|drawings?|artwork|paintings?|logos?|posters?|wallpapers?|icons?|diagrams?|sketches?|avatars?|banners?|infographics?)\b/i.test(text));
+ const lastAssistant=[...cur.msgs].reverse().find(m=>m.role==='assistant');
+ const imageEdit=Boolean(lastAssistant&&lastAssistant.images&&lastAssistant.images.length&&/^(?:make|add|remove|change|now|and|but|with|without|more|less|bigger|smaller|darker|brighter|in |use |turn |put )/i.test(text));
+ const hasImageAttachment=ready.some(a=>a.kind==='image');
+ const createImage=(imageIntent||imageEdit)&&!hasImageAttachment;
+ const modelId=createImage?'photo':$('model').value,model=createImage?{id:'photo',name:'Saarthi'}:(MODELS.find(m=>m.id===modelId)||MODELS[0]);
  busy=true;setSendMode(true);$('model').disabled=true;$('effort').disabled=true;q.value='';q.style.height='auto';$('cmds').classList.add('hide');
  const hello=$('chat').querySelector('.hello');if(hello)hello.remove(); /* the greeting and suggestions disappear after the first message */
  if(!cur.msgs.length){cur.title=text.slice(0,55);if(!isGuest&&!chats.some(c=>c.id===cur.id))chats.unshift(cur)}

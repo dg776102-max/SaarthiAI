@@ -209,8 +209,8 @@ const MODELS = [
   },
   {
     id: 'photo',
-    name: 'Saarthi Imagine 2.1',
-    description: 'Real AI pictures (FLUX.2 on Cloudflare, free). Saarthi first upgrades and personalizes your prompt',
+    name: 'Saarthi Image Creator',
+    description: 'Create an image directly from your message',
     apiModels: [],
     cfImage: true
   }
@@ -438,7 +438,7 @@ function authEmail(req, body = {}) {
   return sessionEmail(bearerToken(req, body));
 }
 function publicModels() {
-  return MODELS.map(({ id, name, description }) => ({ id, name, description }));
+  return MODELS.filter(model => !model.cfImage).map(({ id, name, description }) => ({ id, name, description }));
 }
 function streamEvent(res, value) {
   res.write(`data: ${JSON.stringify(value)}\n\n`);
@@ -851,6 +851,13 @@ function imageQuery(text, prevUser) {
   if (q.length < 3) return null;
   return { query: q.slice(0, 90), explicit };
 }
+function isImageCreationRequest(text) {
+  const value = String(text || '').trim();
+  if (/^\/upgradify\b/i.test(value)) return true;
+  if (/\b(?:write|debug|fix|compile|run)\b.{0,45}\b(?:code|script|program|python|javascript|typescript|node|sql|html|css|json)\b/i.test(value)) return false;
+  const target = '(?:images?|pictures?|photos?|photographs?|illustrations?|drawings?|artwork|paintings?|logos?|posters?|wallpapers?|icons?|diagrams?|sketches?|avatars?|banners?|infographics?)';
+  return new RegExp(`\\b(?:make|create|generate|draw|paint|design|illustrate|render|produce)\\b.{0,70}\\b${target}`, 'i').test(value);
+}
 function saveGeneratedImage(svgText, ext = 'svg') {
   const buffer = Buffer.isBuffer(svgText) ? svgText : Buffer.from(String(svgText), 'utf8');
   if (buffer.length < 32 || buffer.length > (ext === 'svg' ? 4 : 12) * 1024 * 1024) throw Object.assign(new Error('The picture could not be created.'), { imageGeneration: true });
@@ -1105,7 +1112,11 @@ async function handleChat(req, res, body) {
   const messages = cleanMessages(body.messages);
   const images = body.images ? cleanImages(body.images) : [];
   let modelId = typeof body.model === 'string' ? body.model : 'swift';
-  if (modelId === 'image') modelId = 'photo'; // the old built-in painter was removed; Saarthi Imagine replaces it
+  if (modelId === 'image') modelId = 'photo'; // Backward compatibility for saved sessions.
+  const lastMessage = messages[messages.length - 1];
+  const lastText = String(lastMessage.display !== undefined ? lastMessage.display : lastMessage.content || '');
+  const hasAttachedImage = images.length > 0 || (Array.isArray(lastMessage.files) && lastMessage.files.some(file => file && file.kind === 'image'));
+  if (!hasAttachedImage && isImageCreationRequest(lastText)) modelId = 'photo';
   const model = MODELS.find(item => item.id === modelId);
   if (!model) return json(res, 400, { error: 'Unknown model selected.' });
 
@@ -1177,52 +1188,58 @@ async function handleChat(req, res, body) {
     if (model.cfImage) {
       requestContext.imageGeneration = true;
       if (images.length || (Array.isArray(last.files) && last.files.some(f => f && f.kind === 'image'))) {
-        throw Object.assign(new Error('Saarthi Imagine makes new pictures from a text description. To understand an uploaded picture, choose Saarthi Swift or Smart and attach it there.'), { statusCode: 400, imageGeneration: true });
+        throw Object.assign(new Error('To discuss an uploaded picture, ask Saarthi about it with the picture attached. To create a new one, send a text description without an attachment.'), { statusCode: 400, imageGeneration: true });
       }
       const cfg = cloudflare.config();
-      if (!cfg.ready) throw Object.assign(new Error('Saarthi Imagine needs Cloudflare. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to the .env file (see .env.example) and restart the server.'), { statusCode: 400, imageGeneration: true });
+      if (!cfg.ready) throw Object.assign(new Error('Image creation is not configured on this server yet. Ask the server administrator to enable it.'), { statusCode: 400, imageGeneration: true });
       let idea = String(last.display !== undefined ? last.display : last.content || '').replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim();
-      if (idea.length < 3) throw Object.assign(new Error('Describe the picture you want to create in the message box first.'), { statusCode: 400, imageGeneration: true });
+      const upgradeCommand = /^\/upgradify\b\s*/i.test(idea);
+      if (upgradeCommand) idea = idea.replace(/^\/upgradify\b\s*/i, '').trim();
+      if (idea.length < 3) throw Object.assign(new Error('Describe the picture you want to create first.'), { statusCode: 400, imageGeneration: true });
       const prevPrompt = [...messages].slice(0, -1).reverse().find(m => m.role === 'user');
       const isChange = idea.length < 70 && prevPrompt && /^(?:make|add|remove|change|now|and|but|with|without|more|less|bigger|smaller|darker|brighter|in |use |turn |put )/i.test(idea);
       const before = isChange ? String(prevPrompt.display !== undefined ? prevPrompt.display : prevPrompt.content).replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim().slice(0, 500) : '';
       const task = makeTask(res);
-      task.plan([{ id: 'think', title: 'Understanding your idea' }, { id: 'enhance', title: 'Upgrading and personalizing your prompt' }, { id: 'paint', title: 'Creating your picture with Saarthi Imagine 2.1' }]);
+      task.plan([{ id: 'think', title: 'Understanding your idea' }, ...(upgradeCommand ? [{ id: 'enhance', title: 'Improving your image prompt' }] : []), { id: 'paint', title: 'Creating your picture' }]);
       task.start('think');
       const lang = detectLanguageLabel(idea);
       task.done('think', `You asked: "${oneLine(idea, 90)}"`, [`Language: ${lang}`, before ? 'This changes your previous picture.' : 'A new picture.', `Shape: ${cloudflare.sizeFor(idea).label}`]);
-      task.start('enhance', 'Writing a richer prompt for the image model');
-      let upgraded = '', how = 'built-in';
-      if (AI_READY && AI_STYLE === 'ollama') {
-        try {
-          const sys = 'You write prompts for a text-to-image model (FLUX / Stable Diffusion). Rewrite the user\'s idea into ONE vivid English prompt of 40-80 words: subject, setting, composition, camera or art style, lighting, colours, mood, quality words. Keep every detail the user asked for and never add text, logos or watermarks. If the user wrote in another language, translate it to English. Use the personal preferences only when they clearly apply to pictures.' + (settings.memory ? `\nUser preferences: ${String(settings.memory).slice(0, 400)}` : '') + '\nReply with the prompt only, no quotes, no explanation.';
-          const ask = (before ? `Previous picture idea: ${before}\nChange to apply: ${idea}` : idea).slice(0, 900);
-          const r = await ollamaClient.chatOnce({ models: await strongModelCandidates([]), messages: [{ role: 'system', content: sys }, { role: 'user', content: ask }], think: '', signal: upstreamAbort.signal, timeoutMs: 40000, options: { num_predict: 260, temperature: 0.7 } });
-          upgraded = String(r.text || '').replace(/^["'`\s]+|["'`\s]+$/g, '').replace(/^prompt\s*:\s*/i, '').replace(/\s+/g, ' ').slice(0, 700);
-          if (upgraded.length >= 15) how = 'AI'; else upgraded = '';
-        } catch (e) { if (upstreamAbort.signal.aborted) return; console.warn('[IMAGINE_ENHANCE_FAILED]', redactSecrets(String(e && e.message || e)).slice(0, 160)); }
+      let finalPrompt = before ? `${before}. ${idea}` : idea;
+      if (upgradeCommand) {
+        task.start('enhance', 'Improving your image prompt');
+        let upgraded = '', how = 'built-in';
+        if (AI_READY && AI_STYLE === 'ollama') {
+          try {
+            const sys = 'You write prompts for a text-to-image model. Rewrite the user\'s idea into ONE vivid English prompt of 40-80 words: subject, setting, composition, camera or art style, lighting, colours, mood, quality words. Keep every detail the user asked for and never add text, logos or watermarks. If the user wrote in another language, translate it to English. Use personal preferences only when they clearly apply to pictures.' + (settings.memory ? `\nUser preferences: ${String(settings.memory).slice(0, 400)}` : '') + '\nReply with the prompt only, no quotes, no explanation.';
+            const ask = (before ? `Previous picture idea: ${before}\nChange to apply: ${idea}` : idea).slice(0, 900);
+            const r = await ollamaClient.chatOnce({ models: await strongModelCandidates([]), messages: [{ role: 'system', content: sys }, { role: 'user', content: ask }], think: '', signal: upstreamAbort.signal, timeoutMs: 40000, options: { num_predict: 260, temperature: 0.7 } });
+            upgraded = String(r.text || '').replace(/^['"`\s]+|['"`\s]+$/g, '').replace(/^prompt\s*:\s*/i, '').replace(/\s+/g, ' ').slice(0, 700);
+            if (upgraded.length >= 15) how = 'AI'; else upgraded = '';
+          } catch (e) { if (upstreamAbort.signal.aborted) return; console.warn('[IMAGE_PROMPT_UPGRADE_FAILED]', redactSecrets(String(e && e.message || e)).slice(0, 160)); }
+        }
+        if (!upgraded) upgraded = cloudflare.localEnhance(finalPrompt);
+        finalPrompt = upgraded.slice(0, 1400);
+        task.done('enhance', how === 'AI' ? 'Prompt improved by Saarthi' : 'Prompt improved', [oneLine(finalPrompt, 200)]);
+        streamEvent(res, { chunk: `**Upgraded prompt**\n\n${finalPrompt}\n\n` });
+        assistantText = `**Upgraded prompt**\n\n${finalPrompt}\n\n`;
       }
-      if (!upgraded) upgraded = cloudflare.localEnhance(before ? `${before}. ${idea}` : idea);
-      upgraded = upgraded.slice(0, 1400);
-      task.done('enhance', how === 'AI' ? 'Prompt upgraded by the AI' : 'Prompt upgraded', [oneLine(upgraded, 200)]);
-      streamEvent(res, { chunk: `**Upgraded prompt**\n\n${upgraded}\n\n` });
-      assistantText = `**Upgraded prompt**\n\n${upgraded}\n\n`;
-      task.start('paint', 'Saarthi Imagine 2.1 is painting it');
-      streamEvent(res, { imagePending: { shape: cloudflare.sizeFor(upgraded).label } });
+      task.start('paint', 'Creating your picture');
+      streamEvent(res, { imagePending: { shape: cloudflare.sizeFor(finalPrompt).label } });
       let made;
       try {
-        made = await cloudflare.generate({ prompt: upgraded, signal: upstreamAbort.signal, log: m => console.warn('[IMAGINE]', redactSecrets(m)) });
+        made = await cloudflare.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, log: m => console.warn('[IMAGE_CREATE]', redactSecrets(m)) });
       } catch (e) {
         if (upstreamAbort.signal.aborted) return;
-        task.fail('paint', oneLine(e.message, 160));
+        task.fail('paint', 'Image creation did not finish. Please try again.');
         streamEvent(res, { imageFailed: true });
-        throw Object.assign(new Error(e.message), { statusCode: 502, imageGeneration: true });
+        console.warn('[IMAGE_CREATE_FAILED]', redactSecrets(String(e && e.message || e)).slice(0, 240));
+        throw Object.assign(new Error('Saarthi could not create the image this time. Please try again shortly.'), { statusCode: 502, imageGeneration: true });
       }
       const saved = saveGeneratedImage(made.buffer, made.ext);
-      task.done('paint', 'Made with Saarthi Imagine 2.1', [`${made.size.width}×${made.size.height}`]);
-      const imageRecord = { url: saved.url, thumb: saved.thumb || saved.url, title: idea.slice(0, 100), source: 'Saarthi Imagine', credit: '', license: '', page: '' };
+      task.done('paint', 'Picture created', [`${made.size.width}×${made.size.height}`]);
+      const imageRecord = { url: saved.url, thumb: saved.thumb || saved.url, title: idea.slice(0, 100), source: 'Saarthi', credit: '', license: '', page: '' };
       streamEvent(res, { images: [imageRecord] });
-      const tail = `Here is your picture. Open it to see it larger or use Download to save it. Tell me what to change (colours, style, mood, details) and I will make a new version.`;
+      const tail = `Here is your picture. Open it to see it larger or use Download to save it. Tell me what to change (colours, style, mood, details) and I will make a new version. Use **/upgradify** before an image prompt when you want Saarthi to enrich it first.`;
       streamEvent(res, { chunk: tail });
       assistantText += tail;
       const elapsedMs = Date.now() - startedAt;
@@ -1778,14 +1795,16 @@ const server = http.createServer(async (req, res) => {
     if (route === 'POST /api/chat' && rateLimited(`chat:${clientIp(req)}`, 40, 60000)) {
       return json(res, 429, { error: 'You are sending messages too fast. Please wait a few seconds.' });
     }
-    if (route === 'POST /api/chat' && (body.model === 'image' || body.model === 'photo') && rateLimited(`imagegen:${clientIp(req)}`, 3, 60000)) {
+    const lastUserText = Array.isArray(body.messages) ? [...body.messages].reverse().find(message => message && message.role === 'user')?.content : '';
+    const imageRequested = body.model === 'image' || body.model === 'photo' || isImageCreationRequest(lastUserText);
+    if (route === 'POST /api/chat' && imageRequested && rateLimited(`imagegen:${clientIp(req)}`, 3, 60000)) {
       return json(res, 429, { error: 'Image creation is limited to 3 requests per minute per visitor. Please wait a moment and try again.' });
     }
 
     if (route === 'GET /api/health') {
       return json(res, 200, {
         ok: true, service: 'Saarthi AI backend', aiConfigured: AI_READY, searchConfigured: FREE_SEARCH, apiKeys: AI_KEYS.length, emailConfigured: hasSmtp,
-        aiStyle: AI_STYLE, imageGeneration: 'built-in', imagine: cloudflare.config().ready ? 'cloudflare' : 'not-set-up', imagineStatus: cloudflare.status(), coder: 'built-in', webSearch: FREE_SEARCH ? 'ollama' : 'off', twoStep: TWO_STEP,
+        aiStyle: AI_STYLE, imageGeneration: { ready: cloudflare.config().ready }, coder: 'built-in', webSearch: FREE_SEARCH ? 'ollama' : 'off', twoStep: TWO_STEP,
         agentRun: AGENT_RUN ? { enabled: true, allow: AGENT_RUN_ALLOW, ...runner.capabilities(), pythonPath: undefined } : { enabled: false }
       });
     }
@@ -2064,12 +2083,12 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
-  cloudflare.check().then(r => console.log(r.ok ? 'Saarthi Imagine: Cloudflare reached, token OK (pictures are ready)' : 'Saarthi Imagine: ' + r.reason)).catch(() => {});
+  cloudflare.check().then(r => console.log(r.ok ? 'Image generation service is ready.' : 'Image generation service is not ready.')).catch(() => {});
   console.log(`AI: ${AI_READY ? 'configured' : 'not configured'} | Web search: ${FREE_SEARCH ? 'Ollama (same key, with free backups)' : 'off'} | API keys: ${AI_KEYS.length} | Email: ${hasSmtp ? 'configured' : 'not configured'}`);
   if (ENV_FALLBACK_FILE) console.warn(`! Settings were read from "${ENV_FALLBACK_FILE}". Please rename that file to exactly ".env" (a dot, then env, no extension).`);
   if (AI_READY) {
     console.log(`AI provider: ${AI_STYLE === 'ollama' ? 'Ollama' : 'OpenAI-compatible'} at ${AI_STYLE === 'ollama' ? OLLAMA_ROOT : AI_BASE_URL}`);
-    console.log(`Models: ${MODELS.map(m => `${m.name} = ${m.imageCreator ? 'AI-drawn SVG (+ built-in painter backup)' : m.coder ? (m.apiModels.length ? m.apiModels.join(' → ') : 'auto-detected best coder model (+ built-in library backup)') : m.cfImage ? 'Cloudflare free image models (' + cloudflare.config().models.map(x => x.split('/').pop()).join(', ') + ')' : m.apiModels.join(' → ')}`).join(' | ')}`);
+    console.log(`Models: ${MODELS.map(m => `${m.name} = ${m.imageCreator ? 'AI-drawn SVG (+ built-in painter backup)' : m.coder ? (m.apiModels.length ? m.apiModels.join(' → ') : 'auto-detected best coder model (+ built-in library backup)') : m.cfImage ? 'image creation service (internal)' : m.apiModels.join(' → ')}`).join(' | ')}`);
     console.log(`Coder + Image Creator: use your Ollama models (auto-detected) with built-in backups | Backup keys: ${Math.max(0, AI_KEYS.length - 1)}`);
   } else {
     if (AI_STYLE === 'ollama') {
