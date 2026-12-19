@@ -128,8 +128,11 @@ const AI_READY = AI_KEYS.length > 0 || (AI_STYLE === 'ollama' && AI_IS_LOCAL);
 const ollamaClient = createOllamaClient({ baseUrl: OLLAMA_ROOT, keys: AI_STYLE === 'ollama' ? AI_KEYS : [], log: console, searchBase: process.env.OLLAMA_SEARCH_BASE || 'https://ollama.com', fallback: (p, init) => cloudflare.chatFallback(p, init, { log: m => console.warn('[CF_CHAT]', m) }) });
 // Saarthi Image Creator is built in (see builtin.js): it paints original SVG pictures itself and never calls Ollama.
 const GENERATED_IMAGES_DIR = path.resolve(process.env.GENERATED_IMAGES_DIR || path.join(__dirname, 'generated'));
-// API model IDs below use names returned by https://ollama.com/api/tags (not CLI *:cloud aliases).
-const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3:8b'] };
+// Cloud and local Ollama use different model IDs: Cloud uses explicit :cloud tags;
+// local Ollama keeps the compact Qwen3 defaults.
+const OLLAMA_DEFAULTS = AI_IS_LOCAL
+  ? { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3:8b'] }
+  : { fast: ['glm-5.3-flash:cloud'], smart: ['glm-5.3-flash:cloud'], deep: ['glm-5.3-flash:cloud'] };
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 const DEFAULT_MODELS = AI_STYLE === 'ollama' ? OLLAMA_DEFAULTS : OPENAI_DEFAULTS;
 // Free web search needs no key (see freeWebSearch). Set FREE_WEB_SEARCH=false to turn it off.
