@@ -138,13 +138,35 @@ const GENERATED_IMAGES_DIR = path.resolve(process.env.GENERATED_IMAGES_DIR || pa
 const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3:8b'] };
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 const NVIDIA_DEFAULTS = {
-  // Several IDs per task: NVIDIA retires models (HTTP 410/404), so the next one is tried automatically.
-  fast: ['meta/llama-3.1-8b-instruct', 'meta/llama-3.2-3b-instruct', 'meta/llama-3.3-70b-instruct'],
-  smart: ['meta/llama-3.3-70b-instruct', 'meta/llama-3.1-70b-instruct', 'nvidia/llama-3.1-nemotron-70b-instruct'],
-  deep: ['meta/llama-3.3-70b-instruct', 'meta/llama-3.1-70b-instruct', 'nvidia/llama-3.1-nemotron-70b-instruct'],
-  coder: ['qwen/qwen2.5-coder-32b-instruct', 'meta/llama-3.3-70b-instruct'],
-  vision: ['meta/llama-3.2-11b-vision-instruct']
+  // NVIDIA retires free models often (HTTP 410/404). These are tried in order, and at run time the list is
+  // checked against GET /v1/models for your key (see nvidiaPick), so retired ones are skipped automatically.
+  fast: ['nvidia/nemotron-3.5-bolt-e4b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it', 'z-ai/glm-5-3-flash'],
+  smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'moonshotai/kimi-k3_1-pro', 'minimaxai/minimax-m3.1-flash'],
+  deep: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3_1-pro', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
+  coder: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3_1-pro', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
+  vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it']
 };
+// Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
+let nvidiaLiveCache = { at: 0, ids: null };
+async function nvidiaLive() {
+  if (AI_PROVIDER !== 'nvidia' || !NVIDIA_API_KEY) return null;
+  if (Date.now() - nvidiaLiveCache.at < 20 * 60e3) return nvidiaLiveCache.ids;
+  nvidiaLiveCache.at = Date.now();
+  try {
+    const r = await fetch(NVIDIA_API_BASE_URL + '/models', { headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY }, signal: AbortSignal.timeout(8000) });
+    if (r.ok) { const j = await r.json(); const ids = (j.data || []).map(x => x && x.id).filter(Boolean); if (ids.length > 20) { nvidiaLiveCache.ids = new Set(ids); console.log(`[NVIDIA] ${ids.length} models listed for this key`); } }
+  } catch (_) { /* keep the old list or none */ }
+  return nvidiaLiveCache.ids;
+}
+async function nvidiaPick(names, { vision = false } = {}) {
+  const live = await nvidiaLive();
+  if (!live) return names;
+  const ok = names.filter(n => live.has(n));
+  const extra = [...live].filter(id => !names.includes(id) && /nemotron|gemma|glm|minimax|kimi|step|inkling|qwen|mistral|llama|gpt-oss|deepseek/i.test(id) && !/embed|rerank|clip|guard|safety|reward|parse|ocr|tts|asr|whisper|diffusion|flux|image|video|bge|arctic|nv-/i.test(id) && (!vision || /vl|vision|gemma|omni/i.test(id)));
+  const out = [...ok, ...extra.slice(0, Math.max(0, 6 - ok.length))];
+  if (!out.length) console.warn('[NVIDIA] none of the configured models are live for this key');
+  return out.length ? out : names;
+}
 const DEFAULT_MODELS = AI_STYLE === 'ollama' ? OLLAMA_DEFAULTS : AI_PROVIDER === 'nvidia' ? NVIDIA_DEFAULTS : OPENAI_DEFAULTS;
 // Free web search needs no key (see freeWebSearch). Set FREE_WEB_SEARCH=false to turn it off.
 const FREE_SEARCH = String(process.env.FREE_WEB_SEARCH || 'true').toLowerCase() !== 'false';
@@ -1500,6 +1522,7 @@ async function handleChat(req, res, body) {
     requestContext.vision = visionTask;
     const key = visionTask ? 'vision' : model.id;
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
+    if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
     if (!candidates.length) throw Object.assign(new Error('No vision model is configured. Set AI_MODEL_VISION to a vision-capable Ollama model ID.'), { vision: true, upstreamStatus: 400, modelNames: [] });
     const known = workingModel.get(key);
     if (known && candidates.includes(known)) candidates = [known, ...candidates.filter(n => n !== known)];
