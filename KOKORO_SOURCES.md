@@ -1,0 +1,5 @@
+# Kokoro implementation source notes
+
+- Kokoro model card: https://huggingface.co/hexgrad/Kokoro-82M — identifies Kokoro-82M as an 82-million-parameter open-weight TTS model, Apache-2.0 license; usage uses `KPipeline(lang_code='a')`, `voice='af_heart'`, and 24 kHz samples.
+- Official voice inventory: https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md — documents language groups, voice identifiers and caveats. It lists English (American/British), Japanese, Mandarin Chinese, Spanish, French, Hindi, Italian, and Brazilian Portuguese. Some languages have limited training data; speech quality varies by voice.
+- Kokoro-FastAPI: https://github.com/remsky/Kokoro-FastAPI — documented Docker CPU launch `docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest`, API root `http://localhost:8880`, `GET /v1/audio/voices`, and `POST /v1/audio/speech` with JSON `{model:'kokoro', input:'...', voice:'af_sky', response_format:'mp3', speed:1.0}`. Its README documents MP3, WAV, Opus, FLAC, AAC, and PCM output support. This repository uses this local-compatible API, not a third-party hosted TTS API.

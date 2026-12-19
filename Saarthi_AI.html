@@ -529,6 +529,11 @@ header{min-height:0}
 .task.fin .sthlabel::before{animation:none;opacity:.5}
 @keyframes tpulse{50%{transform:scale(.55);opacity:.5}}
 .task .sthtext{font-style:italic;margin-top:4px;max-height:170px}
+.voice-select{max-width:205px;border:1px solid var(--bd);background:var(--card);border-radius:9px;padding:6px 9px;font-size:12.5px;color:var(--tx)}
+.audio-card{max-width:580px;margin:10px 0 8px;padding:14px;border:1px solid color-mix(in srgb,var(--ac) 35%,var(--bd));border-radius:14px;background:color-mix(in srgb,var(--ac) 5%,var(--card));box-shadow:0 3px 14px #0000000a}
+.audio-card .audio-title{font-weight:600;font-size:13px;margin-bottom:8px}.audio-card audio{display:block;width:100%;height:40px}.audio-card .audio-download{display:inline-flex;margin-top:8px;padding:6px 12px;border:1px solid var(--bd);border-radius:9px;background:var(--card);color:var(--ac);font-size:12.5px;text-decoration:none}
+.exportbar{display:flex;gap:8px;margin:8px 0}.exportpdf{border:1px solid var(--bd);border-radius:9px;background:var(--card);color:var(--ac);padding:6px 12px;font-size:12.5px;font-weight:600}
+@media(max-width:600px){.voice-select{max-width:155px}.audio-card{padding:10px}}
 </style></head><body>
 <div id="auth">
  <div class="box">
@@ -571,6 +576,7 @@ header{min-height:0}
  <section id="main">
   <header>
    <button id="menu" aria-label="Open sidebar" title="Open sidebar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+   <select id="voiceSelect" class="voice-select" aria-label="Speech voice" title="Choose the voice for generated speech"><option value="af_heart">Heart · American English</option><option value="af_bella">Bella · American English</option><option value="af_nicole">Nicole · American English</option><option value="af_sarah">Sarah · American English</option><option value="af_sky">Sky · American English</option><option value="af_nova">Nova · American English</option><option value="af_alloy">Alloy · American English</option><option value="af_jessica">Jessica · American English</option><option value="af_river">River · American English</option><option value="am_adam">Adam · American English</option><option value="am_michael">Michael · American English</option><option value="am_fenrir">Fenrir · American English</option><option value="am_puck">Puck · American English</option><option value="am_echo">Echo · American English</option><option value="am_eric">Eric · American English</option><option value="am_liam">Liam · American English</option><option value="am_onyx">Onyx · American English</option><option value="am_santa">Santa · American English</option><option value="bf_emma">Emma · British English</option><option value="bf_isabella">Isabella · British English</option><option value="bf_alice">Alice · British English</option><option value="bf_lily">Lily · British English</option><option value="bm_george">George · British English</option><option value="bm_lewis">Lewis · British English</option><option value="bm_daniel">Daniel · British English</option><option value="bm_fable">Fable · British English</option><option value="jf_alpha">Alpha · Japanese</option><option value="jf_gongitsune">Gongitsune · Japanese</option><option value="jf_nezumi">Nezumi · Japanese</option><option value="jf_tebukuro">Tebukuro · Japanese</option><option value="jm_kumo">Kumo · Japanese</option><option value="zf_xiaobei">Xiaobei · Chinese</option><option value="zf_xiaoni">Xiaoni · Chinese</option><option value="zf_xiaoxiao">Xiaoxiao · Chinese</option><option value="zf_xiaoyi">Xiaoyi · Chinese</option><option value="zm_yunjian">Yunjian · Chinese</option><option value="zm_yunxi">Yunxi · Chinese</option><option value="zm_yunxia">Yunxia · Chinese</option><option value="zm_yunyang">Yunyang · Chinese</option><option value="ef_dora">Dora · Spanish</option><option value="em_alex">Alex · Spanish</option><option value="em_santa">Santa · Spanish</option><option value="ff_siwis">Siwis · French</option><option value="hf_alpha">Alpha · Hindi</option><option value="hf_beta">Beta · Hindi</option><option value="hm_omega">Omega · Hindi</option><option value="hm_psi">Psi · Hindi</option><option value="if_sara">Sara · Italian</option><option value="im_nicola">Nicola · Italian</option><option value="pf_dora">Dora · Brazilian Portuguese</option><option value="pm_alex">Alex · Brazilian Portuguese</option><option value="pm_santa">Santa · Brazilian Portuguese</option></select>
    <span id="lim"></span>
   </header>
   <div id="msgs"><div class="wrap" id="chat"></div></div>
@@ -680,8 +686,22 @@ const api=async(path,options={})=>{
  const type=response.headers.get('content-type')||'';
  const data=type.includes('application/json')?await response.json():null;
  if(!response.ok){const error=new Error((data&&data.error)||('Request failed ('+response.status+').'));error.status=response.status;throw error;}
- return data;
-};
+	 return data;
+	};
+async function loadVoices(){
+ const select=$('voiceSelect');if(!select)return;
+ const saved=store.get('sa_voice','af_heart');if(Array.from(select.options).some(o=>o.value===saved))select.value=saved;
+ select.onchange=()=>store.set('sa_voice',select.value);
+ try{const data=await api('/api/voices');if(Array.isArray(data.voices)&&data.voices.length){const chosen=select.value;select.innerHTML=data.voices.map(v=>'<option value="'+escapeHtml(v.id)+'">'+escapeHtml(v.name)+'</option>').join('');if(Array.from(select.options).some(o=>o.value===chosen))select.value=chosen;else select.value=data.defaultVoice||'af_heart'}select.title=data.ready?'Choose a Kokoro speech voice':'Kokoro is not running. See KOKORO.md to start local voice generation.'}catch(_){select.title='Kokoro voice service status unavailable'}
+}
+function voiceTextFromRequest(text){
+	 const m=/^\s*(?:\/voice\s+|(?:please\s+)?(?:make|create|generate|synthesize|say|read|speak|turn)\s+(?:me\s+)?(?:a\s+)?(?:voice|speech|audio|narration|voice-?over)(?:\s+(?:of|saying|that\s+says|reading|for)\s*|:\s*))([\s\S]+)$/i.exec(String(text||''));
+ if(!m)return'';
+ let spoken=m[1].trim().replace(/^(["“])([\s\S]*?)["”]$/,'$2');
+ const said=/\b(?:saying|who\s+says|that\s+says|read(?:ing)?(?:\s+aloud)?)\s*:?[\s"“']*([\s\S]+)$/i.exec(spoken);
+ if(said)spoken=said[1].trim().replace(/["”']+$/,'');
+ return spoken;
+}
 function setMode(m){authMode=m;err();$('passHint').textContent='';$('tl').classList.toggle('on',m==='login');$('ts').classList.toggle('on',m==='signup');$('nm').classList.toggle('hide',m==='login');$('go').textContent=m==='login'?'Log in':'Create account';$('pw').autocomplete=m==='login'?'current-password':'new-password';$('fbox').classList.remove('hide');$('vbox').classList.add('hide');$('guestArea').classList.remove('hide')}
 $('tl').onclick=()=>setMode('login');$('ts').onclick=()=>setMode('signup');
 $('pw').addEventListener('input',()=>{
@@ -954,8 +974,18 @@ let runSeq=0;
 function mkRunOut(blk){let o=blk.querySelector('.runout');if(!o){o=document.createElement('div');o.className='runout';blk.append(o)}o.innerHTML='';return o}
 function fixPrompt(blk,err){return 'The code you wrote gave this error when I ran it:\n\n'+err.slice(0,1500)+'\n\nPlease fix it and send the complete corrected code in one block.'}
 function addFixBtn(o,blk,err){if(o.querySelector('.fixbtn'))return;const b=document.createElement('button');b.type='button';b.className='fixbtn';b.textContent='Ask Saarthi to fix';b.onclick=()=>{q.value=fixPrompt(blk,err);q.dispatchEvent(new Event('input'));send()};o.append(b)}
+function assembleWebsitePreview(blk,html){
+ const msg=blk.closest('.m');if(!msg)return html;
+ const files=Array.from(msg.querySelectorAll('.codeblk[data-file]')).map(b=>({name:b.dataset.file||'',code:blockText(b)}));
+ const escapeRe=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const css=files.filter(f=>/\.css$/i.test(f.name)),js=files.filter(f=>/\.(?:js|mjs)$/i.test(f.name));
+ let page=String(html);
+ css.forEach(f=>{const base=f.name.split('/').pop(),re=new RegExp(`<link\\b[^>]*href=["'][^"']*${escapeRe(base)}(?:[?#][^"']*)?["'][^>]*>`,'i');const style='<style>\n'+f.code.replace(/<\/style/gi,'<\/style')+'\n</style>';if(re.test(page))page=page.replace(re,style);else if(/<head[^>]*>/i.test(page))page=page.replace(/<head[^>]*>/i,m=>m+'\n'+style);else page=style+page});
+ js.forEach(f=>{const base=f.name.split('/').pop(),re=new RegExp(`<script\\b[^>]*src=["'][^"']*${escapeRe(base)}(?:[?#][^"']*)?["'][^>]*>\\s*<\\/script\\s*>`,'i');const script='<script>\n'+f.code.replace(/<\/script/gi,'<\/script')+'\n<\/script>';if(re.test(page))page=page.replace(re,script);else if(/<\/body\s*>/i.test(page))page=page.replace(/<\/body\s*>/i,script+'</body>');else page+=script});
+ return page;
+}
 function runBrowser(blk,lang){
- const kind=RUN_BROWSER[lang];const code=blockText(blk);const o=mkRunOut(blk);const id=++runSeq;
+ const kind=RUN_BROWSER[lang];let code=blockText(blk);if(kind==='html')code=assembleWebsitePreview(blk,code);const o=mkRunOut(blk);const id=++runSeq;
  const bar=document.createElement('div');bar.className='runbar';
  const stop=document.createElement('button');stop.type='button';stop.textContent='Stop';
  const rec=document.createElement('button');rec.type='button';rec.textContent='● Record video';rec.title='Records the first canvas on the page for 8 seconds and gives you a .webm file';
@@ -1158,7 +1188,17 @@ function finishBubble(box){
  box.classList.add('fin');const slot=box.querySelector('.dlslot');if(!slot)return;slot.innerHTML='';
  const files=collectFiles(box.querySelector('.body'));
  if(files.length>=2){const bar=document.createElement('div');bar.className='dlall';const t=document.createElement('span');t.textContent=files.length+' files ready';const b=document.createElement('button');b.type='button';b.className='dlzip';b.textContent='Download all (.zip)';bar.append(t,b);slot.append(bar)}
+ if(String(box.dataset.copyText||'').trim()){const bar=document.createElement('div');bar.className='exportbar';const b=document.createElement('button');b.type='button';b.className='exportpdf';b.textContent='Export PDF';bar.append(b);slot.append(bar)}
 }
+document.querySelector('#chat').addEventListener('click',async e=>{
+ const button=e.target.closest&&e.target.closest('.exportpdf');if(!button)return;
+ const message=button.closest('.m'),text=message&&message.dataset.copyText||'';if(!text)return;
+ button.disabled=true;button.textContent='Preparing PDF…';
+ try{const response=await fetch('/api/export/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:(cur&&cur.title)||'Saarthi AI response',text})});
+  if(!response.ok){let data={};try{data=await response.json()}catch(_){}throw new Error(data.error||'PDF export failed.')}
+  const blob=await response.blob(),name=((cur&&cur.title)||'saarthi-document').replace(/[^\w.-]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'saarthi-document';saveBlob(blob,name+'.pdf');button.textContent='PDF downloaded ✓';setTimeout(()=>{if(button.isConnected){button.disabled=false;button.textContent='Export PDF'}},1600)
+ }catch(err){button.disabled=false;button.textContent=err.message||'Export failed';setTimeout(()=>{if(button.isConnected)button.textContent='Export PDF'},3000)}
+});
 /* + menu and attachments */
 let atts=[],carry=null;
 const MAX_ATTACH=6,MAX_PHOTOS=4;
@@ -1205,13 +1245,30 @@ document.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(
 document.addEventListener('dragover',e=>{if(e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files'))e.preventDefault()});
 document.addEventListener('drop',e=>{dragDepth=0;$('dropzone').classList.add('hide');$('bar').classList.remove('drag');if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){e.preventDefault();if(!$('app').classList.contains('hide'))addFiles(e.dataTransfer.files)}});
 async function persistChat(){if(isGuest||!token||!settings.saveHistory||!cur||!cur.msgs.length)return;const messages=cur.msgs.slice(-100).map(m=>({role:m.role,content:m.text,files:m.files,images:m.role==='assistant'?m.images:undefined,elapsedMs:m.elapsedMs,model:m.model,at:m.at,feedback:m.role==='assistant'?m.feedback:undefined,task:m.role==='assistant'?m.task:undefined}));try{await api('/api/chats',{method:'POST',body:JSON.stringify({id:cur.id,title:cur.title,messages})});cur.saved=true;cur.updatedAt=Date.now();if(!chats.some(c=>c.id===cur.id))chats.unshift(cur);else chats=chats.map(c=>c.id===cur.id?cur:c);list()}catch(e){if(!/turned off/i.test(e.message))console.error('Could not save chat:',e.message)}}
+async function sendVoice(text,spokenText){
+ busy=true;setSendMode(true);$('model').disabled=true;$('effort').disabled=true;$('voiceSelect').disabled=true;q.value='';q.style.height='auto';$('cmds').classList.add('hide');
+ const hello=$('chat').querySelector('.hello');if(hello)hello.remove();if(!cur.msgs.length){cur.title=text.slice(0,55);if(!isGuest&&!chats.some(c=>c.id===cur.id))chats.unshift(cur)}
+ const mine={role:'user',text};cur.msgs.push(mine);bubble('user',text,undefined,{idx:cur.msgs.length-1});
+ const assistant={role:'assistant',text:'',model:'Saarthi Voice'};cur.msgs.push(assistant);const box=bubble('assistant','',assistant.model,{pending:true});box._msg=assistant;const body=box.querySelector('.body'),started=performance.now();scroll();
+ try{
+  const response=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spokenText,voice:$('voiceSelect').value||'af_heart'})});
+  if(!response.ok){let detail='Voice generation failed.';try{const data=await response.json();detail=data.error||detail}catch(_){}throw new Error(detail)}
+  const blob=await response.blob(),audioUrl=URL.createObjectURL(blob);assistant.text='Your speech clip is ready. Kokoro reads the provided words in the selected voice; it does not clone a person or create non-speech sound effects.';assistant.elapsedMs=performance.now()-started;assistant.at=Date.now();box.dataset.copyText=assistant.text;body.textContent=assistant.text;finishBubble(box);
+  const card=document.createElement('div');card.className='audio-card';const title=document.createElement('div');title.className='audio-title';title.textContent='Saarthi Voice · '+$('voiceSelect').selectedOptions[0].textContent;
+  const player=document.createElement('audio');player.controls=true;player.preload='metadata';player.src=audioUrl;player.setAttribute('aria-label','Generated speech audio');
+  const link=document.createElement('a');link.className='audio-download';link.href=audioUrl;link.download='saarthi-voice.mp3';link.textContent='Download MP3';card.append(title,player,link);box.querySelector('.dlslot').append(card);
+  const elapsed=box.querySelector('.elapsed');if(elapsed)elapsed.textContent='Responded in '+(assistant.elapsedMs/1000).toFixed(1)+'s';ensureFoot(box);if(!isGuest&&settings.saveHistory)await persistChat();
+ }catch(e){assistant.text=e.message||'Voice generation failed.';assistant.elapsedMs=performance.now()-started;assistant.at=Date.now();box.dataset.copyText=assistant.text;body.textContent=assistant.text;finishBubble(box);const elapsed=box.querySelector('.elapsed');if(elapsed)elapsed.textContent='Failed after '+(assistant.elapsedMs/1000).toFixed(1)+'s';ensureFoot(box)}
+ finally{busy=false;setSendMode(false);$('model').disabled=false;$('effort').disabled=false;$('voiceSelect').disabled=false;updateComposerModelHint();scroll();q.focus()}
+}
 async function send(){
  let text=q.value.trim();
  const ready=atts.filter(a=>a.status==='ready');
  if((!text&&!ready.length&&!carry)||busy||!cur)return;
  if(atts.some(a=>a.status==='loading')){flashTray('Still reading your files…');return}
- if(!text)text=ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
- /* /simplify: ask Saarthi to explain its newest answer again in much simpler words */
+	 if(!text)text=ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
+	 const spokenText=ready.some(a=>a.kind==='image')?'':voiceTextFromRequest(text);if(spokenText){if(spokenText.length>5000){flashTray('Voice text is limited to 5,000 characters per clip.');return}return sendVoice(text,spokenText)}
+	 /* /simplify: ask Saarthi to explain its newest answer again in much simpler words */
  let apiText=null;const isSimplify=/^\/simplify\b/i.test(text);
  if(isSimplify){
   const last=[...cur.msgs].reverse().find(m=>m.role==='assistant'&&m.text);
@@ -1319,7 +1376,8 @@ $('out').onclick=async()=>{
 };
 
 (async function init(){
- token=store.get('sa_token',null);
+	 loadVoices();
+	 token=store.get('sa_token',null);
  if(!token){setMode('login');return}
  try{const data=await api('/api/auth/me');token=store.get('sa_token',null);await startAccount(data.user)}catch(e){if(e.status===401){store.set('sa_token',null);token=null;setMode('login')}else{setMode('login');err('Could not reach the Saarthi server. Your saved sign-in has been kept; start the server and refresh.')}}
 })();
