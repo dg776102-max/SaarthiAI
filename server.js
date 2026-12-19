@@ -184,10 +184,14 @@ const MODEL_POINT_COST = Object.freeze({ swift: 1000, smart: 5000, vision: 5000,
 function configuredModels(value, fallback) {
   const entries = String(value || '').split(',').map(s => s.trim()).filter(Boolean);
   const fallbackList = (Array.isArray(fallback) ? fallback : [fallback]).filter(Boolean);
-  // On Ollama Cloud, keep the app's known backup candidates after any older custom model ID.
-  // This makes a stale .env resilient to a model-rollout rejection without overriding its first choice.
+  // Ignore these local Qwen tags on Ollama Cloud: they are not Cloud model IDs and commonly
+  // linger in host-panel variables when an app is switched from local Ollama to Ollama Cloud.
+  const usableEntries = AI_STYLE === 'ollama' && !AI_IS_LOCAL
+    ? entries.filter(name => !/^qwen3:(?:4b|8b)$/i.test(name))
+    : entries;
+  // Keep the known Cloud model after any remaining custom model ID as a rollout/unavailable fallback.
   const cloudBackups = AI_STYLE === 'ollama' && !AI_IS_LOCAL ? fallbackList : [];
-  return entries.length ? [...new Set([...entries, ...cloudBackups])] : fallbackList;
+  return usableEntries.length ? [...new Set([...usableEntries, ...cloudBackups])] : fallbackList;
 }
 // Picture understanding uses a model that explicitly supports vision. Cloud model IDs are
 // verified against Ollama's current catalogue; account-level availability can still vary.
