@@ -138,10 +138,11 @@ const GENERATED_IMAGES_DIR = path.resolve(process.env.GENERATED_IMAGES_DIR || pa
 const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3:8b'] };
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 const NVIDIA_DEFAULTS = {
-  fast: ['meta/llama-3.1-8b-instruct'],
-  smart: ['meta/llama-3.1-70b-instruct'],
-  deep: ['meta/llama-3.1-70b-instruct'],
-  coder: ['qwen/qwen2.5-coder-32b-instruct'],
+  // Several IDs per task: NVIDIA retires models (HTTP 410/404), so the next one is tried automatically.
+  fast: ['meta/llama-3.1-8b-instruct', 'meta/llama-3.2-3b-instruct', 'meta/llama-3.3-70b-instruct'],
+  smart: ['meta/llama-3.3-70b-instruct', 'meta/llama-3.1-70b-instruct', 'nvidia/llama-3.1-nemotron-70b-instruct'],
+  deep: ['meta/llama-3.3-70b-instruct', 'meta/llama-3.1-70b-instruct', 'nvidia/llama-3.1-nemotron-70b-instruct'],
+  coder: ['qwen/qwen2.5-coder-32b-instruct', 'meta/llama-3.3-70b-instruct'],
   vision: ['meta/llama-3.2-11b-vision-instruct']
 };
 const DEFAULT_MODELS = AI_STYLE === 'ollama' ? OLLAMA_DEFAULTS : AI_PROVIDER === 'nvidia' ? NVIDIA_DEFAULTS : OPENAI_DEFAULTS;
@@ -261,7 +262,7 @@ function isModelRolloutOrAvailabilityError(detail) {
 }
 function shouldTryModelFallback(status, detail) {
   const text = String(detail || '');
-  if (status === 404) return true;
+  if (status === 404 || status === 410) return true;
   if (status === 400) return /model.{0,120}(?:not found|not available|unavailable|does not support|unsupported|not compatible)|unknown model/i.test(text);
   if (status !== 403) return false;
   if (/invalid (?:api )?key|unauthori[sz]ed|authentication|invalid token|account.{0,30}(?:suspended|disabled)|billing|payment required/i.test(text)) return false;
@@ -1573,7 +1574,7 @@ async function handleChat(req, res, body) {
         // A provider may reject only one model during a staged rollout. Try the next
         // configured model for missing-model, unsupported-vision and explicit rollout errors.
         let responseDetail = '';
-        if (attempt.status === 403 || attempt.status === 400 || attempt.status === 404) {
+        if (attempt.status === 403 || attempt.status === 400 || attempt.status === 404 || attempt.status === 410) {
           try { responseDetail = await attempt.clone().text(); } catch (_) {}
         }
         const canTryNext = shouldTryModelFallback(attempt.status, responseDetail) || (visionTask && attempt.status === 400);
