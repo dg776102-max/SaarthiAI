@@ -3,14 +3,14 @@
  * Saarthi social video search + "watching": YouTube (videos, Shorts, community posts), Instagram (reels, posts) and
  * Facebook (reels, videos, posts). No API keys.
  *
- *  - Search: Ollama's own web search (same Ollama keys as everything else), narrowed to the platform with site: filters,
- *    then DuckDuckGo as a backup (done by the caller). For YouTube, YouTube's public results page is a last resort.
+ *  - Search: the caller supplies Google-first public web search, then DuckDuckGo as a backup, narrowed to the platform
+ *    with site: filters. For YouTube, YouTube's public results page is a last resort.
  *  - Watch: each result page is opened with the link reader (urlreview.js). For YouTube that gives title, channel, length,
  *    views, description and (when YouTube allows it) the captions = what is said in the video. Instagram and Facebook
  *    only expose the caption / description text of a public post to a plain reader, and often ask for a login instead;
  *    when that happens the item is reported as "could not be read" instead of being guessed.
  *  The AI never sees pictures or hears audio: it only gets text, and its prompt says so.
- * Every network call goes through urlreview.safeFetch (SSRF-safe) or Ollama's search; nothing here executes page content.
+ * Video-page reads use urlreview.safeFetch (SSRF-safe); search is delegated to the caller. Nothing here executes page content.
  */
 
 const ID_RE = /^[\w-]{11}$/;

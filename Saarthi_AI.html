@@ -967,17 +967,17 @@ function makeTaskPanel(slot,started){
  const timer=setInterval(()=>{if(!finished)hText.textContent='Working for '+Math.round((performance.now()-started)/1000)+'s'},500);
  const iconFor=s=>s==='done'?'✓':s==='error'?'!':s==='skipped'?'–':'';
  function ensureRow(id,title){let r=rows.get(id);if(r)return r;
-  const li=document.createElement('li');li.className='step pending';li.dataset.id=id;
+  const li=id==='personalize'?null:document.createElement('li');if(li){li.className='step pending';li.dataset.id=id}
   const ic=document.createElement('span');ic.className='sico';
   const bd=document.createElement('div');bd.className='tkbody';
   const ti=document.createElement('div');ti.className='stitle';ti.textContent=title||id;
   const de=document.createElement('div');de.className='sdetail';
   const it=document.createElement('ul');it.className='sitems';
   bd.append(ti,de,it);
-  let th=null;if(id==='personalize'){th=document.createElement('div');th.className='sthought';const lb=document.createElement('div');lb.className='sthlabel';lb.textContent='🧠 Thinking process';const tx=document.createElement('div');tx.className='sthtext';tx.textContent='Preparing your answer with the selected thinking level…';th.append(lb,tx);bd.append(th)}
-  if(th){lb2=th.querySelector('.sthlabel');lb2.onclick=()=>th.classList.toggle('shut')}li.append(ic,bd);list.append(li);r={li,ic,ti,de,it,th,state:'pending',title:title||id,detail:'',items:[]};rows.set(id,r);order.push(id);return r}
+  let th=null;if(id==='personalize'){th=document.createElement('div');th.className='sthought';const lb=document.createElement('div');lb.className='sthlabel';lb.textContent='🧠 Thinking process';const tx=document.createElement('div');tx.className='sthtext';tx.textContent='Preparing your answer with the selected thinking level…';th.append(lb,tx);wrap.insertBefore(th,list)}
+  if(th){lb2=th.querySelector('.sthlabel');lb2.onclick=()=>th.classList.toggle('shut')}if(li){li.append(ic,bd);list.append(li)}r={li,ic,ti,de,it,th,state:'pending',title:title||id,detail:'',items:[]};rows.set(id,r);order.push(id);return r}
  function setItems(r,items){r.items=items||[];r.it.innerHTML='';r.items.slice(0,8).forEach(x=>{const l=document.createElement('li');if(x.s)l.className=x.s;l.textContent=x.t;r.it.append(l)})}
- function applyState(r,state){r.state=state;r.li.className='step '+state;r.ic.textContent=iconFor(state)}
+ function applyState(r,state){r.state=state;if(!r.li)return;r.li.className='step '+state;r.ic.textContent=iconFor(state)}
  function setHead(){}
  const api={
   plan(items){(items||[]).slice(0,12).forEach(x=>ensureRow(String(x.id),String(x.title||x.id)));if((items||[]).length>3){wrap.classList.add('open');head.setAttribute('aria-expanded','true')}},
@@ -1477,7 +1477,7 @@ async function send(){
   if(!isGuest&&settings.saveHistory){await persistChat()}
  }catch(e){
   const stopped=Boolean(e&&e.name==='AbortError');
-  assistantMessage.text=responseText||(stopped?'(Stopped before Saarthi answered.)':('Saarthi could not complete the request. '+(e.message||'Check that the server and AI provider are configured.')));box.dataset.copyText=assistantMessage.text;renderClarifications(body,assistantMessage.text,{streaming:true});finishBubble(box);assistantMessage.elapsedMs=performance.now()-started;if(elapsed)elapsed.textContent=(stopped?'Stopped after ':'Failed after ')+(assistantMessage.elapsedMs/1000).toFixed(1)+'s';if(panel){panel.finish(true);assistantMessage.task=panel.snapshot()}
+  const networkFailure=!stopped&&/failed to fetch|networkerror|load failed|connection reset|connection was lost/i.test(String(e&&e.message||''));const failureText=networkFailure?'The connection to Saarthi was interrupted. Check your internet connection and try again; the server may still be processing the request.':('Saarthi could not complete the request. '+(e.message||'Check that the server and AI provider are configured.'));assistantMessage.text=responseText?(networkFailure?responseText+'\n\n'+failureText:responseText):(stopped?'(Stopped before Saarthi answered.)':failureText);box.dataset.copyText=assistantMessage.text;renderClarifications(body,assistantMessage.text,{streaming:true});finishBubble(box);assistantMessage.elapsedMs=performance.now()-started;if(elapsed)elapsed.textContent=(stopped?'Stopped after ':'Failed after ')+(assistantMessage.elapsedMs/1000).toFixed(1)+'s';if(panel){panel.finish(true);assistantMessage.task=panel.snapshot()}
   if(stopped&&responseText&&!isGuest&&settings.saveHistory)persistChat();
  }finally{clearInterval(timer);busy=false;activeCtrl=null;setSendMode(false);$('model').disabled=false;updateComposerModelHint();scroll();q.focus()}
 }

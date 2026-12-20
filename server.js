@@ -83,11 +83,12 @@ const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY || '';
 const CONFIGURED_BASE_URL = String(process.env.AI_API_BASE_URL || '').trim();
 const CUSTOM_OLLAMA_BASE_URL = String(process.env.OLLAMA_BASE_URL || '').trim();
 const FORCE_OPENAI = String(process.env.AI_FORCE_OPENAI || '').toLowerCase() === 'true';
-const CLOUDFLARE_ENABLED = String(process.env.CLOUDFLARE_ENABLED || 'false').toLowerCase() === 'true';
+const CLOUDFLARE_ENABLED = false; // this deployment is NVIDIA-only, including image generation
 const OLLAMA_CLOUD_ENABLED = String(process.env.OLLAMA_CLOUD_ENABLED || 'false').toLowerCase() === 'true';
-const AI_PROVIDER = String(process.env.AI_PROVIDER || 'nvidia').trim().toLowerCase();
+// This deployment is NVIDIA NIM-only; do not let a stale AI_PROVIDER setting route chats to another model service.
+const AI_PROVIDER = 'nvidia';
 const NVIDIA_API_BASE_URL = normalizedBase(process.env.NVIDIA_API_BASE_URL || 'https://integrate.api.nvidia.com/v1');
-const IMAGE_PROVIDER = String(process.env.IMAGE_PROVIDER || 'nvidia').trim().toLowerCase();
+const IMAGE_PROVIDER = 'nvidia';
 function normalizedBase(value) { return String(value || '').trim().replace(/\/+$/, ''); }
 function looksLikeOllamaBase(value) {
   try {
@@ -526,11 +527,8 @@ async function sendEmail(to, subject, text) {
   return true;
 }
 
-// ---- Free web search (no extra API key) -------------------------------------------------------
-// Tried in order until one returns results:
-//   1. Ollama's own web-search API, using the same AI_API_KEY you already have (free Ollama account)
-//   2. DuckDuckGo's HTML results page
-//   3. Wikipedia's search API
+// ---- Public web search (no extra API key) -----------------------------------------------------
+// Try Google's public results page first; DuckDuckGo and Wikipedia remain resilience fallbacks.
 const SEARCH_UA = 'Mozilla/5.0 (compatible; SaarthiAI/1.1; +self-hosted assistant)';
 const decodeEntities = s => String(s || '')
   .replace(/&quot;/g, '"').replace(/&#0?39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -585,6 +583,41 @@ async function duckDuckGoSearch(query) {
   if (!response.ok) throw new Error(`DuckDuckGo returned ${response.status}.`);
   return parseDuckDuckGo(await response.text());
 }
+function parseGoogleSearch(html) {
+  const results = [];
+  const source = String(html || '');
+  const anchorRe = /<a\b[^>]*href=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = anchorRe.exec(source)) && results.length < 8) {
+    let href = decodeEntities(match[1] || match[2] || '').trim();
+    let url;
+    try {
+      let parsed = new URL(href, 'https://www.google.com');
+      if (/^(?:www\.)?google\.[a-z.]+$/i.test(parsed.hostname) && parsed.pathname === '/url') {
+        href = parsed.searchParams.get('q') || parsed.searchParams.get('url') || '';
+        parsed = new URL(href);
+      }
+      if (!/^https?:$/.test(parsed.protocol) || /^(?:www\.)?google\.[a-z.]+$/i.test(parsed.hostname)) continue;
+      url = parsed.href;
+    } catch (_) { continue; }
+    const title = plainText(match[3]);
+    if (title.length < 3 || results.some(item => item.url === url)) continue;
+    const blockStart = Math.max(source.lastIndexOf('class="MjjYud"', match.index), source.lastIndexOf('class="g"', match.index));
+    const nextBlock = source.indexOf('class="MjjYud"', match.index + match[0].length);
+    const block = blockStart >= 0 && match.index - blockStart < 5000 ? source.slice(blockStart, nextBlock > match.index ? nextBlock : match.index + match[0].length) : match[0];
+    const snippetMatch = /<(?:div|span)\b[^>]*class="[^"]*(?:VwiC3b|aCOpRe|IsZvec)[^"]*"[^>]*>([\s\S]*?)<\/(?:div|span)>/i.exec(block);
+    results.push({ title, url, snippet: snippetMatch ? snippetMatch[1] : '' });
+  }
+  return normalizeResults(results);
+}
+async function googleSearch(query) {
+  const response = await fetch('https://www.google.com/search?udm=14&q=' + encodeURIComponent(query), {
+    headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.8' },
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!response.ok) throw new Error(`Google returned ${response.status}.`);
+  return parseGoogleSearch(await response.text());
+}
 async function wikipediaSearch(query) {
   const url = 'https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=5&prop=extracts%7Cinfo&exintro=1&explaintext=1&exchars=800&inprop=url&redirects=1&gsrsearch=' + encodeURIComponent(query);
   const response = await fetch(url, { headers: { 'User-Agent': SEARCH_UA, Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
@@ -594,7 +627,7 @@ async function wikipediaSearch(query) {
   return normalizeResults(pages.map(p => ({ title: p.title, url: p.fullurl, snippet: p.extract })));
 }
 async function freeWebSearch(query) {
-  const providers = [['Ollama', ollamaWebSearch], ['DuckDuckGo', duckDuckGoSearch], ['Wikipedia', wikipediaSearch]];
+  const providers = [['Google', googleSearch], ['DuckDuckGo', duckDuckGoSearch], ['Wikipedia', wikipediaSearch]];
   const problems = [];
   for (const [name, run] of providers) {
     try {
@@ -608,11 +641,11 @@ async function freeWebSearch(query) {
   return [];
 }
 
-// For YouTube: ask Ollama's search first, then DuckDuckGo, until one of them returns real YouTube links.
+// Use Google for YouTube-scoped web lookup first, then DuckDuckGo until real YouTube links appear.
 async function youtubeWebSearch(query) {
   if (!FREE_SEARCH) return [];
   const out = [];
-  for (const run of [ollamaWebSearch, duckDuckGoSearch]) {
+  for (const run of [googleSearch, duckDuckGoSearch]) {
     try { out.push(...await run(query)); } catch (_) { /* try the next one */ }
     if (out.some(r => /(^|\.)(youtube\.com|youtu\.be)\b/i.test((() => { try { return new URL(r.url).hostname; } catch (_) { return ''; } })()))) break;
   }
@@ -638,6 +671,27 @@ function broadenSearchQuery(query) {
   });
   const broadened = terms.length >= 2 ? terms.join(' ') : original;
   return broadened.slice(0, 180);
+}
+async function runResearchWebSearch(queries, signal, onBroaden = () => {}) {
+  const found = [];
+  const seen = new Set();
+  const add = rows => { for (const row of rows || []) if (row && row.url && !seen.has(row.url)) { seen.add(row.url); found.push(row); } };
+  const tried = (queries || []).slice(0, 2);
+  for (const query of tried) {
+    try { add(await webSearch(query)); }
+    catch (error) { console.warn('[web search failed]', String(error && error.message || error).slice(0, 200)); }
+    if (signal && signal.aborted) return [];
+  }
+  if (!found.length) {
+    const broader = broadenSearchQuery(tried.join(' '));
+    const normalized = broader.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (broader && !tried.some(query => query.toLowerCase().replace(/\s+/g, ' ').trim() === normalized)) {
+      onBroaden(broader);
+      try { add(await webSearch(broader)); }
+      catch (error) { console.warn('[broader web search failed]', String(error && error.message || error).slice(0, 200)); }
+    }
+  }
+  return found.slice(0, 10);
 }
 // Ask the currently selected AI for a small, validated research plan. The planner only selects
 // bounded search queries/platforms; all retrieval remains in the existing SSRF-safe helpers.
@@ -1266,8 +1320,6 @@ async function handleChat(req, res, body) {
   let savedConversationId = null;
   // If the browser stops or closes the page mid-answer, stop asking the AI provider for more text.
   const upstreamAbort = new AbortController();
-  res.on('close', () => { if (!res.writableEnded) upstreamAbort.abort(); });
-
   res.writeHead(200, {
     'X-Request-ID': requestId,
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -1276,6 +1328,13 @@ async function handleChat(req, res, body) {
     'X-Accel-Buffering': 'no',
     'X-Content-Type-Options': 'nosniff'
   });
+  const heartbeat = setInterval(() => {
+    if (res.destroyed || res.writableEnded) return clearInterval(heartbeat);
+    try { res.write(': keep-alive\n\n'); } catch (_) { clearInterval(heartbeat); }
+  }, 12000);
+  if (heartbeat.unref) heartbeat.unref();
+  res.on('close', () => { clearInterval(heartbeat); if (!res.writableEnded) upstreamAbort.abort(); });
+  res.on('finish', () => clearInterval(heartbeat));
   streamEvent(res, { meta: { startedAt, model: model.id, modelName: model.name, conversationId: body.conversationId || null, guest: isGuest, requestId, requestTime } });
 
   // Built-in coder library answer: used when no AI is configured, or when every AI attempt failed before any text was sent.
@@ -1306,8 +1365,8 @@ async function handleChat(req, res, body) {
       if (useCloudflare && !cloudflare.config().ready) throw Object.assign(new Error('Cloudflare image generation is enabled but not configured. Check the Cloudflare account ID and API token.'), { statusCode: 400, imageGeneration: true });
       const useLocalQwen = !useCloudflare && IMAGE_PROVIDER === 'qwen-comfy';
       if (useLocalQwen && !process.env.QWEN_COMFY_WORKFLOW_FILE) throw Object.assign(new Error('Local Qwen-Image 2.1 is not configured yet. Set up ComfyUI and set QWEN_COMFY_WORKFLOW_FILE; see QWEN_IMAGE_2_1.md.'), { statusCode: 503, imageGeneration: true });
-      // Pictures come from NVIDIA first; Cloudflare Workers AI is the backup (turn off with CLOUDFLARE_BACKUP=false).
-      const cfBackup = !useCloudflare && !useLocalQwen && String(process.env.CLOUDFLARE_BACKUP || 'true').toLowerCase() !== 'false' && cloudflare.config().ready;
+      // NVIDIA NIM is the only remote image provider; do not fall back to Cloudflare.
+      const cfBackup = false;
       if (!useCloudflare && !useLocalQwen && !nvidiaImage.check().ok && !cfBackup) throw Object.assign(new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY in the server environment.'), { statusCode: 503, imageGeneration: true });
       let idea = String(last.display !== undefined ? last.display : last.content || '').replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim();
       const upgradeCommand = /^\/upgradify\b\s*/i.test(idea);
@@ -1449,28 +1508,30 @@ async function handleChat(req, res, body) {
     const userMsgText = String(last.display !== undefined ? last.display : last.content).replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '');
     const researchPlan = body.noSearch === true || images.length ? { webQueries:[], social:{want:false} } : await planResearchTools(userMsgText, upstreamAbort.signal, messages.slice(-6).map(m=>`${m.role}: ${String(m.display !== undefined ? m.display : m.content || '').slice(0,240)}`).join('\n'));
     const heurSocial = youtube.wantsYoutube(userMsgText);
-    const socialRequested = body.noSearch !== true && !images.length && Boolean(heurSocial.want || (researchPlan.social && researchPlan.social.want));
+    const dualMediaSearch = /\b(?:lyrics?|songs?|music|tracks?|albums?|music videos?)\b/i.test(userMsgText);
+    const socialRequested = body.noSearch !== true && !images.length && Boolean(heurSocial.want || (researchPlan.social && researchPlan.social.want) || dualMediaSearch);
     const socialLimited = socialRequested && rateLimited(`yt:${clientIp(req)}`, 24, 60000);
-    const ytIntent = (body.noSearch === true || images.length || socialLimited) ? { want: false } : (researchPlan.selected ? (researchPlan.social && researchPlan.social.want ? researchPlan.social : { want:false }) : heurSocial);
+    const ytIntent = (body.noSearch === true || images.length || socialLimited) ? { want: false } : (researchPlan.selected && researchPlan.social && researchPlan.social.want ? researchPlan.social : heurSocial);
     const plannedLinks = body.noReview === true ? 0 : urlreview.extractUrls(userMsgText, 3).length;
     if (plannedLinks) ytIntent.want = false; // a pasted link is read by the link reader instead
     const noUrlLen = userMsgText.replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ').replace(/^\s*\/honesty\b/i, '').trim().length;
-    const plannedWeb = body.noSearch !== true && !images.length && FREE_SEARCH && (researchPlan.selected ? researchPlan.webQueries.length > 0 : wantsSearch(userMsgText)) && !ytIntent.want && !(plannedLinks && noUrlLen < 25);
+    const plannedWeb = body.noSearch !== true && !images.length && FREE_SEARCH && ((researchPlan.selected ? researchPlan.webQueries.length > 0 : wantsSearch(userMsgText)) || ytIntent.want || dualMediaSearch) && !(plannedLinks && noUrlLen < 25);
+    const youtubeIntent = !socialLimited && !plannedLinks && (ytIntent.want ? ytIntent : dualMediaSearch ? { want:true, platforms:['youtube'], query:broadenSearchQuery(userMsgText), shorts:false, posts:false } : { want:false });
     const pastChats = buildPastChatsContext(email, settings, body.conversationId, userMsgText);
     const useMemoryStep = Boolean(pastChats && (pastChats.picked.length || PAST_REF.test(userMsgText)));
     const task = makeTask(res);
     {
-      const steps = [{ id: 'think', title: 'Understanding your request' }];
+    const steps = [{ id: 'think', title: 'Understanding your request' }];
       if (plannedLinks) steps.push({ id: 'links', title: plannedLinks > 1 ? 'Opening the links' : 'Opening the link' });
       if (useMemoryStep) steps.push({ id: 'memory', title: 'Looking through your earlier chats' });
       if (plannedWeb) steps.push({ id: 'web', title: 'Searching the web' });
-      if (ytIntent.want) steps.push({ id: 'youtube', title: socialSearchTitle(ytIntent) }, { id: 'watch', title: ytIntent.posts ? 'Reading the posts' : ytIntent.shorts ? 'Watching the Shorts and reels' : 'Watching the videos' });
+      if (youtubeIntent.want) steps.push({ id: 'youtube', title: plannedWeb ? `${socialSearchTitle(youtubeIntent)} alongside the web` : socialSearchTitle(youtubeIntent) }, { id: 'watch', title: youtubeIntent.posts ? 'Reading the posts' : youtubeIntent.shorts ? 'Watching the Shorts and reels' : 'Watching the videos' });
       else if (plannedWeb) steps.push({ id: 'youtube', title: 'Searching YouTube if web results are empty' }, { id: 'watch', title: 'Reading YouTube captions if available' });
       if (imgPlan) steps.push({ id: 'images', title: 'Finding pictures' });
-      steps.push({ id: 'personalize', title: 'Personalizing your answer' }, { id: 'write', title: 'Writing the answer' });
+      steps.push({ id: 'personalize', title: 'Preparing your answer' }, { id: 'write', title: 'Writing the answer' });
       task.plan(steps);
       task.start('think');
-      const needs = [plannedLinks ? 'open the link' : '', useMemoryStep ? 'check earlier chats' : '', plannedWeb ? 'search the web' : '', ytIntent.want ? socialSearchTitle(ytIntent).toLowerCase() : '', imgPlan ? 'find pictures' : ''].filter(Boolean);
+      const needs = [plannedLinks ? 'open the link' : '', useMemoryStep ? 'check earlier chats' : '', plannedWeb ? 'search the web' : '', youtubeIntent.want ? socialSearchTitle(youtubeIntent).toLowerCase() : '', imgPlan ? 'find pictures' : ''].filter(Boolean);
       task.done('think', `You asked: "${oneLine(userMsgText, 90)}"`, [`Language: ${detectLanguageLabel(userMsgText)}`, needs.length ? `Plan: ${needs.join(', then ')}.` : 'Plan: answer directly from what I know.']);
       if (useMemoryStep) {
         task.start('memory');
@@ -1500,17 +1561,33 @@ async function handleChat(req, res, body) {
     const typedNoUrl = typedText.replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ').replace(/^\s*\/honesty\b/i, '').replace(/\s+/g, ' ').trim();
     const urlOnly = reviews.length > 0 && typedNoUrl.length < 25;
     const imagePromise = imgPlan ? findImages(imgPlan.query, 4).catch(() => []) : Promise.resolve([]);
-    if (ytIntent.want && !reviews.length) {
-      streamEvent(res, { status: socialSearchTitle(ytIntent) + '…' });
-      task.start('youtube', `Looking for "${ytIntent.query}"`);
-      let cands = [];
-      try {
-        cands = await youtube.searchSocial({ webSearch: youtubeWebSearch, safeFetch: urlreview.safeFetch }, ytIntent.query, { platforms: ytIntent.platforms, shorts: ytIntent.shorts, posts: ytIntent.posts, max: 6, log: m => console.warn('[YOUTUBE]', redactSecrets(m)) });
-      } catch (e) { console.warn('[youtube search failed]', redactSecrets(e && e.message)); }
+    const defaultQuery = (reviews.length ? typedNoUrl : String(last.display !== undefined ? last.display : last.content).replace(/^\s*\/honesty\b/i, '').replace(/\s+/g, ' ').trim()).slice(0, 250) || String(last.display !== undefined ? last.display : last.content).slice(0, 250);
+    const searchQueries = (researchPlan.webQueries.length ? researchPlan.webQueries : [defaultQuery]).slice(0, 2);
+    let webSearchPromise = Promise.resolve([]);
+    if (plannedWeb && !urlOnly) {
+      webRan = true;
+      streamEvent(res, { status: `Searching the web and${youtubeIntent.want ? ' YouTube' : ' preparing a YouTube fallback'}…` });
+      streamEvent(res, { search: { query: searchQueries.join(' · ') } });
+      task.start('web', `Searching for ${searchQueries.map(q=>`"${q.slice(0,70)}"`).join(' and ')}`);
+      webSearchPromise = runResearchWebSearch(searchQueries, upstreamAbort.signal, broader => {
+        streamEvent(res, { status: 'No matches yet; broadening the web search…' });
+        task.start('web', `No matches yet; trying a broader query: "${broader.slice(0, 90)}"`);
+      });
+    }
+    const youtubeSearchRan = Boolean(youtubeIntent.want && !reviews.length);
+    let youtubeSearchPromise = Promise.resolve([]);
+    if (youtubeSearchRan) {
+      streamEvent(res, { status: `Searching the web and ${socialSearchTitle(youtubeIntent)} at the same time…` });
+      task.start('youtube', `Looking for "${youtubeIntent.query}"`);
+      youtubeSearchPromise = youtube.searchSocial({ webSearch: youtubeWebSearch, safeFetch: urlreview.safeFetch }, youtubeIntent.query, { platforms: youtubeIntent.platforms, shorts: youtubeIntent.shorts, posts: youtubeIntent.posts, max: 6, log: m => console.warn('[YOUTUBE]', redactSecrets(m)) })
+        .catch(e => { console.warn('[youtube search failed]', redactSecrets(e && e.message)); return []; });
+    }
+    if (youtubeSearchRan) {
+      const cands = await youtubeSearchPromise;
       if (upstreamAbort.signal.aborted) return;
       if (cands.length) {
         task.done('youtube', `Found ${cands.length} result${cands.length > 1 ? 's' : ''}`, cands.map(c => `${youtube.PLATFORM_NAMES[c.platform]} ${c.kind}: ${c.title || c.url}`));
-        const toWatch = cands.slice(0, ytIntent.shorts || ytIntent.platforms.length > 1 ? 3 : 2);
+        const toWatch = cands.slice(0, youtubeIntent.shorts || youtubeIntent.platforms.length > 1 ? 3 : 2);
         const wItems = toWatch.map(c => ({ t: c.title || c.url, s: undefined }));
         task.start('watch', 'Opening each one and reading what is there (captions, caption text)', wItems);
         ytVideos = await youtube.watchVideos(cands, {
@@ -1527,45 +1604,13 @@ async function handleChat(req, res, body) {
         streamEvent(res, { status: 'No YouTube videos could be found right now; answering without them.' });
       }
     }
-    if (body.noSearch !== true && !images.length && !urlOnly && !ytIntent.want && (researchPlan.selected ? researchPlan.webQueries.length > 0 : wantsSearch(last.display !== undefined ? last.display : last.content))) {
-      if (!FREE_SEARCH) {
-        streamEvent(res, { status: 'Web search is turned off on this server (FREE_WEB_SEARCH=false).' });
-        task.skip('web');
-      } else {
-        webRan = true;
-        const defaultQuery = (reviews.length ? typedNoUrl : String(last.display !== undefined ? last.display : last.content).replace(/^\s*\/honesty\b/i, '').replace(/\s+/g, ' ').trim()).slice(0, 250) || String(last.display !== undefined ? last.display : last.content).slice(0, 250);
-        const searchQueries = (researchPlan.webQueries.length ? researchPlan.webQueries : [defaultQuery]).slice(0, 2);
-        streamEvent(res, { status: `Researching the web (${searchQueries.length} search${searchQueries.length===1?'':'es'})…` });
-        streamEvent(res, { search: { query: searchQueries.join(' · ') } });
-        task.start('web', `Searching for ${searchQueries.map(q=>`"${q.slice(0,70)}"`).join(' and ')}`);
-        const seenSources = new Set(); results=[];
-        for (const searchQuery of searchQueries) {
-          try {
-            const found=await webSearch(searchQuery);
-            for (const row of found) if(!seenSources.has(row.url)){seenSources.add(row.url);results.push(row)}
-          } catch (searchError) { console.warn('[web search failed]', searchError.message); }
-          if(upstreamAbort.signal.aborted) return;
-        }
-        results=results.slice(0,10);
-        if (!results.length) {
-          const broaderQuery = broadenSearchQuery(searchQueries.join(' ') || defaultQuery);
-          const normalizedBroader = broaderQuery.toLowerCase().replace(/\s+/g, ' ').trim();
-          const alreadyTried = searchQueries.some(q => q.toLowerCase().replace(/\s+/g, ' ').trim() === normalizedBroader);
-          if (broaderQuery && !alreadyTried) {
-            streamEvent(res, { status: 'No matches yet; broadening the search and trying again…' });
-            task.start('web', `No matches yet; trying a broader query: "${broaderQuery.slice(0, 90)}"`);
-            try {
-              const found = await webSearch(broaderQuery);
-              for (const row of found || []) if (!seenSources.has(row.url)) { seenSources.add(row.url); results.push(row); }
-            } catch (searchError) { console.warn('[broader web search failed]', searchError.message); }
-            if (upstreamAbort.signal.aborted) return;
-            results = results.slice(0, 10);
-          }
-        }
+    if (webRan) {
+        results = await webSearchPromise;
+        if (upstreamAbort.signal.aborted) return;
         if (results.length) streamEvent(res, { sources: results });
         else streamEvent(res, { status: 'No web results after a broader search; trying YouTube before answering from model knowledge.' });
-        task.done('web', results.length ? `Found ${results.length} result${results.length > 1 ? 's' : ''}` : 'No general web results after a broader retry', results.slice(0, 5).map(r => `${r.title || r.url}`));
-        if (!results.length && !ytIntent.want && !reviews.length && plannedWeb) {
+        task.done('web', results.length ? `Found ${results.length} result${results.length > 1 ? 's' : ''}` : 'No web results after a broader retry', results.slice(0, 5).map(r => `${r.title || r.url}`));
+        if (!results.length && !youtubeSearchRan && !reviews.length && plannedWeb) {
           if (rateLimited(`yt:${clientIp(req)}`, 24, 60000)) {
             streamEvent(res, { status: 'YouTube fallback is temporarily rate-limited; answering from model knowledge.' });
             task.skip('youtube'); task.skip('watch');
@@ -1595,7 +1640,6 @@ async function handleChat(req, res, body) {
             }
           }
         }
-      }
     }
     if (plannedWeb && !webRan) task.skip('web');
     if (imgPlan) {
@@ -1634,9 +1678,9 @@ async function handleChat(req, res, body) {
     }
 
     if (ytVideos.length) {
-      outgoing[outgoing.length - 1].content += '\n\n' + youtube.videosToPrompt(ytVideos, ytIntent.query);
+      outgoing[outgoing.length - 1].content += '\n\n' + youtube.videosToPrompt(ytVideos, youtubeIntent.query || ytIntent.query || defaultQuery);
     }
-    task.start('personalize', 'Deciding how to say it, just for you', personalization);
+    task.start('personalize', 'Working through the selected thinking level', personalization);
     let writingStarted = false;
     const beginWriting = () => { if (writingStarted) return; writingStarted = true; task.done('personalize', 'Ready to answer', personalization); task.start('write'); };
 
