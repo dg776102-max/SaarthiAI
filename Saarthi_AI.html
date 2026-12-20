@@ -974,7 +974,7 @@ function makeTaskPanel(slot,started){
   const de=document.createElement('div');de.className='sdetail';
   const it=document.createElement('ul');it.className='sitems';
   bd.append(ti,de,it);
-  let th=null;if(id==='personalize'){th=document.createElement('div');th.className='sthought hide';const lb=document.createElement('div');lb.className='sthlabel';lb.textContent='Thinking process';const tx=document.createElement('div');tx.className='sthtext';th.append(lb,tx);bd.append(th)}
+  let th=null;if(id==='personalize'){th=document.createElement('div');th.className='sthought';const lb=document.createElement('div');lb.className='sthlabel';lb.textContent='🧠 Thinking process';const tx=document.createElement('div');tx.className='sthtext';tx.textContent='Preparing your answer with the selected thinking level…';th.append(lb,tx);bd.append(th)}
   if(th){lb2=th.querySelector('.sthlabel');lb2.onclick=()=>th.classList.toggle('shut')}li.append(ic,bd);list.append(li);r={li,ic,ti,de,it,th,state:'pending',title:title||id,detail:'',items:[]};rows.set(id,r);order.push(id);return r}
  function setItems(r,items){r.items=items||[];r.it.innerHTML='';r.items.slice(0,8).forEach(x=>{const l=document.createElement('li');if(x.s)l.className=x.s;l.textContent=x.t;r.it.append(l)})}
  function applyState(r,state){r.state=state;r.li.className='step '+state;r.ic.textContent=iconFor(state)}

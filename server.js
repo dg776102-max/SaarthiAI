@@ -1637,12 +1637,13 @@ async function handleChat(req, res, body) {
       outgoing[outgoing.length - 1].content += '\n\n' + youtube.videosToPrompt(ytVideos, ytIntent.query);
     }
     task.start('personalize', 'Deciding how to say it, just for you', personalization);
-    task.thought('I’m organizing your request, checking the useful sources and tools, and tailoring the answer to your preferences.');
     let writingStarted = false;
     const beginWriting = () => { if (writingStarted) return; writingStarted = true; task.done('personalize', 'Ready to answer', personalization); task.start('write'); };
 
     // Thinking effort chosen under the chat bar (low / medium / high). "Auto" sends nothing and uses the model's default.
     const effort = ['low', 'medium', 'high'].includes(body.effort) ? body.effort : '';
+    const effortLabel = effort === 'high' ? 'Extended' : effort ? effort[0].toUpperCase() + effort.slice(1) : 'Auto';
+    task.thought(`Thinking level: ${effortLabel}. I’m organizing your request, checking useful sources and tools, and tailoring the answer to your preferences.`);
     const useVision = images.length > 0;
     const visionTask = useVision || model.id === 'vision';
     requestContext.vision = visionTask;
