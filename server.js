@@ -1245,7 +1245,9 @@ async function handleChat(req, res, body) {
       if (useCloudflare && !cloudflare.config().ready) throw Object.assign(new Error('Cloudflare image generation is enabled but not configured. Check the Cloudflare account ID and API token.'), { statusCode: 400, imageGeneration: true });
       const useLocalQwen = !useCloudflare && IMAGE_PROVIDER === 'qwen-comfy';
       if (useLocalQwen && !process.env.QWEN_COMFY_WORKFLOW_FILE) throw Object.assign(new Error('Local Qwen-Image 2.1 is not configured yet. Set up ComfyUI and set QWEN_COMFY_WORKFLOW_FILE; see QWEN_IMAGE_2_1.md.'), { statusCode: 503, imageGeneration: true });
-      if (!useCloudflare && !useLocalQwen && !nvidiaImage.check().ok) throw Object.assign(new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY in the server environment.'), { statusCode: 503, imageGeneration: true });
+      // Pictures come from NVIDIA first; Cloudflare Workers AI is the backup (turn off with CLOUDFLARE_BACKUP=false).
+      const cfBackup = !useCloudflare && !useLocalQwen && String(process.env.CLOUDFLARE_BACKUP || 'true').toLowerCase() !== 'false' && cloudflare.config().ready;
+      if (!useCloudflare && !useLocalQwen && !nvidiaImage.check().ok && !cfBackup) throw Object.assign(new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY in the server environment.'), { statusCode: 503, imageGeneration: true });
       let idea = String(last.display !== undefined ? last.display : last.content || '').replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim();
       const upgradeCommand = /^\/upgradify\b\s*/i.test(idea);
       if (upgradeCommand) idea = idea.replace(/^\/upgradify\b\s*/i, '').trim();
@@ -1301,7 +1303,16 @@ async function handleChat(req, res, body) {
           ? await cloudflare.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, log: m => console.warn('[IMAGE_CREATE]', redactSecrets(m)) })
           : useLocalQwen
             ? await qwenComfy.generate({ prompt: finalPrompt, signal: upstreamAbort.signal })
-            : await nvidiaImage.generate({ prompt: finalPrompt, signal: upstreamAbort.signal });
+            : await (async () => {
+                const viaCloudflare = () => cloudflare.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, log: m => console.warn('[IMAGE_BACKUP]', redactSecrets(m)) });
+                if (!nvidiaImage.check().ok) return viaCloudflare();
+                try { return await nvidiaImage.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, log: m => console.warn('[IMAGE_NVIDIA]', redactSecrets(m)) }); }
+                catch (nvErr) {
+                  if (upstreamAbort.signal.aborted || !cfBackup) throw nvErr;
+                  console.warn('[IMAGE_NVIDIA_FAILED] using Cloudflare backup:', redactSecrets(String(nvErr && nvErr.message || nvErr)).slice(0, 200));
+                  return viaCloudflare();
+                }
+              })();
       } catch (e) {
         if (upstreamAbort.signal.aborted) return;
         task.fail('paint', 'Image creation did not finish. Please try again.');

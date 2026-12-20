@@ -16,6 +16,7 @@ function safeProviderMessage(payload) {
 }
 
 function imageDimensions(buffer) {
+  if (buffer.length > 24 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
   // JPEG SOF markers carry the image dimensions. Scan safely without a dependency.
   if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
   let offset = 2;
@@ -38,12 +39,44 @@ function imageDimensions(buffer) {
   return null;
 }
 
-async function generate({ prompt, signal } = {}) {
-  const apiKey = String(process.env.NVIDIA_API_KEY || '').trim();
-  if (!apiKey) throw new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY.');
-  if (signal && signal.aborted) throw abortError();
-  if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('A non-empty image prompt is required.');
+// NVIDIA retires hosted models from time to time (HTTP 410/404), so several are tried in order.
+const BASE = 'https://ai.api.nvidia.com/v1/genai/';
+const ENDPOINTS = [
+  { url: BASE + 'black-forest-labs/flux.1-dev', kind: 'flux', steps: 30 },
+  { url: BASE + 'black-forest-labs/flux.1-schnell', kind: 'flux', steps: 4 },
+  { url: BASE + 'stabilityai/stable-diffusion-3-5-large', kind: 'sd3', steps: 40 },
+  { url: BASE + 'stabilityai/stable-diffusion-3-medium', kind: 'sd3', steps: 28 }
+];
+function endpointList() {
+  const forced = String(process.env.NVIDIA_IMAGE_ENDPOINT || '').split(',').map(x => x.trim()).filter(x => /^https:\/\/[\w.-]+\/[\w./-]+$/.test(x));
+  if (!forced.length) return ENDPOINTS;
+  return forced.map(url => ({ url, kind: /stable-diffusion/.test(url) ? 'sd3' : 'flux', steps: /schnell/.test(url) ? 4 : 30 }));
+}
+function bodiesFor(ep, prompt) {
+  if (ep.kind === 'sd3') return [{ prompt, cfg_scale: 5, aspect_ratio: '1:1', seed: 0, steps: ep.steps, negative_prompt: '' }];
+  return [
+    { prompt, mode: 'base', cfg_scale: 3.5, width: 1024, height: 1024, seed: 0, steps: ep.steps },
+    { text_prompts: [{ text: prompt, weight: 1 }], mode: 'base', steps: ep.steps, cfg_scale: 3.5, seed: 0 } // older request shape
+  ];
+}
+function pictureFrom(data) {
+  const artifact = data && Array.isArray(data.artifacts) ? data.artifacts[0] : null;
+  const reason = String((artifact && artifact.finishReason) || (data && data.finish_reason) || '').toLowerCase();
+  if (reason && !['success', 'finished', 'complete', 'completed', 'stop'].includes(reason)) {
+    throw new Error(/filter|safety/.test(reason) ? 'NVIDIA filtered the image request.' : 'NVIDIA image generation did not complete successfully.');
+  }
+  if (artifact && artifact.error) throw new Error('NVIDIA reported an image generation error.');
+  const raw = (artifact && artifact.base64) || (data && (data.image || (data.data && data.data[0] && data.data[0].b64_json))) || '';
+  if (typeof raw !== 'string' || !raw.trim()) throw new Error('NVIDIA did not return image data.');
+  const encoded = raw.replace(/^data:image\/\w+;base64,/i, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded) || encoded.length % 4 === 1) throw new Error('NVIDIA returned invalid image data.');
+  const buffer = Buffer.from(encoded, 'base64');
+  const size = buffer.length ? imageDimensions(buffer) : null;
+  if (!size) throw new Error('NVIDIA image data was not a valid picture.');
+  return { buffer, ext: buffer[0] === 0x89 ? 'png' : 'jpg', size };
+}
 
+async function callOnce(ep, body, apiKey, signal) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const onAbort = () => controller.abort();
@@ -51,55 +84,43 @@ async function generate({ prompt, signal } = {}) {
   try {
     let response;
     try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        body: JSON.stringify({
-          text_prompts: [{ text: prompt, weight: 1 }],
-          mode: 'base',
-          steps: 50,
-          cfg_scale: 3.5,
-          seed: 0
-        }),
-        signal: controller.signal
-      });
+      response = await fetch(ep.url, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
     } catch (error) {
       if (signal && signal.aborted) throw abortError();
-      if (controller.signal.aborted) throw new Error(`NVIDIA image generation timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
-      throw new Error('Could not reach the NVIDIA image generation service.');
+      if (controller.signal.aborted) throw Object.assign(new Error(`NVIDIA image generation timed out after ${Math.round(timeoutMs / 1000)} seconds.`), { retryNext: true });
+      throw Object.assign(new Error('Could not reach the NVIDIA image generation service.'), { retryNext: true });
     }
-
-    let data;
-    try { data = await response.json(); }
-    catch (_) { throw new Error(`NVIDIA returned an invalid JSON response (HTTP ${response.status}).`); }
-    if (!response.ok) throw new Error(`NVIDIA image generation failed (HTTP ${response.status}).${safeProviderMessage(data)}`);
-
-    const artifact = data && Array.isArray(data.artifacts) ? data.artifacts[0] : null;
-    const finishReason = artifact && typeof artifact.finishReason === 'string' ? artifact.finishReason.toLowerCase() : '';
-    if (finishReason && !['success', 'finished', 'complete', 'completed', 'stop'].includes(finishReason)) {
-      throw new Error(finishReason.includes('filter') || finishReason.includes('safety')
-        ? 'NVIDIA filtered the image request.'
-        : 'NVIDIA image generation did not complete successfully.');
-    }
-    if (artifact && artifact.error) throw new Error('NVIDIA reported an image generation error.');
-    if (!artifact || typeof artifact.base64 !== 'string' || !artifact.base64.trim()) {
-      throw new Error('NVIDIA did not return image data.');
-    }
-    const encoded = artifact.base64.replace(/^data:image\/jpeg;base64,/i, '');
-    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded) || encoded.length % 4 === 1) throw new Error('NVIDIA returned invalid JPEG image data.');
-    const buffer = Buffer.from(encoded, 'base64');
-    if (!buffer.length) throw new Error('NVIDIA returned empty image data.');
-    const size = imageDimensions(buffer);
-    if (!size) throw new Error('NVIDIA image data was not a valid JPEG with readable dimensions.');
-    return { buffer, ext: 'jpg', size };
+    let data = null;
+    try { data = await response.json(); } catch (_) { /* handled below */ }
+    if (!response.ok) throw Object.assign(new Error(`NVIDIA image generation failed (HTTP ${response.status}).${safeProviderMessage(data)}`), { status: response.status });
+    if (!data) throw new Error(`NVIDIA returned an invalid JSON response (HTTP ${response.status}).`);
+    return pictureFrom(data);
   } finally {
     clearTimeout(timeout);
     if (signal) signal.removeEventListener('abort', onAbort);
   }
+}
+
+async function generate({ prompt, signal, log = () => {} } = {}) {
+  const apiKey = String(process.env.NVIDIA_API_KEY || '').trim();
+  if (!apiKey) throw new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY.');
+  if (signal && signal.aborted) throw abortError();
+  if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('A non-empty image prompt is required.');
+  let lastErr = null;
+  for (const ep of endpointList()) {
+    const name = ep.url.split('/genai/')[1] || ep.url;
+    for (const body of bodiesFor(ep, prompt)) {
+      try { const out = await callOnce(ep, body, apiKey, signal); out.model = name; return out; }
+      catch (e) {
+        if (signal && signal.aborted) throw e;
+        lastErr = e; log(`${name}: ${e.message}`);
+        if (e.status === 422 || e.status === 400) continue;        // wrong request shape: try the other one
+        break;                                                        // 404/410/401/429/5xx/timeouts: next model
+      }
+    }
+    if (lastErr && (lastErr.status === 401 || lastErr.status === 403)) break; // key problem: other models will not help
+  }
+  throw lastErr || new Error('NVIDIA image generation failed.');
 }
 
 function check() {
