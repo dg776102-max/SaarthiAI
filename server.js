@@ -627,6 +627,33 @@ function wantsSearch(text) {
 }
 
 async function webSearch(query) { return FREE_SEARCH ? freeWebSearch(query) : []; }
+// Ask the currently selected AI for a small, validated research plan. The planner only selects
+// bounded search queries/platforms; all retrieval remains in the existing SSRF-safe helpers.
+async function planResearchTools(text, signal, recentContext = '') {
+  const fallback = { selected:false, webQueries: wantsSearch(text) ? [String(text).replace(/\s+/g, ' ').trim().slice(0, 220)] : [], social: youtube.wantsYoutube(text) };
+  if (!AI_READY || !FREE_SEARCH || String(text || '').length < 3) return fallback;
+  const system = 'You are Saarthi AI tool planner. Decide what public research tools are useful for this user request. Return ONLY JSON: {"webQueries":[string],"social":{"want":boolean,"platforms":["youtube"|"instagram"|"facebook"],"query":string,"shorts":boolean,"posts":boolean}}. Use 0-2 short webQueries for Google-like general web search. Select social only when user asks about finding/researching videos/posts or explicitly names social platforms. Platforms must be from the allowed list. For follow-ups such as “search more” use the conversation context. Do not invent URLs. For greetings, writing/code tasks, image creation, or uploaded-file-only requests, choose no tools.';
+  const context = `Recent turns (context only):\n${String(recentContext || '').slice(-1400)}\n\nLatest user request: ${String(text || '').slice(0, 700)}`;
+  let raw = '';
+  try {
+    if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
+      const model = (await nvidiaPick(NVIDIA_DEFAULTS.fast)).find(Boolean) || NVIDIA_DEFAULTS.fast[0];
+      const r = await fetch(`${AI_BASE_URL}/chat/completions`, { method:'POST', signal: signal || AbortSignal.timeout(9000), headers:{Authorization:`Bearer ${AI_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:context}],max_tokens:220,temperature:0}) });
+      if (r.ok) { const j=await r.json(); raw=String(j.choices?.[0]?.message?.content||''); }
+    } else if (AI_STYLE === 'ollama') {
+      const r=await ollamaClient.chatOnce({models:(MODELS.find(m=>m.id==='swift')||{}).apiModels||[],messages:[{role:'system',content:system},{role:'user',content:context}],think:'',signal,timeoutMs:9000,options:{num_predict:240,temperature:0}});
+      raw=String(r.text||'');
+    }
+    const match=raw.match(/\{[\s\S]*\}/); if(!match) return fallback;
+    const plan=JSON.parse(match[0]);
+    const webQueries=Array.isArray(plan.webQueries)?plan.webQueries.filter(q=>typeof q==='string').map(q=>q.replace(/\s+/g,' ').trim().slice(0,180)).filter(q=>q.length>=3).slice(0,2):[];
+    const allowed=['youtube','instagram','facebook']; const soc=plan.social&&typeof plan.social==='object'?plan.social:{};
+    const platforms=Array.isArray(soc.platforms)?[...new Set(soc.platforms.filter(x=>allowed.includes(x)))].slice(0,3):[];
+    const social={want:soc.want===true&&platforms.length>0,platforms,query:typeof soc.query==='string'?soc.query.replace(/\s+/g,' ').trim().slice(0,120):'',shorts:soc.shorts===true,posts:soc.posts===true};
+    if(social.want&&!social.query) social.query=youtube.wantsYoutube(text).query||String(text).slice(0,120);
+    return {selected:true,webQueries,social};
+  } catch(e) { if(signal&&signal.aborted) throw e; console.warn('[tool planner] fallback:',String(e&&e.message||e).slice(0,100)); return fallback; }
+}
 // ---- Reading uploaded files (txt/code/csv/json, pdf, docx, pptx, xlsx, odt/odp/ods) ---------------------------
 const zlib = require('zlib');
 function readZip(buf) {
@@ -1407,11 +1434,13 @@ async function handleChat(req, res, body) {
     }
     // ---- plan: which steps this answer needs (shown live in the page) ----
     const userMsgText = String(last.display !== undefined ? last.display : last.content).replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '');
-    const ytIntent = (body.noSearch === true || images.length || rateLimited(`yt:${clientIp(req)}`, 24, 60000)) ? { want: false } : youtube.wantsYoutube(userMsgText);
+    const researchPlan = body.noSearch === true || images.length ? { webQueries:[], social:{want:false} } : await planResearchTools(userMsgText, upstreamAbort.signal, messages.slice(-6).map(m=>`${m.role}: ${String(m.display !== undefined ? m.display : m.content || '').slice(0,240)}`).join('\n'));
+    const heurSocial = youtube.wantsYoutube(userMsgText);
+    const ytIntent = (body.noSearch === true || images.length || rateLimited(`yt:${clientIp(req)}`, 24, 60000)) ? { want: false } : (researchPlan.selected ? (researchPlan.social && researchPlan.social.want ? researchPlan.social : { want:false }) : heurSocial);
     const plannedLinks = body.noReview === true ? 0 : urlreview.extractUrls(userMsgText, 3).length;
     if (plannedLinks) ytIntent.want = false; // a pasted link is read by the link reader instead
     const noUrlLen = userMsgText.replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ').replace(/^\s*\/honesty\b/i, '').trim().length;
-    const plannedWeb = body.noSearch !== true && !images.length && FREE_SEARCH && wantsSearch(userMsgText) && !ytIntent.want && !(plannedLinks && noUrlLen < 25);
+    const plannedWeb = body.noSearch !== true && !images.length && FREE_SEARCH && (researchPlan.selected ? researchPlan.webQueries.length > 0 : wantsSearch(userMsgText)) && !ytIntent.want && !(plannedLinks && noUrlLen < 25);
     const pastChats = buildPastChatsContext(email, settings, body.conversationId, userMsgText);
     const useMemoryStep = Boolean(pastChats && (pastChats.picked.length || PAST_REF.test(userMsgText)));
     const task = makeTask(res);
@@ -1482,23 +1511,26 @@ async function handleChat(req, res, body) {
         streamEvent(res, { status: 'No YouTube videos could be found right now; answering without them.' });
       }
     }
-    if (body.noSearch !== true && !images.length && !urlOnly && !ytIntent.want && wantsSearch(last.display !== undefined ? last.display : last.content)) {
+    if (body.noSearch !== true && !images.length && !urlOnly && !ytIntent.want && (researchPlan.selected ? researchPlan.webQueries.length > 0 : wantsSearch(last.display !== undefined ? last.display : last.content))) {
       if (!FREE_SEARCH) {
         streamEvent(res, { status: 'Web search is turned off on this server (FREE_WEB_SEARCH=false).' });
         task.skip('web');
       } else {
         webRan = true;
-        const searchQuery = (reviews.length ? typedNoUrl : String(last.display !== undefined ? last.display : last.content).replace(/^\s*\/honesty\b/i, '').replace(/\s+/g, ' ').trim()).slice(0, 250) || String(last.display !== undefined ? last.display : last.content).slice(0, 250);
-        streamEvent(res, { status: 'Searching the web…' });
-        streamEvent(res, { search: { query: searchQuery } });
-        task.start('web', `Searching for "${searchQuery.slice(0, 120)}"`);
-        try {
-          results = await webSearch(searchQuery);
-        } catch (searchError) {
-          // A failed search should never block the answer itself.
-          console.warn('[web search failed]', searchError.message);
-          results = [];
+        const defaultQuery = (reviews.length ? typedNoUrl : String(last.display !== undefined ? last.display : last.content).replace(/^\s*\/honesty\b/i, '').replace(/\s+/g, ' ').trim()).slice(0, 250) || String(last.display !== undefined ? last.display : last.content).slice(0, 250);
+        const searchQueries = (researchPlan.webQueries.length ? researchPlan.webQueries : [defaultQuery]).slice(0, 2);
+        streamEvent(res, { status: `Researching the web (${searchQueries.length} search${searchQueries.length===1?'':'es'})…` });
+        streamEvent(res, { search: { query: searchQueries.join(' · ') } });
+        task.start('web', `Searching for ${searchQueries.map(q=>`"${q.slice(0,70)}"`).join(' and ')}`);
+        const seenSources = new Set(); results=[];
+        for (const searchQuery of searchQueries) {
+          try {
+            const found=await webSearch(searchQuery);
+            for (const row of found) if(!seenSources.has(row.url)){seenSources.add(row.url);results.push(row)}
+          } catch (searchError) { console.warn('[web search failed]', searchError.message); }
+          if(upstreamAbort.signal.aborted) return;
         }
+        results=results.slice(0,10);
         if (results.length) streamEvent(res, { sources: results });
         else streamEvent(res, { status: 'No web results were returned; answering from model knowledge.' });
         task.done('web', results.length ? `Found ${results.length} result${results.length > 1 ? 's' : ''}` : 'No results; I will answer from what I know', results.slice(0, 5).map(r => `${r.title || r.url}`));
