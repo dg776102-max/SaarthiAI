@@ -1722,6 +1722,11 @@ async function handleChat(req, res, body) {
       try {
         const payload = JSON.parse(raw);
         const delta = payload.choices && payload.choices[0] && payload.choices[0].delta;
+        const reasoningText = delta && (delta.reasoning_content || delta.reasoning);
+        if (typeof reasoningText === 'string' && reasoningText) {
+          if (!announcedThinking) { announcedThinking = true; streamEvent(res, { thinking: true }); }
+          if (thoughtChars < 9000 && !writingStarted) { const th = reasoningText.slice(0, 9000 - thoughtChars); thoughtChars += th.length; streamEvent(res, { thought: th }); }
+        }
         const chunk = delta && delta.content;
         if (typeof chunk === 'string' && chunk) {
           beginWriting();
