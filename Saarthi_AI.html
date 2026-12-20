@@ -1477,7 +1477,7 @@ async function send(){
   if(!isGuest&&settings.saveHistory){await persistChat()}
  }catch(e){
   const stopped=Boolean(e&&e.name==='AbortError');
-  assistantMessage.text=responseText||(stopped?'(Stopped before Saarthi answered.)':('Saarthi could not complete the request. '+(e.message||'Check that the server and AI provider are configured.')));box.dataset.copyText=assistantMessage.text;renderClarifications(body,assistantMessage.text,{streaming:true});finishBubble(box);assistantMessage.elapsedMs=performance.now()-started;if(elapsed)elapsed.textContent=(stopped?'Stopped after ':'Failed after ')+(assistantMessage.elapsedMs/1000).toFixed(1)+'s';
+  assistantMessage.text=responseText||(stopped?'(Stopped before Saarthi answered.)':('Saarthi could not complete the request. '+(e.message||'Check that the server and AI provider are configured.')));box.dataset.copyText=assistantMessage.text;renderClarifications(body,assistantMessage.text,{streaming:true});finishBubble(box);assistantMessage.elapsedMs=performance.now()-started;if(elapsed)elapsed.textContent=(stopped?'Stopped after ':'Failed after ')+(assistantMessage.elapsedMs/1000).toFixed(1)+'s';if(panel){panel.finish(true);assistantMessage.task=panel.snapshot()}
   if(stopped&&responseText&&!isGuest&&settings.saveHistory)persistChat();
  }finally{clearInterval(timer);busy=false;activeCtrl=null;setSendMode(false);$('model').disabled=false;updateComposerModelHint();scroll();q.focus()}
 }
