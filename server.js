@@ -704,7 +704,7 @@ async function planResearchTools(text, signal, recentContext = '') {
   try {
     if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
       const model = (await nvidiaPick(NVIDIA_DEFAULTS.fast)).find(Boolean) || NVIDIA_DEFAULTS.fast[0];
-      const r = await fetch(`${AI_BASE_URL}/chat/completions`, { method:'POST', signal: signal || AbortSignal.timeout(9000), headers:{Authorization:`Bearer ${AI_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:context}],max_tokens:220,temperature:0}) });
+      const r = await fetch(`${AI_BASE_URL}/chat/completions`, { method:'POST', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(9000)]) : AbortSignal.timeout(9000), headers:{Authorization:`Bearer ${AI_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:context}],max_tokens:220,temperature:0}) });
       if (r.ok) { const j=await r.json(); raw=String(j.choices?.[0]?.message?.content||''); }
     } else if (AI_STYLE === 'ollama') {
       const r=await ollamaClient.chatOnce({models:(MODELS.find(m=>m.id==='swift')||{}).apiModels||[],messages:[{role:'system',content:system},{role:'user',content:context}],think:'',signal,timeoutMs:9000,options:{num_predict:240,temperature:0}});
@@ -1890,7 +1890,8 @@ async function handleChat(req, res, body) {
         if (finished) break;
       }
       if (finished) break;
-      const { value, done } = await reader.read();
+      let stallTimer;
+      const { value, done } = await Promise.race([reader.read(), new Promise((_, rej) => { stallTimer = setTimeout(() => rej(new Error('The AI model stopped responding (no data for 90 seconds). Please try again.')), 90000); })]).finally(() => clearTimeout(stallTimer));
       if (done) { buffer += decoder.decode(); streamAtEnd = true; break; }
       buffer += decoder.decode(value, { stream: true });
     }
