@@ -2127,6 +2127,10 @@ const server = http.createServer(async (req, res) => {
       return res.end(pdf);
     }
 
+    if (route === 'GET /manifest.webmanifest') {
+      res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      return res.end(JSON.stringify({ name: 'Saarthi AI', short_name: 'Saarthi', description: 'Your guide for every question', start_url: '/', scope: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#2563eb', icons: [] }));
+    }
     if (route === 'GET /api/health') {
       return json(res, 200, {
         ok: true, service: 'Saarthi AI backend', aiConfigured: AI_READY, searchConfigured: FREE_SEARCH, apiKeys: AI_KEYS.length, emailConfigured: hasSmtp,

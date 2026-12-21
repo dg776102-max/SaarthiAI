@@ -1587,4 +1587,75 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  try{const data=await api('/api/auth/me');token=store.get('sa_token',null);await startAccount(data.user)}catch(e){if(e.status===401){store.set('sa_token',null);token=null;setMode('login')}else{setMode('login');err('Could not reach the Saarthi server. Your saved sign-in has been kept; start the server and refresh.')}}
 })();
 </script>
+<script>
+/* Saarthi extras: voice typing, prompt library, export/import/markdown, install-as-app, "waking up" banner */
+(function(){
+ const $=id=>document.getElementById(id);
+ const css=document.createElement('style');css.textContent=`
+ #micBtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--tx);display:inline-flex;align-items:center;justify-content:center;margin-right:6px;flex:none}
+ #micBtn.on{background:#e5484d;color:#fff;border-color:#e5484d;animation:micp 1.2s infinite}@keyframes micp{50%{opacity:.6}}
+ #promptSheet{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}#promptSheet.hide{display:none}
+ #promptSheet .ps{width:100%;max-width:560px;max-height:78vh;overflow:auto;background:var(--card);color:var(--tx);border-radius:20px 20px 0 0;padding:14px 14px 22px}
+ #promptSheet h3{margin:4px 4px 10px;font-size:17px}#promptSheet .pg{margin:12px 4px 6px;font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}
+ #promptSheet button.pi{display:block;width:100%;text-align:left;padding:11px 12px;margin:0 0 6px;border:1px solid var(--bd);border-radius:12px;background:var(--bg,var(--card));color:var(--tx);font-size:15px}
+ #wakeBanner{position:fixed;left:12px;right:12px;top:12px;z-index:80;background:#1f2937;color:#fff;border-radius:14px;padding:12px 14px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);display:none}
+ #wakeBanner.show{display:block}`;document.head.appendChild(css);
+
+ /* --- 1. voice typing (mic next to send) --- */
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition,send=$('send'),q=$('q');
+ if(SR&&send&&q){
+  const mic=document.createElement('button');mic.type='button';mic.id='micBtn';mic.title='Speak instead of typing';mic.setAttribute('aria-label','Voice typing');
+  mic.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  send.parentNode.insertBefore(mic,send);
+  let rec=null,base='';
+  const stop=()=>{try{rec&&rec.stop()}catch(_){}rec=null;mic.classList.remove('on')};
+  mic.onclick=()=>{
+   if(rec){stop();return}
+   rec=new SR();let lang='en-IN';try{if(typeof settings!=='undefined'&&settings.language&&settings.language!=='auto')lang=settings.language}catch(_){}
+   rec.lang=lang;rec.interimResults=true;rec.continuous=true;base=q.value&&!/\s$/.test(q.value)?q.value+' ':q.value;
+   rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;q.value=base+t;q.dispatchEvent(new Event('input',{bubbles:true}))};
+   rec.onerror=()=>stop();rec.onend=()=>{rec=null;mic.classList.remove('on')};
+   try{rec.start();mic.classList.add('on')}catch(_){stop()}
+  };
+ }
+
+ /* --- 2. plus-menu extras: prompt library, export, import, copy as Markdown --- */
+ const menu=$('plusMenu');
+ const addItem=(icon,title,sub,fn)=>{if(!menu)return;const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML='<span class="mi">'+icon+'</span><span><b>'+title+'</b><small>'+sub+'</small></span>';b.onclick=()=>{try{$('plusBtn').click()}catch(_){}fn()};menu.appendChild(b)};
+ const PROMPTS={'Study':['Explain this like I am 10 years old: ','Make a 7-day study plan for: ','Quiz me with 10 questions on: ','Summarize this in 5 bullet points: '],
+  'Work':['Write a polite professional email about: ','Improve this text and fix grammar: ','Make a clear to-do list and priorities for: ','Give me interview questions and model answers for: '],
+  'Code':['Find and fix the bug in this code: ','Explain this code line by line: ','Write a complete working app for: ','Convert this code to Python: '],
+  'Create':['Write a short story about: ','Give me 10 catchy Instagram caption ideas for: ','Generate an image of: ','Plan a YouTube video about: '],
+  'India':['Explain the latest news in India about: ','Make a budget plan in rupees for: ','Plan a 3-day trip in India to: ','Translate to Hindi and explain: ']};
+ const sheet=document.createElement('div');sheet.id='promptSheet';sheet.className='hide';
+ sheet.innerHTML='<div class="ps"><h3>💡 Prompt library</h3></div>';document.body.appendChild(sheet);
+ const ps=sheet.firstChild;
+ Object.keys(PROMPTS).forEach(g=>{const h=document.createElement('div');h.className='pg';h.textContent=g;ps.appendChild(h);PROMPTS[g].forEach(p=>{const b=document.createElement('button');b.className='pi';b.type='button';b.textContent=p.replace(/: $/,'…');b.onclick=()=>{q.value=p;q.dispatchEvent(new Event('input',{bubbles:true}));sheet.classList.add('hide');q.focus()};ps.appendChild(b)})});
+ sheet.onclick=e=>{if(e.target===sheet)sheet.classList.add('hide')};
+ const saveText=(name,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+ const toast=m=>{try{flashTray(m)}catch(_){alert(m)}};
+ const mdOf=c=>'# '+(c.title||'Chat')+'\n\n'+(c.msgs||[]).map(m=>'**'+(m.role==='user'?'You':'Saarthi')+':**\n\n'+(m.text||'')).join('\n\n---\n\n')+'\n';
+ addItem('💡','Prompt library','Ready-made prompts for study, work, code',()=>sheet.classList.remove('hide'));
+ addItem('📋','Copy chat as Markdown','Paste this chat anywhere',async()=>{try{if(!cur||!cur.msgs.length)return toast('Nothing to copy yet.');await navigator.clipboard.writeText(mdOf(cur));toast('Chat copied.')}catch(_){toast('Could not copy on this browser.')}});
+ addItem('💾','Back up all chats','Download everything as one file',()=>{try{const list=(typeof chats!=='undefined'?chats:[]).slice();if(cur&&cur.msgs&&cur.msgs.length&&!list.some(c=>c.id===cur.id))list.unshift(cur);if(!list.length)return toast('No chats to back up yet.');saveText('saarthi-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({app:'saarthi',version:1,chats:list},null,1),'application/json');toast('Backup downloaded.')}catch(e){toast('Backup failed.')}});
+ const imp=document.createElement('input');imp.type='file';imp.accept='application/json,.json';imp.className='hide';document.body.appendChild(imp);
+ imp.onchange=async()=>{const f=imp.files[0];imp.value='';if(!f)return;try{const d=JSON.parse(await f.text());const arr=Array.isArray(d.chats)?d.chats:[];let n=0;for(const c of arr){if(!c||!Array.isArray(c.msgs))continue;if(typeof chats!=='undefined'&&!chats.some(x=>x.id===c.id)){chats.push(c);n++}}if(typeof renderList==='function')renderList();toast(n?('Restored '+n+' chat'+(n>1?'s':'')+' (open each one to save it again).'):'No new chats found in that file.')}catch(_){toast('That file is not a Saarthi backup.')}};
+ addItem('📥','Restore from backup','Load a backup file',()=>imp.click());
+
+ /* --- 3. install as an app (Add to Home Screen) --- */
+ try{
+  const m=document.createElement('link');m.rel='manifest';m.href='/manifest.webmanifest';document.head.appendChild(m);
+  [['apple-mobile-web-app-capable','yes'],['mobile-web-app-capable','yes'],['apple-mobile-web-app-title','Saarthi AI'],['theme-color','#2563eb']].forEach(([n,c])=>{if(!document.querySelector('meta[name="'+n+'"]')){const x=document.createElement('meta');x.name=n;x.content=c;document.head.appendChild(x)}});
+  const icon=document.querySelector('link[rel="icon"]');if(icon&&!document.querySelector('link[rel="apple-touch-icon"]')){const a=document.createElement('link');a.rel='apple-touch-icon';a.href=icon.href;document.head.appendChild(a)}
+ }catch(_){}
+
+ /* --- 4. "Saarthi is waking up" banner for the free server's cold start --- */
+ (function(){
+  const b=document.createElement('div');b.id='wakeBanner';b.textContent='Saarthi is waking up… the free server takes up to a minute after being idle. Hang on, it will connect by itself.';document.body.appendChild(b);
+  let shown=false,t=setTimeout(()=>{shown=true;b.classList.add('show')},3500),tries=0;
+  const ping=async()=>{tries++;try{const r=await fetch('/api/health',{cache:'no-store'});if(r.ok){clearTimeout(t);b.classList.remove('show');return}}catch(_){}if(tries<40)setTimeout(ping,3000);else{b.textContent='Cannot reach Saarthi right now. Check your internet and refresh.'}};
+  ping();
+ })();
+})();
+</script>
 </body></html>
