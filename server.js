@@ -372,9 +372,16 @@ function saveDb() {
 }
 
 const hasSmtp = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+// Gmail API (HTTPS, port 443): works on hosts that block SMTP ports, such as Render's free plan.
+const GMAIL_API = {
+  id: String(process.env.GMAIL_CLIENT_ID || '').trim(), secret: String(process.env.GMAIL_CLIENT_SECRET || '').trim(),
+  refresh: String(process.env.GMAIL_REFRESH_TOKEN || '').trim(), sender: String(process.env.GMAIL_SENDER || process.env.SMTP_USER || '').trim()
+};
+const hasGmailApi = Boolean(GMAIL_API.id && GMAIL_API.secret && GMAIL_API.refresh && GMAIL_API.sender);
+const hasEmail = hasSmtp || hasGmailApi;
 // Email 2-step verification: a code is emailed every time someone logs in or signs up.
 // It needs working email, so it switches on automatically once SMTP_USER and SMTP_PASS are set.
-const TWO_STEP = hasSmtp && String(process.env.TWO_STEP_LOGIN || 'true').toLowerCase() !== 'false';
+const TWO_STEP = hasEmail && String(process.env.TWO_STEP_LOGIN || 'true').toLowerCase() !== 'false';
 const CODE_TTL_MS = 10 * 60 * 1000;
 const CODE_RESEND_MS = 60 * 1000;
 const CODE_MAX_ATTEMPTS = 5;
@@ -532,10 +539,36 @@ function streamEvent(res, value) {
 function createMailOptions(to, subject, text) {
   return { from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, text };
 }
+let gmailToken = { value: '', until: 0 };
+async function gmailAccessToken() {
+  if (gmailToken.value && Date.now() < gmailToken.until) return gmailToken.value;
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(15000),
+    body: new URLSearchParams({ client_id: GMAIL_API.id, client_secret: GMAIL_API.secret, refresh_token: GMAIL_API.refresh, grant_type: 'refresh_token' })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error(`Gmail sign-in failed (${r.status}${j.error ? ' ' + j.error : ''})`);
+  gmailToken = { value: j.access_token, until: Date.now() + Math.max(60, (Number(j.expires_in) || 3600) - 120) * 1000 };
+  return gmailToken.value;
+}
+async function sendViaGmailApi(to, subject, text) {
+  const MailComposer = require('nodemailer/lib/mail-composer');
+  const raw = await new Promise((resolve, reject) => new MailComposer({ from: process.env.SMTP_FROM || `Saarthi AI <${GMAIL_API.sender}>`, to, subject, text }).compile().build((e, b) => e ? reject(e) : resolve(b)));
+  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST', signal: AbortSignal.timeout(20000),
+    headers: { Authorization: 'Bearer ' + await gmailAccessToken(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') })
+  });
+  if (!r.ok) { if (r.status === 401) gmailToken = { value: '', until: 0 }; throw new Error(`Gmail API send failed (${r.status})`); }
+}
 async function sendEmail(to, subject, text) {
-  if (!hasSmtp) {
-    console.warn(`[email disabled] Would send "${subject}" to ${to}. Configure SMTP_USER and SMTP_PASS in .env.`);
+  if (!hasEmail) {
+    console.warn(`[email disabled] Would send "${subject}" to ${to}. Configure the Gmail API (GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER) or SMTP_USER and SMTP_PASS.`);
     return false;
+  }
+  if (hasGmailApi) {
+    try { await sendViaGmailApi(to, subject, text); return true; }
+    catch (e) { console.warn('[EMAIL_GMAIL_API]', String(e && e.message || e).slice(0, 200)); if (!hasSmtp) throw e; }
   }
   await transporter.sendMail(createMailOptions(to, subject, text));
   return true;
@@ -2133,7 +2166,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (route === 'GET /api/health') {
       return json(res, 200, {
-        ok: true, service: 'Saarthi AI backend', aiConfigured: AI_READY, searchConfigured: FREE_SEARCH, apiKeys: AI_KEYS.length, emailConfigured: hasSmtp,
+        ok: true, service: 'Saarthi AI backend', aiConfigured: AI_READY, searchConfigured: FREE_SEARCH, apiKeys: AI_KEYS.length, emailConfigured: hasEmail,
         aiStyle: AI_PROVIDER, imageGeneration: { provider: CLOUDFLARE_ENABLED ? 'cloudflare' : IMAGE_PROVIDER === 'qwen-comfy' ? 'qwen-image-2.1-local' : 'nvidia-nim', ready: CLOUDFLARE_ENABLED ? cloudflare.config().ready : IMAGE_PROVIDER === 'qwen-comfy' ? Boolean(process.env.QWEN_COMFY_WORKFLOW_FILE) : nvidiaImage.check().ok }, coder: 'built-in', webSearch: FREE_SEARCH ? 'free-web-search' : 'off', twoStep: TWO_STEP,
         agentRun: AGENT_RUN ? { enabled: true, allow: AGENT_RUN_ALLOW, ...runner.capabilities(), pythonPath: undefined } : { enabled: false }
       });
@@ -2459,7 +2492,7 @@ server.listen(PORT, () => {
   if (CLOUDFLARE_ENABLED) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : 'Cloudflare image generation is not ready.')).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
-  console.log(`AI: ${AI_READY ? 'configured' : 'not configured'} | Provider: ${AI_PROVIDER} | Web search: ${FREE_SEARCH ? 'DuckDuckGo/Wikipedia free search' : 'off'} | API keys: ${AI_KEYS.length} | Email: ${hasSmtp ? 'configured' : 'not configured'}`);
+  console.log(`AI: ${AI_READY ? 'configured' : 'not configured'} | Provider: ${AI_PROVIDER} | Web search: ${FREE_SEARCH ? 'DuckDuckGo/Wikipedia free search' : 'off'} | API keys: ${AI_KEYS.length} | Email: ${hasEmail ? 'configured' : 'not configured'}`);
   if (ENV_FALLBACK_FILE) console.warn(`! Settings were read from "${ENV_FALLBACK_FILE}". Please rename that file to exactly ".env" (a dot, then env, no extension).`);
   if (AI_READY) {
     console.log(`AI provider: ${AI_PROVIDER === 'nvidia' ? 'NVIDIA NIM' : AI_STYLE === 'ollama' ? 'Ollama' : 'OpenAI-compatible'} at ${AI_STYLE === 'ollama' ? OLLAMA_ROOT : AI_BASE_URL}`);
