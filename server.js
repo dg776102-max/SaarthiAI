@@ -2374,6 +2374,35 @@ const server = http.createServer(async (req, res) => {
       if (rateLimited(`sug:${clientIp(req)}`, 20, 60000)) return json(res, 200, { suggestions: [] });
       return json(res, 200, { suggestions: await suggestFollowUps(String(body.question || '').slice(0, 600), String(body.answer || '').slice(0, 2500)) });
     }
+    // ---- Share a chat through a public read-only link ----
+    if (route === 'POST /api/share') {
+      if (rateLimited(`share:${clientIp(req)}`, 10, 60000)) return json(res, 429, { error: 'Too many share links. Please wait a minute.' });
+      const msgs = (Array.isArray(body.msgs) ? body.msgs : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.text || '').trim())
+        .slice(0, 200).map(m => ({ role: m.role, text: String(m.text).slice(0, 20000) }));
+      if (!msgs.length) return json(res, 400, { error: 'There is nothing to share in this chat yet.' });
+      db.shares = db.shares && typeof db.shares === 'object' ? db.shares : {};
+      if (Object.keys(db.shares).length >= 3000) return json(res, 503, { error: 'Sharing is full right now. Please try again later.' });
+      const id = crypto.randomBytes(9).toString('base64url'), key = crypto.randomBytes(12).toString('hex');
+      db.shares[id] = { title: String(body.title || 'Shared chat').slice(0, 100), msgs, keyHash: crypto.createHash('sha256').update(key).digest('hex'), createdAt: Date.now() };
+      saveDb();
+      return json(res, 200, { id, key, url: `${(process.env.PUBLIC_URL || `https://${req.headers.host}`).replace(/\/+$/, '')}/share/${id}` });
+    }
+    if (route === 'POST /api/share/delete') {
+      const sh = db.shares && db.shares[String(body.id || '')];
+      if (!sh || sh.keyHash !== crypto.createHash('sha256').update(String(body.key || '')).digest('hex')) return json(res, 404, { error: 'Share link not found.' });
+      delete db.shares[body.id]; saveDb();
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && /^\/share\/[\w-]{6,40}$/.test(url.pathname)) {
+      const sh = db.shares && db.shares[url.pathname.slice(7)];
+      const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const fmt = t => esc(t).split(/```/).map((part, i) => i % 2 ? `<pre><code>${part.replace(/^[\w+-]*\n/, '')}</code></pre>` : `<div class="t">${part}</div>`).join('');
+      const page = sh
+        ? `<h1>${esc(sh.title)}</h1><p class="s">A shared Saarthi AI chat · read-only</p>` + sh.msgs.map(m => `<div class="m ${m.role}"><b>${m.role === 'user' ? 'You' : 'Saarthi'}</b>${fmt(m.text)}</div>`).join('')
+        : '<h1>This link is no longer available</h1><p class="s">The owner may have removed it.</p>';
+      res.writeHead(sh ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
+      return res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${sh ? esc(sh.title) : 'Not found'} · Saarthi AI</title><style>:root{color-scheme:light dark}body{font:16px/1.6 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:20px 16px 60px}h1{font-size:22px}.s{color:#888;font-size:13px}.m{margin:14px 0;padding:12px 14px;border-radius:14px;border:1px solid #8884}.m.user{background:#2563eb14}.m b{display:block;font-size:12px;opacity:.6;margin-bottom:4px}.t{white-space:pre-wrap;word-wrap:break-word}pre{overflow:auto;background:#8881;padding:10px;border-radius:10px}</style></head><body>${page}<p class="s">Made with <a href="/">Saarthi AI</a></p></body></html>`);
+    }
     if (route === 'POST /api/chat') return await handleChat(req, res, body);
 
     if (route === 'POST /api/email/send') {

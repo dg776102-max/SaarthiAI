@@ -1658,4 +1658,145 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  })();
 })();
 </script>
+<script>
+/* Saarthi extras 2: tools sheet (usage meter, share link, font size, compact mode, speech speed, export, find in chat, stats),
+   scroll-to-bottom, word counter, draft autosave, read-aloud + try-again buttons, code download, offline toast, edge-swipe sidebar, greeting */
+(function(){
+ const $=id=>document.getElementById(id),q=$('q'),chat=$('chat');
+ const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}};
+ const toast=m=>{try{flashTray(m)}catch(_){}};
+ const css=document.createElement('style');css.textContent=`
+ #toolsSheet{position:fixed;inset:0;z-index:71;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}#toolsSheet.hide{display:none}
+ #toolsSheet .ts{width:100%;max-width:560px;max-height:86vh;overflow:auto;background:var(--card);color:var(--tx);border-radius:20px 20px 0 0;padding:14px 14px 26px}
+ #toolsSheet h3{margin:4px 4px 8px;font-size:17px}#toolsSheet .tg{margin:14px 4px 6px;font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}
+ #toolsSheet .row{display:flex;flex-wrap:wrap;gap:8px}#toolsSheet button.tb{padding:10px 13px;border:1px solid var(--bd);border-radius:12px;background:var(--bg,var(--card));color:var(--tx);font-size:14px}
+ #toolsSheet .meter{height:8px;border-radius:6px;background:var(--bd);overflow:hidden;margin:6px 4px}#toolsSheet .meter i{display:block;height:100%;background:#2563eb}
+ #toolsSheet input[type=text],#toolsSheet input[type=search]{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--bg,var(--card));color:var(--tx);font-size:15px}
+ #toolsSheet .tnote{font-size:13px;color:var(--mu);margin:4px}
+ #toBottom{position:fixed;right:16px;bottom:150px;width:40px;height:40px;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--tx);box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:30;display:none;align-items:center;justify-content:center;font-size:18px}#toBottom.show{display:flex}
+ #wordCount{font-size:11px;color:var(--mu);text-align:right;padding:0 12px 2px;display:none}
+ body.compact .m .body{line-height:1.4}body.compact .m{margin-bottom:6px}
+ .m.hit .body,.m.hit .ub{outline:2px solid #f59e0b;border-radius:10px}
+ .codedl{position:absolute;right:8px;top:6px;font-size:12px;padding:3px 8px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+ #offToast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#111;color:#fff;border-radius:20px;padding:8px 14px;font-size:13px;z-index:90;display:none}#offToast.show{display:block}`;
+ document.head.appendChild(css);
+
+ /* ----- usage meter (counted in this browser, per day) ----- */
+ const today=()=>new Date().toISOString().slice(0,10);
+ const usage=()=>{const u=LS.get('sa_usage',{});return u.d===today()?u:{d:today(),n:0}};
+ const send=$('send');
+ if(send)send.addEventListener('click',()=>{if(q&&q.value.trim()){const u=usage();u.n++;LS.set('sa_usage',u);try{navigator.vibrate&&navigator.vibrate(8)}catch(_){}}},true);
+ if(q)q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&q.value.trim()){const u=usage();u.n++;LS.set('sa_usage',u)}},true);
+ const DAILY_GUIDE=100;
+
+ /* ----- font size, compact, speech speed (saved) ----- */
+ const applyLook=()=>{document.documentElement.style.fontSize=(LS.get('sa_font',100))+'%';document.body.classList.toggle('compact',!!LS.get('sa_compact',false))};applyLook();
+
+ /* ----- the tools sheet ----- */
+ const sheet=document.createElement('div');sheet.id='toolsSheet';sheet.className='hide';sheet.innerHTML='<div class="ts"></div>';document.body.appendChild(sheet);
+ sheet.onclick=e=>{if(e.target===sheet)sheet.classList.add('hide')};
+ const dl=(name,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+ const slug=()=>((typeof cur!=='undefined'&&cur&&cur.title)||'saarthi-chat').replace(/[^\w.-]+/g,'-').replace(/^-|-$/g,'').slice(0,60)||'saarthi-chat';
+ const msgsOf=()=>(typeof cur!=='undefined'&&cur&&cur.msgs)||[];
+ const escH=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function build(){
+  const box=sheet.firstChild;box.innerHTML='<h3>🧰 Tools &amp; stats</h3>';
+  const g=(t)=>{const h=document.createElement('div');h.className='tg';h.textContent=t;box.appendChild(h)};
+  const row=()=>{const r=document.createElement('div');r.className='row';box.appendChild(r);return r};
+  const btn=(r,t,fn,keep)=>{const b=document.createElement('button');b.type='button';b.className='tb';b.textContent=t;b.onclick=async()=>{try{await fn(b)}catch(e){toast('Something went wrong.')}if(!keep)sheet.classList.add('hide')};r.appendChild(b);return b};
+  /* usage */
+  g('Today');const u=usage(),pct=Math.min(100,Math.round(u.n/DAILY_GUIDE*100));
+  const m=document.createElement('div');m.className='meter';m.innerHTML='<i style="width:'+pct+'%"></i>';box.appendChild(m);
+  const note=document.createElement('div');note.className='tnote';let acct='';try{if(user&&Number(user.pointsTotal)>0)acct=' · '+Math.max(0,Number(user.pointsRemaining)).toLocaleString()+' points left'}catch(_){}
+  note.textContent=u.n+' message'+(u.n===1?'':'s')+' sent today on this device'+acct+'.';box.appendChild(note);
+  /* share */
+  g('Share this chat');let r=row();
+  btn(r,'🔗 Create public link',async()=>{const ms=msgsOf();if(!ms.length)return toast('Nothing to share yet.');const res=await fetch('/api/share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:(cur&&cur.title)||'Shared chat',msgs:ms.map(x=>({role:x.role,text:x.text}))})});const d=await res.json();if(!res.ok)return toast(d.error||'Could not create a link.');const all=LS.get('sa_shares',{});all[d.id]=d.key;LS.set('sa_shares',all);try{await navigator.clipboard.writeText(d.url);toast('Link copied: '+d.url)}catch(_){prompt('Copy your link:',d.url)}});
+  btn(r,'🗑 Remove my links',async()=>{const all=LS.get('sa_shares',{});const ids=Object.keys(all);if(!ids.length)return toast('You have no links from this device.');for(const id of ids){await fetch('/api/share/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,key:all[id]})}).catch(()=>{})}LS.set('sa_shares',{});toast('Removed '+ids.length+' link'+(ids.length>1?'s':'')+'.')});
+  /* export */
+  g('Save this chat');r=row();
+  const txt=()=>msgsOf().map(x=>(x.role==='user'?'You: ':'Saarthi: ')+(x.text||'')).join('\n\n');
+  btn(r,'📄 Text',()=>{if(!msgsOf().length)return toast('Nothing to save yet.');dl(slug()+'.txt',txt(),'text/plain')});
+  btn(r,'📝 Markdown',()=>{if(!msgsOf().length)return toast('Nothing to save yet.');dl(slug()+'.md','# '+((cur&&cur.title)||'Chat')+'\n\n'+msgsOf().map(x=>'**'+(x.role==='user'?'You':'Saarthi')+':**\n\n'+(x.text||'')).join('\n\n---\n\n'),'text/markdown')});
+  btn(r,'🌐 Web page',()=>{if(!msgsOf().length)return toast('Nothing to save yet.');dl(slug()+'.html','<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escH((cur&&cur.title)||'Chat')+'</title><body style="font:16px/1.6 system-ui;max-width:720px;margin:auto;padding:16px">'+msgsOf().map(x=>'<p><b>'+(x.role==='user'?'You':'Saarthi')+'</b><br><span style="white-space:pre-wrap">'+escH(x.text||'')+'</span></p>').join(''),'text/html')});
+  btn(r,'🖨 Print / PDF',()=>{sheet.classList.add('hide');setTimeout(()=>window.print(),200)});
+  /* ask */
+  g('Ask Saarthi');r=row();
+  const ask=t=>()=>{q.value=t;q.dispatchEvent(new Event('input',{bubbles:true}));if(send)send.click()};
+  btn(r,'📌 Summarize this chat',ask('Summarize our conversation so far in 5 short bullet points.'));
+  btn(r,'✅ List action items',ask('From our conversation, list the action items and next steps as a checklist.'));
+  btn(r,'🇮🇳 Explain in Hindi',ask('Explain your last answer again in simple Hindi.'));
+  btn(r,'🧒 Simpler please',ask('Explain your last answer again in much simpler words with an everyday example.'));
+  btn(r,'⚡ Shorter',ask('Rewrite your last answer in 3 short lines.'));
+  /* find */
+  g('Find in this chat');const fi=document.createElement('input');fi.type='search';fi.placeholder='Type a word…';box.appendChild(fi);
+  const fnote=document.createElement('div');fnote.className='tnote';box.appendChild(fnote);
+  fi.oninput=()=>{const t=fi.value.trim().toLowerCase();let first=null,n=0;chat.querySelectorAll('.m').forEach(el=>{const hit=t&&(el.dataset.copyText||el.textContent||'').toLowerCase().includes(t);el.classList.toggle('hit',!!hit);if(hit){n++;if(!first)first=el}});fnote.textContent=t?(n+' match'+(n===1?'':'es')):'';if(first)first.scrollIntoView({block:'center',behavior:'smooth'})};
+  /* look */
+  g('Look & feel');r=row();
+  btn(r,'A−',()=>{LS.set('sa_font',Math.max(80,LS.get('sa_font',100)-10));applyLook()},true);
+  btn(r,'A+',()=>{LS.set('sa_font',Math.min(150,LS.get('sa_font',100)+10));applyLook()},true);
+  btn(r,'Compact: '+(LS.get('sa_compact',false)?'on':'off'),b=>{LS.set('sa_compact',!LS.get('sa_compact',false));applyLook();b.textContent='Compact: '+(LS.get('sa_compact',false)?'on':'off')},true);
+  btn(r,'Reading speed: '+(LS.get('sa_rate',1)+'x'),b=>{const c=[0.8,1,1.25,1.5],i=(c.indexOf(LS.get('sa_rate',1))+1)%c.length;LS.set('sa_rate',c[i]);b.textContent='Reading speed: '+c[i]+'x'},true);
+  /* stats */
+  g('Your stats');let nc=0,nm=0;try{nc=chats.length;nm=chats.reduce((a,c)=>a+((c.msgs||[]).length),0)}catch(_){}
+  const sn=document.createElement('div');sn.className='tnote';sn.textContent=nc+' saved chat'+(nc===1?'':'s')+' · '+nm+' messages'+(msgsOf().length?' · this chat has '+msgsOf().length:'')+'.';box.appendChild(sn);
+ }
+ const menu=$('plusMenu');
+ if(menu){const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML='<span class="mi">🧰</span><span><b>Tools &amp; stats</b><small>Share link, save, find, usage, text size</small></span>';b.onclick=()=>{try{$('plusBtn').click()}catch(_){}build();sheet.classList.remove('hide')};menu.appendChild(b)}
+
+ /* ----- scroll to bottom ----- */
+ const tb=document.createElement('button');tb.id='toBottom';tb.type='button';tb.setAttribute('aria-label','Scroll to latest');tb.textContent='↓';document.body.appendChild(tb);
+ const scroller=chat&&(chat.scrollHeight>chat.clientHeight+5||getComputedStyle(chat).overflowY!=='visible'?chat:(chat.parentElement||chat));
+ const sc=()=>{const el=getComputedStyle(chat).overflowY.match(/auto|scroll/)?chat:(chat.parentElement||chat);return el};
+ const upd=()=>{const el=sc();tb.classList.toggle('show',el.scrollHeight-el.scrollTop-el.clientHeight>240)};
+ tb.onclick=()=>{const el=sc();el.scrollTo({top:el.scrollHeight,behavior:'smooth'})};
+ [chat,chat&&chat.parentElement].forEach(el=>el&&el.addEventListener('scroll',upd,{passive:true}));setInterval(upd,1200);
+
+ /* ----- word counter + draft autosave ----- */
+ const wc=document.createElement('div');wc.id='wordCount';if(q&&q.parentNode)q.parentNode.insertBefore(wc,q.nextSibling);
+ if(q){
+  const d=LS.get('sa_draft','');if(d&&!q.value){q.value=d}
+  q.addEventListener('input',()=>{const v=q.value;LS.set('sa_draft',v);const w=v.trim()?v.trim().split(/\s+/).length:0;wc.style.display=v.length>200?'block':'none';wc.textContent=w+' words · '+v.length+' characters'});
+  if(send)send.addEventListener('click',()=>setTimeout(()=>{if(!q.value)LS.set('sa_draft','')},300),true);
+ }
+
+ /* ----- per-answer buttons: read aloud + try again; per-code-block download ----- */
+ const SPK='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/></svg>';
+ const RETRY='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5"/></svg>';
+ let speaking=false;
+ const decorate=()=>{
+  chat.querySelectorAll('.m.a .afoot').forEach(foot=>{
+   if(!foot.querySelector('.ab')||foot.querySelector('.xread'))return;
+   const box=foot.closest('.m');
+   const mk=(cls,svg,label,fn)=>{const b=document.createElement('button');b.type='button';b.className='ab '+cls;b.innerHTML=svg;b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;foot.appendChild(b)};
+   mk('xread',SPK,'Read aloud',async()=>{if(speaking){try{speechSynthesis.cancel()}catch(_){}speaking=false;return}const t=String(box.dataset.copyText||'').replace(/```[\s\S]*?```/g,' ').replace(/[#*_>`]/g,' ').replace(/\s+/g,' ').trim().slice(0,4000);if(!t)return;speaking=true;try{if(typeof speakText==='function'&&!window.speechSynthesis)await speakText(t);else if(window.speechSynthesis){await new Promise(res=>{const u=new SpeechSynthesisUtterance(t);u.rate=LS.get('sa_rate',1);u.onend=res;u.onerror=res;speechSynthesis.cancel();speechSynthesis.speak(u)})}}catch(_){}speaking=false});
+   mk('xretry',RETRY,'Try again',()=>{const us=[...chat.querySelectorAll('.m.u')];const last=us[us.length-1];if(!last)return;const t=last.dataset.copyText||(last.querySelector('.ub')||{}).textContent||'';if(!t)return;q.value=t;q.dispatchEvent(new Event('input',{bubbles:true}));if(send)send.click()});
+  });
+  chat.querySelectorAll('.m.a pre').forEach(pre=>{
+   if(pre.dataset.dl)return;pre.dataset.dl='1';if(getComputedStyle(pre).position==='static')pre.style.position='relative';
+   const code=pre.querySelector('code')||pre,lang=((code.className||'').match(/language-([\w+-]+)/)||[])[1]||'';
+   const ext={javascript:'js',js:'js',python:'py',py:'py',html:'html',css:'css',json:'json',bash:'sh',sh:'sh',typescript:'ts',ts:'ts',java:'java',cpp:'cpp',c:'c',sql:'sql',markdown:'md'}[lang.toLowerCase()]||'txt';
+   const b=document.createElement('button');b.type='button';b.className='codedl';b.textContent='⬇ Save';b.onclick=e=>{e.stopPropagation();dl('saarthi-code.'+ext,code.textContent||'','text/plain')};pre.appendChild(b)});
+ };
+ let tmr=null;try{new MutationObserver(()=>{clearTimeout(tmr);tmr=setTimeout(decorate,250)}).observe(chat,{childList:true,subtree:true})}catch(_){}
+
+ /* ----- offline toast ----- */
+ const off=document.createElement('div');off.id='offToast';document.body.appendChild(off);
+ const net=()=>{if(!navigator.onLine){off.textContent='You are offline. Messages will not send until you reconnect.';off.classList.add('show')}else if(off.classList.contains('show')){off.textContent='Back online ✓';setTimeout(()=>off.classList.remove('show'),1800)}};
+ addEventListener('offline',net);addEventListener('online',net);
+
+ /* ----- swipe from the left edge opens the sidebar ----- */
+ let sx=null,sy=0;addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX<22?t.clientX:null;sy=t.clientY},{passive:true});
+ addEventListener('touchend',e=>{if(sx==null)return;const t=e.changedTouches[0];if(t.clientX-sx>70&&Math.abs(t.clientY-sy)<50){if(innerWidth<=760&&!$('side').classList.contains('open')&&typeof toggleSide==='function')toggleSide()}sx=null},{passive:true});
+
+ /* ----- keyboard shortcuts ----- */
+ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='/'){e.preventDefault();const m=$('plusBtn');if(m)m.click();setTimeout(()=>{const b=[...document.querySelectorAll('#plusMenu button')].find(x=>/Prompt library/.test(x.textContent));b&&b.click()},60)}
+  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='c'){const a=[...chat.querySelectorAll('.m.a')].pop();if(a){e.preventDefault();navigator.clipboard.writeText(a.dataset.copyText||'').then(()=>toast('Last answer copied.'))}}});
+
+ /* ----- time-based greeting ----- */
+ const greet=()=>{const h=document.querySelector('.hello h1');if(!h||h.dataset.g)return;h.dataset.g='1';const hr=new Date().getHours(),w=hr<5?'Good night':hr<12?'Good morning':hr<17?'Good afternoon':hr<21?'Good evening':'Good night';h.firstChild&&h.firstChild.nodeType===3&&(h.firstChild.textContent=w+', ')};
+ try{new MutationObserver(greet).observe(chat,{childList:true})}catch(_){}greet();
+})();
+</script>
 </body></html>
