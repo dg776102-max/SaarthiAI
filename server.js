@@ -2131,6 +2131,83 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // ---- Word / Excel / PowerPoint files from an answer ----
+    if (route === 'POST /api/export/office') {
+      if (rateLimited(`office:${clientIp(req)}`, 10, 60000)) return json(res, 429, { error: 'File export is limited to 10 per minute. Please wait a moment.' });
+      const format = String(body.format || '');
+      const raw = typeof body.text === 'string' ? body.text.replace(/\r/g, '') : '';
+      if (!['docx', 'xlsx', 'pptx'].includes(format)) return json(res, 400, { error: 'Unknown file type.' });
+      if (!raw.trim()) return json(res, 400, { error: 'There is no response text to export.' });
+      if (raw.length > 80000) return json(res, 413, { error: 'This answer is too large to export.' });
+      const title = String(body.title || 'Saarthi AI document').replace(/[\r\n\\/<>:"|?*\x00-\x1f]/g, ' ').trim().slice(0, 80) || 'Saarthi AI document';
+      const stripMd = t => String(t).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1 ($2)').replace(/^\s*>\s?/, '');
+      // Turn the markdown into simple blocks: heading / bullet / para / code / table
+      const blocks = []; const lines = raw.split('\n'); let inCode = false, code = [];
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^\s*```/.test(line)) { if (inCode) { blocks.push({ t: 'code', text: code.join('\n') }); code = []; } inCode = !inCode; continue; }
+        if (inCode) { code.push(line); continue; }
+        if (!line.trim()) continue;
+        if (/^\s*\|.*\|\s*$/.test(line)) {
+          const rows = [];
+          while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(c => stripMd(c.trim()))); i++; }
+          i--; if (rows.length) blocks.push({ t: 'table', rows }); continue;
+        }
+        const h = /^(#{1,4})\s+(.+)$/.exec(line.trim());
+        if (h) { blocks.push({ t: 'h', level: h[1].length, text: stripMd(h[2]) }); continue; }
+        const b = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
+        if (b) { blocks.push({ t: 'li', text: stripMd(b[1]) }); continue; }
+        if (/^\s*(?:---+|___+)\s*$/.test(line)) continue;
+        blocks.push({ t: 'p', text: stripMd(line.trim()) });
+      }
+      let buf, mime;
+      if (format === 'docx') {
+        const D = require('docx');
+        const HL = [null, D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3, D.HeadingLevel.HEADING_4];
+        const kids = [new D.Paragraph({ text: title, heading: D.HeadingLevel.TITLE })];
+        for (const bl of blocks) {
+          if (bl.t === 'h') kids.push(new D.Paragraph({ text: bl.text, heading: HL[bl.level] }));
+          else if (bl.t === 'li') kids.push(new D.Paragraph({ text: bl.text, bullet: { level: 0 } }));
+          else if (bl.t === 'code') kids.push(...bl.text.split('\n').map(l => new D.Paragraph({ children: [new D.TextRun({ text: l || ' ', font: 'Courier New', size: 20 })] })));
+          else if (bl.t === 'table') {
+            const cols = Math.max(...bl.rows.map(r => r.length));
+            kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, rows: bl.rows.map((r, ri) => new D.TableRow({ children: Array.from({ length: cols }, (_, ci) => new D.TableCell({ children: [new D.Paragraph({ children: [new D.TextRun({ text: r[ci] || '', bold: ri === 0 })] })] })) })) }), new D.Paragraph(''));
+          } else kids.push(new D.Paragraph({ text: bl.text }));
+        }
+        buf = await D.Packer.toBuffer(new D.Document({ creator: 'Saarthi AI', title, sections: [{ children: kids }] }));
+        mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      } else if (format === 'xlsx') {
+        const ExcelJS = require('exceljs'); const wb = new ExcelJS.Workbook(); wb.creator = 'Saarthi AI';
+        const tables = blocks.filter(b => b.t === 'table');
+        const fill = (ws, rows) => { rows.forEach((r, ri) => { const row = ws.addRow(r.map(c => (c !== '' && !isNaN(Number(c.replace(/[,₹$%\s]/g, ''))) ? Number(c.replace(/[,₹$%\s]/g, '')) : c))); if (ri === 0) row.font = { bold: true }; }); ws.columns.forEach(c => { c.width = 22; }); };
+        if (tables.length) tables.slice(0, 10).forEach((t, i) => fill(wb.addWorksheet(`Table ${i + 1}`), t.rows));
+        else { const ws = wb.addWorksheet('Answer'); ws.addRow([title]).font = { bold: true, size: 14 }; blocks.forEach(b => ws.addRow([b.t === 'li' ? '• ' + b.text : b.text])); ws.getColumn(1).width = 110; ws.getColumn(1).alignment = { wrapText: true, vertical: 'top' }; }
+        buf = Buffer.from(await wb.xlsx.writeBuffer());
+        mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      } else {
+        const Pptx = require('pptxgenjs'); const pp = new Pptx(); pp.title = title; pp.author = 'Saarthi AI';
+        const t0 = pp.addSlide(); t0.background = { color: '1D4ED8' }; t0.addText(title, { x: 0.6, y: 2.2, w: 8.8, h: 1.6, fontSize: 36, bold: true, color: 'FFFFFF', fontFace: 'Calibri' }); t0.addText('Made with Saarthi AI', { x: 0.6, y: 4.2, w: 8.8, h: 0.5, fontSize: 16, color: 'DBEAFE' });
+        let cur = null; const slides = [];
+        for (const bl of blocks) {
+          if (bl.t === 'h' && bl.level <= 2) { cur = { title: bl.text, items: [], table: null }; slides.push(cur); continue; }
+          if (!cur) { cur = { title: 'Overview', items: [], table: null }; slides.push(cur); }
+          if (bl.t === 'table') cur.table = bl.rows; else cur.items.push(bl.t === 'h' ? bl.text : bl.text);
+        }
+        for (const sl of slides.slice(0, 30)) {
+          for (let off = 0; off === 0 || off < sl.items.length; off += 6) {
+            const s1 = pp.addSlide(); s1.addText(off ? sl.title + ' (cont.)' : sl.title, { x: 0.5, y: 0.3, w: 9, h: 0.8, fontSize: 28, bold: true, color: '1D4ED8', fontFace: 'Calibri' });
+            const part = sl.items.slice(off, off + 6);
+            if (part.length) s1.addText(part.map(t => ({ text: t.slice(0, 220), options: { bullet: true, breakLine: true } })), { x: 0.6, y: 1.3, w: 8.8, h: sl.table ? 1.8 : 3.9, fontSize: 18, color: '222222', valign: 'top', fontFace: 'Calibri' });
+            if (sl.table && off === 0) s1.addTable(sl.table.slice(0, 8).map((r, ri) => r.slice(0, 5).map(c => ({ text: c, options: { bold: ri === 0, fontSize: 13 } }))), { x: 0.6, y: part.length ? 3.2 : 1.4, w: 8.8, border: { type: 'solid', color: 'CCCCCC', pt: 1 } });
+          }
+        }
+        buf = Buffer.from(await pp.write({ outputType: 'nodebuffer' }));
+        mime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+      }
+      const filename = title.replace(/[^\w.-]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'saarthi-document';
+      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Content-Disposition': `attachment; filename="${filename}.${format}"`, 'Cache-Control': 'no-store' });
+      return res.end(buf);
+    }
     if (route === 'POST /api/export/pdf') {
       if (rateLimited(`pdf:${clientIp(req)}`, 10, 60000)) return json(res, 429, { error: 'PDF export is limited to 10 per minute. Please wait a moment.' });
       const raw = typeof body.text === 'string' ? body.text : '';
