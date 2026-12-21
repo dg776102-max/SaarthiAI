@@ -1,13 +1,12 @@
 'use strict';
 /*
- * Saarthi social video search + "watching": YouTube (videos, Shorts, community posts), Instagram (reels, posts) and
- * Facebook (reels, videos, posts). No API keys.
+ * Saarthi social video search + "watching": YouTube (videos, Shorts, community posts), Instagram (reels, posts), Facebook (reels, videos, posts) and publicly indexed TikTok videos. No platform API keys.
  *
  *  - Search: the caller supplies Google-first public web search, then DuckDuckGo as a backup, narrowed to the platform
  *    with site: filters. For YouTube, YouTube's public results page is a last resort.
  *  - Watch: each result page is opened with the link reader (urlreview.js). For YouTube that gives title, channel, length,
  *    views, description and (when YouTube allows it) the captions = what is said in the video. Instagram and Facebook
- *    only expose the caption / description text of a public post to a plain reader, and often ask for a login instead;
+ *    may expose only indexed or public page text to a plain reader, and often ask for a login instead;
  *    when that happens the item is reported as "could not be read" instead of being guessed.
  *  The AI never sees pictures or hears audio: it only gets text, and its prompt says so.
  * Video-page reads use urlreview.safeFetch (SSRF-safe); search is delegated to the caller. Nothing here executes page content.
@@ -15,11 +14,11 @@
 
 const ID_RE = /^[\w-]{11}$/;
 const CLOTHES = /\b(summer|men'?s|women'?s|gym|swim|swimming|board|cargo|denim|jeans|wear|outfit|buy|size|cotton|running|football|cycling|pair of)\b/i;
-const PLATFORM_NAMES = { youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook' };
+const PLATFORM_NAMES = { youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
 
 function hostOf(raw) { try { return new URL(raw).hostname.toLowerCase().replace(/^(www|m|web|mbasic|l)\./, ''); } catch (_) { return ''; } }
 
-// Recognises a video / reel / post link of the three platforms. Returns null for anything else.
+// Recognises public video / reel / post links across the supported platforms. Returns null for anything else.
 function parseSocialUrl(raw) {
   let u;
   try { u = new URL(raw); } catch (_) { return null; }
@@ -44,6 +43,12 @@ function parseSocialUrl(raw) {
     const kind = m[1] === 'p' ? 'post' : 'reel';
     const url = `https://www.instagram.com/${kind === 'post' ? 'p' : 'reel'}/${m[2]}/`;
     return { platform: 'instagram', kind, id: m[2], isShort: kind === 'reel', url, watchUrl: url };
+  }
+  if (host === 'tiktok.com') {
+    const m = /^\/@[\w.-]+\/video\/(\d{8,25})/.exec(u.pathname);
+    if (!m) return null;
+    const url = `https://www.tiktok.com${u.pathname}`;
+    return { platform: 'tiktok', kind: 'video', id: m[1], isShort: false, url, watchUrl: url };
   }
   if (host === 'facebook.com' || host === 'fb.watch' || host === 'fb.com') {
     const p = u.pathname.replace(/\/+$/, '');
@@ -70,12 +75,13 @@ function videoIdFromUrl(raw) {
   return p && p.platform === 'youtube' && p.kind !== 'post' ? { id: p.id, isShort: p.isShort } : null;
 }
 
-// Does the message ask the AI to find / watch YouTube, Instagram or Facebook videos, reels or posts?
+// Does the message ask the AI to find / watch public YouTube, Instagram, Facebook or TikTok videos, reels or posts?
 function wantsYoutube(text) {
   const t = String(text || '').replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim();
   if (!t || t.length > 800) return { want: false };
-  const slash = /^\s*\/(youtube|yt|shorts|insta|instagram|reels?|facebook|fb)\b/i.exec(t);
+  const slash = /^\s*\/(youtube|yt|shorts|insta|instagram|reels?|facebook|fb|tiktok|tt)\b/i.exec(t);
   const yt = /\b(youtube|you tube|youtu\.be|yt)\b/i.test(t);
+  const tt = /\btik\s*tok\b/i.test(t) || /^\s*\/(?:tiktok|tt)\b/i.test(t);
   const ig = /\b(instagram|insta|ig)\b/i.test(t) || /^\s*\/(insta|instagram)\b/i.test(t);
   const fb = /\b(facebook|fb)\b/i.test(t) || /^\s*\/(facebook|fb)\b/i.test(t);
   const reelWord = /\breels?\b/i.test(t);
@@ -87,7 +93,7 @@ function wantsYoutube(text) {
   const findVerb = /\b(find|search|show|suggest|recommend|best|top|good|link|links|where can i|look up|looking for|give me|share|watch|see|any|trending|latest|new)\b/i.test(t);
   const createText = /\b(write|draft|generate|create|make|come up with)\b[^.?!]{0,30}\b(title|titles|description|captions?|script|thumbnails?|hashtags?|tags|ideas?|channel name|bio|intro|story|stories|content)\b/i.test(t);
   const makeVideo = /\b(make|create|write|generate|edit|script|caption|upload|record|shoot|post)\b[^.?!]{0,25}\b(a |an |the |my |some )?(video|videos|short|shorts|clip|reel|reels)\b/i.test(t) && !/\b(find|search|show|watch|look up)\b/i.test(t);
-  const platformMention = yt || ig || fb;
+  const platformMention = yt || ig || fb || tt;
   const noPlatformVideo = videoNoun && findVerb && !/\b(posts?|status)\b/i.test(t.replace(/\b(post|posts)\b(?= (?:a|the|my|this|it)\b)/i, ''));
   const want = !createText && !makeVideo && (Boolean(slash) || (platformMention && (findVerb || videoNoun || reelWord || postWord)) || shortsIntent || (reelWord && findVerb) || noPlatformVideo);
   if (!want) return { want: false };
@@ -95,6 +101,7 @@ function wantsYoutube(text) {
   if (yt || shortsIntent || /^\s*\/(youtube|yt|shorts)\b/i.test(t)) platforms.push('youtube');
   if (ig) platforms.push('instagram');
   if (fb) platforms.push('facebook');
+  if (tt) platforms.push('tiktok');
   if (!platforms.length && reelWord) platforms.push('instagram', 'facebook'); // "reels" without a platform
   if (!platforms.length) platforms.push('youtube');
   const posts = postWord && !/\b(videos?|reels?|shorts?)\b/i.test(t);
@@ -102,10 +109,10 @@ function wantsYoutube(text) {
   return { want: true, shorts, posts, platforms: [...new Set(platforms)].slice(0, 3), query: cleanQuery(t) };
 }
 function cleanQuery(text) {
-  let q = String(text || '').replace(/^\s*\/(?:youtube|yt|shorts|insta|instagram|reels?|facebook|fb|honesty)\b/i, ' ');
+  let q = String(text || '').replace(/^\s*\/(?:youtube|yt|shorts|insta|instagram|reels?|facebook|fb|tiktok|tt|honesty)\b/i, ' ');
   q = q.replace(/\b(?:can|could|would|will) you\b/gi, ' ').replace(/\bplease\b/gi, ' ')
     .replace(/\b(?:find|search(?: for)?|show|give|get|watch|look up|looking for|suggest|recommend|share|i (?:want|need|would like) to (?:watch|see|find))(?: me| us)?\b/gi, ' ')
-    .replace(/\b(?:on|in|from|via)? ?(?:youtube|you tube|yt|instagram|insta|ig|facebook|fb)(?: shorts?| reels?| posts?)?\b/gi, ' ')
+    .replace(/\b(?:on|in|from|via)? ?(?:youtube|you tube|yt|instagram|insta|ig|facebook|fb|tiktok|tik tok|tt)(?: shorts?| reels?| posts?)?\b/gi, ' ')
     .replace(/\b(?:the )?(?:some|any|a few|few|good)\b/gi, ' ')
     .replace(/\b(?:shorts?|reels?|posts?|posting|posted|community)\b(?: videos?| clips?)?/gi, ' ').replace(/\b(?:videos?|clips?|links?)\b(?= (?:about|on|for|of)\b)/gi, ' ')
     .replace(/\b(?:about|on|for|of)\b(?=\s*$)/gi, ' ').replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -114,7 +121,7 @@ function cleanQuery(text) {
   return q.slice(0, 120);
 }
 
-function cleanTitle(t) { return String(t || '').replace(/\s*[-|–]\s*(YouTube|Instagram|Facebook)\s*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 140); }
+function cleanTitle(t) { return String(t || '').replace(/\s*[-|–]\s*(YouTube|Instagram|Facebook|TikTok)\s*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 140); }
 
 function searchQueries(platform, query, { shorts, posts }) {
   if (platform === 'youtube') {
@@ -122,7 +129,8 @@ function searchQueries(platform, query, { shorts, posts }) {
     return shorts ? [`${query} youtube shorts site:youtube.com/shorts`, `${query} youtube shorts`] : [`${query} site:youtube.com`, `${query} youtube video`];
   }
   if (platform === 'instagram') return posts ? [`${query} site:instagram.com/p`, `${query} instagram post`] : [`${query} site:instagram.com/reel`, `${query} instagram reel`];
-  return posts ? [`${query} site:facebook.com posts`, `${query} facebook post`] : [`${query} site:facebook.com/reel`, `${query} facebook reel video`];
+  if (platform === 'facebook') return posts ? [`${query} site:facebook.com posts`, `${query} facebook post`] : [`${query} site:facebook.com/reel`, `${query} facebook reel video`];
+  return [`${query} site:tiktok.com`, `${query} TikTok video`];
 }
 
 // webSearch(query) -> [{title,url,snippet}] (the caller decides which providers to try). safeFetch(url, opts) from urlreview.js.

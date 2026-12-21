@@ -218,12 +218,26 @@ function isLocalRequest(req) {
   if (!/^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(remote)) return false;
   return !(req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.headers.forwarded);
 }
-const MAX_CHAT_BODY_BYTES = 16 * 1024 * 1024;   // chat messages that carry pictures
+const MAX_CHAT_BODY_BYTES = 16 * 1024 * 1024;
+const MAX_IMAGE_TRANSFORM_BODY_BYTES = 4 * 1024 * 1024;   // base64 JPEG exports from the client-side target formatter
 const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;      // file uploads (base64 of a file up to MAX_FILE_BYTES)
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_FILE_TEXT = 60000;                    // characters of a file the AI reads
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_OUTPUT_TARGETS = {
+  youtubeThumbnail: { label: 'YouTube thumbnail · 16:9 · JPG under 2 MB', width: 1280, height: 720, dims: [1024, 576], ratio: '16:9', maxBytes: 1900000, fit: 'contain' },
+  compressedImage: { label: 'Compressed image · 1:1 JPG under 2 MB', width: 1080, height: 1080, dims: [1024, 1024], ratio: '1:1', maxBytes: 1900000, fit: 'contain' },
+  youtubeShorts: { label: 'YouTube Shorts · 9:16', width: 1080, height: 1920, dims: [576, 1024], ratio: '9:16', fit: 'contain' },
+  youtubeVideo: { label: 'YouTube video · 16:9', width: 1920, height: 1080, dims: [1024, 576], ratio: '16:9', maxBytes: null, fit: 'contain' },
+  tiktokVideo: { label: 'TikTok video canvas · 9:16', width: 1080, height: 1920, dims: [576, 1024], ratio: '9:16', fit: 'contain' },
+  verticalImage: { label: 'Vertical image · 9:16', width: 1080, height: 1920, dims: [576, 1024], ratio: '9:16', fit: 'contain' },
+  landscapeImage: { label: 'Landscape image · 16:9', width: 1920, height: 1080, dims: [1024, 576], ratio: '16:9', fit: 'contain' },
+  instagramPortrait: { label: 'Instagram portrait · 4:5', width: 1080, height: 1350, dims: [832, 1024], ratio: '4:5', fit: 'contain' },
+  instagramStory: { label: 'Story/Reel · 9:16', width: 1080, height: 1920, dims: [576, 1024], ratio: '9:16', fit: 'contain' },
+  square: { label: 'Square image · 1:1', width: 1080, height: 1080, dims: [1024, 1024], ratio: '1:1', fit: 'contain' },
+  marketplace: { label: 'Product listing image · 1600 × 1600 JPG (square)', width: 1600, height: 1600, dims: [1024, 1024], ratio: '1:1', fit: 'contain' }
+};
 const MAX_MESSAGES = 100;
 const MAX_MESSAGE_CHARS = 90000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -713,7 +727,7 @@ async function planResearchTools(text, signal, recentContext = '') {
     const match=raw.match(/\{[\s\S]*\}/); if(!match) return fallback;
     const plan=JSON.parse(match[0]);
     const webQueries=Array.isArray(plan.webQueries)?plan.webQueries.filter(q=>typeof q==='string').map(q=>q.replace(/\s+/g,' ').trim().slice(0,180)).filter(q=>q.length>=3).slice(0,2):[];
-    const allowed=['youtube','instagram','facebook']; const soc=plan.social&&typeof plan.social==='object'?plan.social:{};
+    const allowed=['youtube','instagram','facebook','tiktok']; const soc=plan.social&&typeof plan.social==='object'?plan.social:{};
     const platforms=Array.isArray(soc.platforms)?[...new Set(soc.platforms.filter(x=>allowed.includes(x)))].slice(0,3):[];
     const social={want:soc.want===true&&platforms.length>0,platforms,query:typeof soc.query==='string'?soc.query.replace(/\s+/g,' ').trim().slice(0,120):'',shorts:soc.shorts===true,posts:soc.posts===true};
     if(social.want&&!social.query) social.query=youtube.wantsYoutube(text).query||String(text).slice(0,120);
@@ -1238,7 +1252,7 @@ function makeSystemPrompt(settings, opts = {}) {
   if (settings.memory) prompt += `\nPersonalization details the user asked you to remember:\n${settings.memory}`;
   if (opts.pastChats && opts.pastChats.text) prompt += opts.pastChats.text;
   if (opts.personalization && opts.personalization.length) prompt += '\nPERSONALIZATION PLAN (decided by the app just before you answer; follow it quietly and never mention the plan itself):\n- ' + opts.personalization.join('\n- ');
-  if (opts.youtube) prompt += '\nSOCIAL VIDEOS: the app already searched YouTube / Instagram / Facebook for the user and opened the top results (data follows the user message). For Instagram and Facebook only the written caption or description is available, never the video itself, and some items could not be opened because the platform asks for a login: say that plainly. Recommend the best matches with their links and one line on why each fits. For a video marked "Watched: yes", summarise what it says using ONLY its transcript. If it only says the title/description is known, say so plainly. You cannot see the pictures or hear the audio of a video, only read text, so never claim you saw or heard something that is not in the text. Say "Short" for YouTube Shorts. Never invent a video that is not in the list.';
+  if (opts.youtube) prompt += '\nSOCIAL VIDEOS: the app already searched YouTube / Instagram / Facebook / TikTok public indexed results for the user and opened the top results (data follows the user message). For Instagram, Facebook, and TikTok only public page text/snippets may be available, never the video itself, and some items could not be opened because the platform asks for a login: say that plainly. Recommend the best matches with their links and one line on why each fits. For a video marked "Watched: yes", summarise what it says using ONLY its transcript. If it only says the title/description is known, say so plainly. You cannot see the pictures or hear the audio of a video, only read text, so never claim you saw or heard something that is not in the text. Say "Short" for YouTube Shorts. Never invent a video that is not in the list.';
   prompt += '\nRUNNING CODE: code blocks you write get a Run button in the chat. Languages that run in the browser: html (a full page, may use <canvas>, CSS animation, JS, CDN scripts from cdn.jsdelivr.net or esm.sh), svg, javascript (console.log output is shown; a <canvas id="c"> and document are available) and python (Pyodide, numpy/pandas/matplotlib load automatically; print() output is shown). For an ANIMATED VIDEO: write one self-contained html block that animates on a <canvas> with requestAnimationFrame, and tell the user to press "Record video" to save it as a .webm. Keep code complete and runnable in one block, no placeholders. Never claim you ran code yourself or saw its output; the user presses Run and can send errors back to you.' + (AGENT_RUN ? ' SERVER RUN is ON: fenced blocks marked node/js, python or bash also get a "Run on server" button, which has internet access, installs npm packages automatically from require/import, installs pip packages listed in a first-line comment "# pip: name1 name2", and returns files the program writes (images, mp4 via ffmpeg if present, csv, etc.) to the chat.' : '');
   return prompt;
 }
@@ -1362,17 +1376,14 @@ async function handleChat(req, res, body) {
       if (images.length || (Array.isArray(last.files) && last.files.some(f => f && f.kind === 'image'))) {
         throw Object.assign(new Error('To discuss an uploaded picture, ask Saarthi about it with the picture attached. To create a new one, send a text description without an attachment.'), { statusCode: 400, imageGeneration: true });
       }
-      const useCloudflare = CLOUDFLARE_ENABLED;
-      if (useCloudflare && !cloudflare.config().ready) throw Object.assign(new Error('Cloudflare image generation is enabled but not configured. Check the Cloudflare account ID and API token.'), { statusCode: 400, imageGeneration: true });
-      const useLocalQwen = !useCloudflare && IMAGE_PROVIDER === 'qwen-comfy';
-      if (useLocalQwen && !process.env.QWEN_COMFY_WORKFLOW_FILE) throw Object.assign(new Error('Local Qwen-Image 2.1 is not configured yet. Set up ComfyUI and set QWEN_COMFY_WORKFLOW_FILE; see QWEN_IMAGE_2_1.md.'), { statusCode: 503, imageGeneration: true });
-      // NVIDIA NIM is the only remote image provider; do not fall back to Cloudflare.
-      const cfBackup = false;
-      if (!useCloudflare && !useLocalQwen && !nvidiaImage.check().ok && !cfBackup) throw Object.assign(new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY in the server environment.'), { statusCode: 503, imageGeneration: true });
+      // Images are generated with NVIDIA NIM only; never silently route this request to another model provider.
+      if (!nvidiaImage.check().ok) throw Object.assign(new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY in the server environment.'), { statusCode: 503, imageGeneration: true });
       let idea = String(last.display !== undefined ? last.display : last.content || '').replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim();
       const upgradeCommand = /^\/upgradify\b\s*/i.test(idea);
       if (upgradeCommand) idea = idea.replace(/^\/upgradify\b\s*/i, '').trim();
       if (idea.length < 3) throw Object.assign(new Error('Describe the picture you want to create first.'), { statusCode: 400, imageGeneration: true });
+      const imageTargetKey = typeof body.imageTarget === 'string' ? body.imageTarget : '';
+      const imageTarget = IMAGE_OUTPUT_TARGETS[imageTargetKey] || null;
       const prevPrompt = [...messages].slice(0, -1).reverse().find(m => m.role === 'user');
       const isChange = idea.length < 70 && prevPrompt && /^(?:make|add|remove|change|now|and|but|with|without|more|less|bigger|smaller|darker|brighter|in |use |turn |put )/i.test(idea);
       const before = isChange ? String(prevPrompt.display !== undefined ? prevPrompt.display : prevPrompt.content).replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim().slice(0, 500) : '';
@@ -1380,8 +1391,9 @@ async function handleChat(req, res, body) {
       task.plan([{ id: 'think', title: 'Understanding your idea' }, ...(upgradeCommand ? [{ id: 'enhance', title: 'Improving your image prompt' }] : []), { id: 'paint', title: 'Creating your picture' }]);
       task.start('think');
       const lang = detectLanguageLabel(idea);
-      task.done('think', `You asked: "${oneLine(idea, 90)}"`, [`Language: ${lang}`, before ? 'This changes your previous picture.' : 'A new picture.', useCloudflare ? `Shape: ${cloudflare.sizeFor(idea).label}` : `Provider: ${useLocalQwen ? 'local Qwen-Image 2.1' : 'NVIDIA NIM'}`]);
+      task.done('think', `You asked: "${oneLine(idea, 90)}"`, [`Language: ${lang}`, before ? 'This changes your previous picture.' : 'A new picture.', 'Provider: NVIDIA NIM']);
       let finalPrompt = before ? `${before}. ${idea}` : idea;
+      if (imageTarget) finalPrompt += `\nComposition/output: design the image for a ${imageTarget.ratio} ${imageTarget.label} canvas, with the full subject and any essential text safely inside the frame. Do not crop off important content.`;
       if (upgradeCommand) {
         task.start('enhance', 'Improving your image prompt');
         let upgraded = '', how = 'built-in';
@@ -1417,23 +1429,10 @@ async function handleChat(req, res, body) {
         assistantText = `**Upgraded prompt**\n\n${finalPrompt}\n\n`;
       }
       task.start('paint', 'Creating your picture');
-      streamEvent(res, { imagePending: { shape: useCloudflare ? cloudflare.sizeFor(finalPrompt).label : (useLocalQwen ? 'Local Qwen-Image 2.1' : 'NVIDIA NIM') } });
+      streamEvent(res, { imagePending: { shape: 'NVIDIA NIM' } });
       let made;
       try {
-        made = useCloudflare
-          ? await cloudflare.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, log: m => console.warn('[IMAGE_CREATE]', redactSecrets(m)) })
-          : useLocalQwen
-            ? await qwenComfy.generate({ prompt: finalPrompt, signal: upstreamAbort.signal })
-            : await (async () => {
-                const viaCloudflare = () => cloudflare.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, log: m => console.warn('[IMAGE_BACKUP]', redactSecrets(m)) });
-                if (!nvidiaImage.check().ok) return viaCloudflare();
-                try { return await nvidiaImage.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, log: m => console.warn('[IMAGE_NVIDIA]', redactSecrets(m)) }); }
-                catch (nvErr) {
-                  if (upstreamAbort.signal.aborted || !cfBackup) throw nvErr;
-                  console.warn('[IMAGE_NVIDIA_FAILED] using Cloudflare backup:', redactSecrets(String(nvErr && nvErr.message || nvErr)).slice(0, 200));
-                  return viaCloudflare();
-                }
-              })();
+        made = await nvidiaImage.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, target: imageTarget, log: m => console.warn('[IMAGE_NVIDIA]', redactSecrets(m)) });
       } catch (e) {
         if (upstreamAbort.signal.aborted) return;
         task.fail('paint', 'Image creation did not finish. Please try again.');
@@ -1444,7 +1443,7 @@ async function handleChat(req, res, body) {
       const saved = saveGeneratedImage(made.buffer, made.ext);
       task.done('paint', 'Picture created', [`${made.size.width}×${made.size.height}`]);
       const imageRecord = { url: saved.url, thumb: saved.thumb || saved.url, title: idea.slice(0, 100), source: 'Saarthi', credit: '', license: '', page: '' };
-      streamEvent(res, { images: [imageRecord] });
+      streamEvent(res, { images: [imageRecord], imageTarget: imageTarget ? { key: imageTargetKey, label: imageTarget.label, width: imageTarget.width, height: imageTarget.height, maxBytes: imageTarget.maxBytes || null } : null });
       const tail = `Here is your picture. Open it to see it larger or use Download to save it. Tell me what to change (colours, style, mood, details) and I will make a new version. Use **/upgradify** before an image prompt when you want Saarthi to enrich it first.`;
       streamEvent(res, { chunk: tail });
       assistantText += tail;
@@ -1563,7 +1562,10 @@ async function handleChat(req, res, body) {
     const urlOnly = reviews.length > 0 && typedNoUrl.length < 25;
     const imagePromise = imgPlan ? findImages(imgPlan.query, 4).catch(() => []) : Promise.resolve([]);
     const defaultQuery = (reviews.length ? typedNoUrl : String(last.display !== undefined ? last.display : last.content).replace(/^\s*\/honesty\b/i, '').replace(/\s+/g, ' ').trim()).slice(0, 250) || String(last.display !== undefined ? last.display : last.content).slice(0, 250);
-    const searchQueries = (researchPlan.webQueries.length ? researchPlan.webQueries : [defaultQuery]).slice(0, 2);
+    const marketplaceQueries = [];
+    if (/\bamazon\b/i.test(typedText)) marketplaceQueries.push(`${defaultQuery} site:amazon.com OR site:amazon.in`);
+    if (/\bflipkart\b/i.test(typedText)) marketplaceQueries.push(`${defaultQuery} site:flipkart.com`);
+    const searchQueries = marketplaceQueries.length ? marketplaceQueries.slice(0, 2) : (researchPlan.webQueries.length ? researchPlan.webQueries : [defaultQuery]).slice(0, 2);
     let webSearchPromise = Promise.resolve([]);
     if (plannedWeb && !urlOnly) {
       webRan = true;
@@ -2041,7 +2043,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   let body = {};
   try {
-    body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : MAX_BODY_BYTES);
+    body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : MAX_BODY_BYTES);
     const route = `${req.method} ${url.pathname}`;
     // Rate limits per visitor (generous for real people, stops bots and password guessing).
     if (req.method === 'POST' && url.pathname.startsWith('/api/auth/') && rateLimited(`auth:${clientIp(req)}`, 60, 60000)) {
@@ -2326,6 +2328,16 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { success: true });
     }
 
+    if (route === 'POST /api/image/transform') {
+      if (body.isGuest !== true && !authEmail(req, body)) return json(res, 401, { error: 'Please sign in again.' });
+      if (rateLimited(`image-transform:${clientIp(req)}`, 8, 60000)) return json(res, 429, { error: 'Too many image exports. Please wait a moment.' });
+      const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(body.data || ''));
+      if (!match) return json(res, 400, { error: 'Only a browser-exported JPEG is accepted.' });
+      const buffer = Buffer.from(match[1], 'base64');
+      if (buffer.length < 128 || buffer.length > MAX_IMAGE_BYTES || buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer[2] !== 0xff) return json(res, 413, { error: 'The exported JPEG is invalid or too large.' });
+      const saved = saveGeneratedImage(buffer, 'jpg');
+      return json(res, 200, { url: saved.url, width: null, height: null });
+    }
     if (route === 'POST /api/upload') {
       // Reads a file the person attached (PDF, Word, PowerPoint, Excel, text/code) and returns its text for the AI.
       if (body.isGuest !== true && !authEmail(req, body)) return json(res, 401, { error: 'Please sign in again.' });

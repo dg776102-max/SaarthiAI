@@ -52,10 +52,12 @@ function endpointList() {
   if (!forced.length) return ENDPOINTS;
   return forced.map(url => ({ url, kind: /stable-diffusion/.test(url) ? 'sd3' : 'flux', steps: /schnell/.test(url) ? 4 : 30 }));
 }
-function bodiesFor(ep, prompt) {
-  if (ep.kind === 'sd3') return [{ prompt, cfg_scale: 5, aspect_ratio: '1:1', seed: 0, steps: ep.steps, negative_prompt: '' }];
+function bodiesFor(ep, prompt, target) {
+  const dims = target && target.dims || [1024, 1024];
+  const ratio = target && target.ratio || '1:1';
+  if (ep.kind === 'sd3') return [{ prompt, cfg_scale: 5, aspect_ratio: ratio, seed: 0, steps: ep.steps, negative_prompt: '' }];
   return [
-    { prompt, mode: 'base', cfg_scale: 3.5, width: 1024, height: 1024, seed: 0, steps: ep.steps },
+    { prompt, mode: 'base', cfg_scale: 3.5, width: dims[0], height: dims[1], seed: 0, steps: ep.steps },
     { text_prompts: [{ text: prompt, weight: 1 }], mode: 'base', steps: ep.steps, cfg_scale: 3.5, seed: 0 } // older request shape
   ];
 }
@@ -101,7 +103,7 @@ async function callOnce(ep, body, apiKey, signal) {
   }
 }
 
-async function generate({ prompt, signal, log = () => {} } = {}) {
+async function generate({ prompt, signal, target, log = () => {} } = {}) {
   const apiKey = String(process.env.NVIDIA_API_KEY || '').trim();
   if (!apiKey) throw new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY.');
   if (signal && signal.aborted) throw abortError();
@@ -109,7 +111,7 @@ async function generate({ prompt, signal, log = () => {} } = {}) {
   let lastErr = null;
   for (const ep of endpointList()) {
     const name = ep.url.split('/genai/')[1] || ep.url;
-    for (const body of bodiesFor(ep, prompt)) {
+    for (const body of bodiesFor(ep, prompt, target)) {
       try { const out = await callOnce(ep, body, apiKey, signal); out.model = name; return out; }
       catch (e) {
         if (signal && signal.aborted) throw e;
