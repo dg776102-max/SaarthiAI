@@ -2269,9 +2269,24 @@ const server = http.createServer(async (req, res) => {
       return res.end(pdf);
     }
 
+    if (req.method === 'GET' && /^\/(icon-192\.png|icon-512\.png|sw\.js|offline\.html)$/.test(url.pathname)) {
+      const file = path.join(__dirname, 'static', url.pathname.slice(1));
+      if (!fs.existsSync(file)) return json(res, 404, { error: 'Not found.' });
+      const types = { '.png': 'image/png', '.js': 'application/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8' };
+      const bytes = fs.readFileSync(file);
+      res.writeHead(200, { 'Content-Type': types[path.extname(file)], 'Content-Length': bytes.length, 'Cache-Control': url.pathname === '/sw.js' ? 'no-cache' : 'public, max-age=86400', ...(url.pathname === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}) });
+      return res.end(bytes);
+    }
+    if (route === 'POST /api/feedback') {
+      if (rateLimited(`fb:${clientIp(req)}`, 6, 60000)) return json(res, 429, { error: 'Please wait a minute before sending more feedback.' });
+      const note = String(body.note || '').replace(/\s+/g, ' ').trim().slice(0, 800);
+      if (note.length < 3) return json(res, 400, { error: 'Please describe the problem or idea.' });
+      console.log('[USER_FEEDBACK]', JSON.stringify({ time: new Date().toISOString(), kind: String(body.kind || 'bug').slice(0, 12), model: String(body.model || '').slice(0, 40), page: String(body.page || '').slice(0, 80), ua: String(req.headers['user-agent'] || '').slice(0, 120), note, lastMessage: String(body.last || '').slice(0, 300) }));
+      return json(res, 200, { ok: true });
+    }
     if (route === 'GET /manifest.webmanifest') {
       res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-      return res.end(JSON.stringify({ name: 'Saarthi AI', short_name: 'Saarthi', description: 'Your guide for every question', start_url: '/', scope: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#2563eb', icons: [] }));
+      return res.end(JSON.stringify({ name: 'Saarthi AI', short_name: 'Saarthi', description: 'Your guide for every question', start_url: '/', scope: '/', display: 'standalone', background_color: '#f4f7fc', theme_color: '#2b6bef', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
     }
     if (route === 'GET /api/health') {
       return json(res, 200, {
