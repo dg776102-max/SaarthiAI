@@ -688,7 +688,6 @@ header{min-height:0}
        <option value="auto">Thinking: Auto</option>
        <option value="low">Thinking: Low</option>
        <option value="medium">Thinking: Medium</option>
-       <option value="high">Thinking: Extended</option>
       </select>
      </div>
      <button id="send" class="sendbtn" aria-label="Send message" title="Send"></button>
@@ -834,7 +833,7 @@ async function startAccount(account){
  if(!cur)newChat();updateLimit();
 }
 function startGuest(){
- token=null;isGuest=true;user={name:'Guest',email:''};settings={language:'auto',theme:'system',accentColor:DEFAULT_AC,memory:'',saveHistory:false,webSearch:false};chats=[];cur=null;
+ token=null;isGuest=true;user={name:'Guest',email:''};settings={language:'auto',theme:'system',accentColor:DEFAULT_AC,memory:'',saveHistory:false,webSearch:false};chats=[];cur=null;$('chat').replaceChildren();$('list').replaceChildren();if(!['auto','low','medium'].includes($('effort').value)){$('effort').value='auto';store.set('sa_effort','auto')}
  $('auth').classList.add('hide');$('app').classList.remove('hide');$('who').textContent='Guest · chats are temporary';$('out').textContent='Exit guest';$('out').classList.remove('hide');
  applySettings();loadModels().finally(()=>{newChat();updateLimit()});
 }
@@ -866,7 +865,7 @@ function updateComposerModelHint(){
  $('q').setAttribute('aria-label','Message Saarthi');
 }
 $('model').onchange=()=>{store.set('sa_model_'+(isGuest?'guest':user.email),$('model').value);updateLimit();updateComposerModelHint()};
-$('effort').value=store.get('sa_effort','auto')||'auto';$('effort').onchange=()=>store.set('sa_effort',$('effort').value);
+$('effort').value=['auto','low','medium'].includes(store.get('sa_effort','auto'))?store.get('sa_effort','auto'):'auto';store.set('sa_effort',$('effort').value);$('effort').onchange=()=>store.set('sa_effort',$('effort').value);
 function newChat(){cur={id:safeId(),title:'New chat',msgs:[],pinned:false,saved:false,updatedAt:Date.now()};render();$('side').classList.remove('open')}
 /* sidebar: collapse / expand on desktop, slide in/out on phones */
 function toggleSide(){
@@ -1048,7 +1047,7 @@ $('chat').addEventListener('click',async e=>{
 /* ---- Run code: browser sandbox (html / js / python) + optional "Run on server" ---- */
 const RUN_BROWSER={html:'html',svg:'html',htm:'html',js:'js',javascript:'js',mjs:'js',python:'py',py:'py'};
 const RUN_SERVER={js:'node',javascript:'node',node:'node',python:'python',py:'python',bash:'bash',sh:'bash',shell:'bash'};
-function runButtons(lang){lang=String(lang||'').toLowerCase();let h='';if(RUN_BROWSER[lang])h+='<button type="button" class="runcode">▶ Run</button>';if(RUN_SERVER[lang])h+='<button type="button" class="runsrv">▶ Run on server</button>';return h}
+function runButtons(lang){lang=String(lang||'').toLowerCase();let h='';if(RUN_BROWSER[lang])h+='<button type="button" class="runcode">'+(lang==='html'?'▶ Preview website':'▶ Run')+'</button>';if(RUN_SERVER[lang])h+='<button type="button" class="runsrv">▶ Run on server</button>';return h}
 fetch('/api/health').then(r=>r.json()).then(j=>{if(j&&j.agentRun&&j.agentRun.enabled)document.body.classList.add('srvrun')}).catch(()=>{});
 const SBX_HOOK='<script>(function(){var P=window.parent;function send(m){try{P.postMessage(m,"*")}catch(e){}}function fmt(a){return Array.prototype.map.call(a,function(x){if(typeof x==="string")return x;try{return typeof x==="object"?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(" ")}["log","info","warn","error"].forEach(function(k){var o=console[k];console[k]=function(){send({sa:1,t:"log",k:k,s:fmt(arguments)});try{o.apply(console,arguments)}catch(e){}}});window.addEventListener("error",function(e){send({sa:1,t:"err",s:(e.message||"Error")+(e.lineno?" (line "+e.lineno+")":"")})});window.addEventListener("unhandledrejection",function(e){send({sa:1,t:"err",s:"Unhandled: "+(e.reason&&e.reason.message||e.reason)})});window.addEventListener("message",function(e){var d=e.data;if(!d||d.sa!==2)return;if(d.t==="rec"){var c=document.querySelector("canvas");if(!c){send({sa:1,t:"recfail",s:"No <canvas> found. Ask Saarthi to draw the animation on a canvas, then record it."});return}try{var st=c.captureStream(30),mt=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm",rec=new MediaRecorder(st,{mimeType:mt,videoBitsPerSecond:4000000}),ch=[];rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)ch.push(ev.data)};rec.onstop=function(){send({sa:1,t:"video",blob:new Blob(ch,{type:"video/webm"})})};rec.start(250);send({sa:1,t:"recstart"});setTimeout(function(){try{rec.stop()}catch(x){}},Math.max(1,Math.min(60,d.secs||8))*1000)}catch(x){send({sa:1,t:"recfail",s:String(x&&x.message||x)})}}});send({sa:1,t:"ready"})})();<\/script>';
 function sbxDoc(kind,code){
@@ -1501,7 +1500,8 @@ $('settingsSave').onclick=async()=>{
  try{if(!isGuest){settings={...settings,...await saveSettingsPatch(next)}}else settings={...settings,...next};applySettings();$('settingsStatus').textContent='Settings saved.';setTimeout(()=>$('settingsOverlay').classList.add('hide'),350)}catch(e){$('settingsStatus').textContent=e.message}
  finally{$('settingsSave').disabled=false}
 };
-$('out').onclick=async()=>{
+window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)activeCtrl.abort();chats=[];cur=null;$('chat').replaceChildren();$('list').replaceChildren();$('app').classList.add('hide');$('auth').classList.remove('hide')}catch(_){}});
+ $('out').onclick=async()=>{
  if(token){try{await api('/api/auth/logout',{method:'POST',body:JSON.stringify({})})}catch(_){}}
  token=null;store.set('sa_token',null);isGuest=false;user=null;chats=[];cur=null;location.reload()
 };
