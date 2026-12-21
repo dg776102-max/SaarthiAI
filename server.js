@@ -2407,6 +2407,31 @@ const server = http.createServer(async (req, res) => {
       if (rateLimited(`sug:${clientIp(req)}`, 20, 60000)) return json(res, 200, { suggestions: [] });
       return json(res, 200, { suggestions: await suggestFollowUps(String(body.question || '').slice(0, 600), String(body.answer || '').slice(0, 2500)) });
     }
+    // ---- Music generation (needs a provider key: MUSIC_API_KEY + MUSIC_API_BASE_URL) ----
+    if (route === 'POST /api/music') {
+      const key = String(process.env.MUSIC_API_KEY || '').trim(), base = String(process.env.MUSIC_API_BASE_URL || '').trim();
+      if (!key || !base) return json(res, 503, { needsKey: true, error: 'Music creation needs an API key. Ask the site owner to set MUSIC_API_KEY and MUSIC_API_BASE_URL on the server.' });
+      if (rateLimited(`music:${clientIp(req)}`, 4, 60000)) return json(res, 429, { error: 'Music is limited to 4 requests per minute. Please wait a moment.' });
+      const prompt = String(body.prompt || '').trim().slice(0, 500);
+      if (prompt.length < 3) return json(res, 400, { error: 'Tell me what kind of music to make.' });
+      try {
+        const r = await fetch(base, { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, text: prompt, duration: 30, model: process.env.MUSIC_MODEL || undefined }), signal: AbortSignal.timeout(120000) });
+        const type = String(r.headers.get('content-type') || '');
+        if (!r.ok) { console.warn('[MUSIC] provider returned', r.status); return json(res, 502, { error: `The music service answered with an error (${r.status}).` }); }
+        let bytes, mime = 'audio/mpeg';
+        if (/^audio\//i.test(type) || /octet-stream/i.test(type)) { bytes = Buffer.from(await r.arrayBuffer()); if (/^audio\//i.test(type)) mime = type.split(';')[0]; }
+        else {
+          const j = await r.json();
+          const b64 = j.audio_base64 || j.audio || (j.data && j.data.audio_base64);
+          const link = j.audio_url || j.url || (j.data && (j.data.audio_url || j.data.url)) || (Array.isArray(j.output) ? j.output[0] : j.output);
+          if (b64 && typeof b64 === 'string' && !/^https?:/i.test(b64)) bytes = Buffer.from(b64.replace(/^data:[^,]+,/, ''), 'base64');
+          else if (typeof link === 'string' && /^https:\/\//i.test(link)) { const a = await fetch(link, { signal: AbortSignal.timeout(60000) }); if (!a.ok) throw new Error('download ' + a.status); bytes = Buffer.from(await a.arrayBuffer()); mime = String(a.headers.get('content-type') || mime).split(';')[0]; }
+        }
+        if (!bytes || bytes.length < 1000) return json(res, 502, { error: 'The music service did not return audio. Check MUSIC_API_BASE_URL.' });
+        res.writeHead(200, { 'Content-Type': mime.startsWith('audio/') ? mime : 'audio/mpeg', 'Content-Length': bytes.length, 'Cache-Control': 'no-store' });
+        return res.end(bytes);
+      } catch (e) { console.warn('[MUSIC]', String(e && e.message || e).slice(0, 160)); return json(res, 502, { error: 'Could not reach the music service right now.' }); }
+    }
     // ---- Share a chat through a public read-only link ----
     if (route === 'POST /api/share') {
       if (rateLimited(`share:${clientIp(req)}`, 10, 60000)) return json(res, 429, { error: 'Too many share links. Please wait a minute.' });

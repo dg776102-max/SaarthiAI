@@ -785,8 +785,31 @@ async function loadVoices(){
  select.onchange=()=>store.set('sa_voice',select.value);
  try{const data=await api('/api/voices');if(Array.isArray(data.voices)&&data.voices.length){const chosen=select.value;select.innerHTML=data.voices.map(v=>'<option value="'+escapeHtml(v.id)+'">'+escapeHtml(v.name)+'</option>').join('');if(Array.from(select.options).some(o=>o.value===chosen))select.value=chosen;else select.value=data.defaultVoice||'af_heart'}select.title=data.ready?'Choose a Kokoro speech voice':'Kokoro is not running. See KOKORO.md to start local voice generation.'}catch(_){select.title='Kokoro voice service status unavailable'}
 }
+function musicTextFromRequest(text){
+ const m=/^\s*(?:\/music\s+|(?:please\s+)?(?:make|create|generate|compose|produce)\s+(?:me\s+)?(?:a|an|some)?\s*(?:\w+\s+){0,3}?(?:song|music|beat|tune|soundtrack|jingle|melody|instrumental)\b(?:\s+(?:about|of|for|like|with|in)\s+|\s*:\s*|\s*$))([\s\S]*)$/i.exec(String(text||''));
+ if(!m)return'';return (m[1]||'').trim()||String(text).trim();
+}
+const VOICE_NAMES={af_heart:'Heart · American English',af_bella:'Bella · American English',am_michael:'Michael · American English',am_adam:'Adam · American English',bf_emma:'Emma · British English',bm_george:'George · British English'};
+function voiceLabel(id){try{const o=[...$('voiceSelect').options].find(x=>x.value===id);if(o)return o.textContent}catch(_){}return VOICE_NAMES[id]||id}
+// "make the voice of a deep man saying hi" -> picks a fitting voice if it exists in the list
+function voiceFromText(t){
+ t=String(t||'').toLowerCase();let want=null;
+ const british=/\b(british|uk|english accent|london)\b/.test(t),male=/\b(man|male|boy|guy|gentleman|father|dad|grandfather|deep voice)\b/.test(t),female=/\b(woman|female|girl|lady|mother|mom|grandmother)\b/.test(t);
+ if(male)want=british?'bm_george':'am_michael';else if(female)want=british?'bf_emma':'af_heart';else if(british)want='bf_emma';
+ if(!want)return '';try{if([...$('voiceSelect').options].some(o=>o.value===want))return want}catch(_){}return '';
+}
+// Kokoro-82M running in the browser (no server needed). The model downloads once and is cached by the browser.
+let kokoroPromise=null;
+async function browserKokoro(text,voice,progress){
+ if(!kokoroPromise){kokoroPromise=(async()=>{
+  const mod=await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+  return await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm',progress_callback:p=>{try{if(p&&p.status==='progress'&&progress)progress(Math.round(p.progress||0)+'%')}catch(_){}}});
+ })().catch(e=>{kokoroPromise=null;throw e})}
+ let tts;try{tts=await kokoroPromise}catch(e){throw new Error('The in-browser voice could not load (needs internet and a modern browser). '+(e&&e.message?e.message:''))}
+ const out=await tts.generate(text.slice(0,1500),{voice});return out.toBlob();
+}
 function voiceTextFromRequest(text){
-	 const m=/^\s*(?:\/voice\s+|(?:please\s+)?(?:make|create|generate|synthesize|say|read|speak|turn)\s+(?:me\s+)?(?:a\s+)?(?:voice|speech|audio|narration|voice-?over)(?:\s+(?:of|saying|that\s+says|reading|for)\s*|:\s*))([\s\S]+)$/i.exec(String(text||''));
+	 const m=/^\s*(?:\/voice\s+|(?:please\s+)?(?:make|create|generate|synthesize|say|read|speak|turn)\s+(?:me\s+)?(?:a|the|some)?\s*(?:voice|speech|audio|narration|voice-?over)(?:\s+(?:of|saying|that\s+says|reading|for)\s*|:\s*))([\s\S]+)$/i.exec(String(text||''));
  if(!m)return'';
  let spoken=m[1].trim().replace(/^(["“])([\s\S]*?)["”]$/,'$2');
  const said=/\b(?:saying|who\s+says|that\s+says|read(?:ing)?(?:\s+aloud)?)\s*:?[\s"“']*([\s\S]+)$/i.exec(spoken);
@@ -1416,18 +1439,28 @@ document.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(
 document.addEventListener('dragover',e=>{if(e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files'))e.preventDefault()});
 document.addEventListener('drop',e=>{dragDepth=0;$('dropzone').classList.add('hide');$('bar').classList.remove('drag');if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){e.preventDefault();if(!$('app').classList.contains('hide'))addFiles(e.dataTransfer.files)}});
 async function persistChat(){if(isGuest||!token||!settings.saveHistory||!cur||!cur.msgs.length)return;const messages=cur.msgs.slice(-100).map(m=>({role:m.role,content:m.text,files:m.files,images:m.role==='assistant'?m.images:undefined,elapsedMs:m.elapsedMs,model:m.model,at:m.at,feedback:m.role==='assistant'?m.feedback:undefined,task:m.role==='assistant'?m.task:undefined}));try{await api('/api/chats',{method:'POST',body:JSON.stringify({id:cur.id,title:cur.title,messages})});cur.saved=true;cur.updatedAt=Date.now();if(!chats.some(c=>c.id===cur.id))chats.unshift(cur);else chats=chats.map(c=>c.id===cur.id?cur:c);list()}catch(e){if(!/turned off/i.test(e.message))console.error('Could not save chat:',e.message)}}
-async function sendVoice(text,spokenText){
+async function sendVoice(text,spokenText,kind){
+ kind=kind||'voice';
  busy=true;setSendMode(true);$('model').disabled=true;$('effort').disabled=true;$('voiceSelect').disabled=true;q.value='';q.style.height='auto';$('cmds').classList.add('hide');
  const hello=$('chat').querySelector('.hello');if(hello)hello.remove();if(!cur.msgs.length){cur.title=text.slice(0,55);if(!isGuest&&!chats.some(c=>c.id===cur.id))chats.unshift(cur)}
  const mine={role:'user',text};cur.msgs.push(mine);bubble('user',text,undefined,{idx:cur.msgs.length-1});
  const assistant={role:'assistant',text:'',model:'Saarthi Voice'};cur.msgs.push(assistant);const box=bubble('assistant','',assistant.model,{pending:true});box._msg=assistant;const body=box.querySelector('.body'),started=performance.now();scroll();
  try{
-  const response=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spokenText,voice:$('voiceSelect').value||'af_heart'})});
-  if(!response.ok){let detail='Voice generation failed.';try{const data=await response.json();detail=data.error||detail}catch(_){}throw new Error(detail)}
-  const blob=await response.blob(),audioUrl=URL.createObjectURL(blob);assistant.text='Your speech clip is ready. Kokoro reads the provided words in the selected voice; it does not clone a person or create non-speech sound effects.';assistant.elapsedMs=performance.now()-started;assistant.at=Date.now();box.dataset.copyText=assistant.text;body.textContent=assistant.text;finishBubble(box);
-  const card=document.createElement('div');card.className='audio-card';const title=document.createElement('div');title.className='audio-title';title.textContent='Saarthi Voice · '+$('voiceSelect').selectedOptions[0].textContent;
-  const player=document.createElement('audio');player.controls=true;player.preload='metadata';player.src=audioUrl;player.setAttribute('aria-label','Generated speech audio');
-  const link=document.createElement('a');link.className='audio-download';link.href=audioUrl;link.download='saarthi-voice.mp3';link.textContent='Download MP3';card.append(title,player,link);box.querySelector('.dlslot').append(card);
+  let blob,ext='mp3',voiceId=voiceFromText(text)||$('voiceSelect').value||'af_heart';
+  if(kind==='music'){
+   body.textContent='Composing your music… this can take up to a minute.';
+   const response=await fetch('/api/music',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:spokenText})});
+   if(!response.ok){let detail='Music generation failed.';try{const data=await response.json();detail=data.error||detail}catch(_){}throw new Error(detail)}
+   blob=await response.blob();ext=/wav/.test(blob.type)?'wav':'mp3';
+  }else{
+   let response=null;try{response=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spokenText,voice:voiceId})})}catch(_){}
+   if(response&&response.ok){blob=await response.blob()}
+   else{body.textContent='Preparing the voice in your browser (first time downloads a small voice model)…';blob=await browserKokoro(spokenText,voiceId,p=>{body.textContent='Preparing the voice in your browser… '+p});ext='wav'}
+  }
+  const audioUrl=URL.createObjectURL(blob);assistant.text=kind==='music'?'Your music is ready.':'Your voice clip is ready.';assistant.elapsedMs=performance.now()-started;assistant.at=Date.now();box.dataset.copyText=assistant.text;body.textContent=assistant.text;finishBubble(box);
+  const card=document.createElement('div');card.className='audio-card';const title=document.createElement('div');title.className='audio-title';title.textContent=kind==='music'?'Saarthi Music':'Saarthi Voice · '+(voiceLabel(voiceId));
+  const player=document.createElement('audio');player.controls=true;player.preload='metadata';player.src=audioUrl;player.setAttribute('aria-label','Generated audio');
+  const link=document.createElement('a');link.className='audio-download';link.href=audioUrl;link.download=(kind==='music'?'saarthi-music.':'saarthi-voice.')+ext;link.textContent='Download '+ext.toUpperCase();card.append(title,player,link);box.querySelector('.dlslot').append(card);
   const elapsed=box.querySelector('.elapsed');if(elapsed)elapsed.textContent='Processed '+(assistant.elapsedMs/1000).toFixed(1)+'s';ensureFoot(box);if(!isGuest&&settings.saveHistory)await persistChat();
  }catch(e){assistant.text=e.message||'Voice generation failed.';assistant.elapsedMs=performance.now()-started;assistant.at=Date.now();box.dataset.copyText=assistant.text;body.textContent=assistant.text;finishBubble(box);const elapsed=box.querySelector('.elapsed');if(elapsed)elapsed.textContent='Failed after '+(assistant.elapsedMs/1000).toFixed(1)+'s';ensureFoot(box)}
  finally{busy=false;setSendMode(false);$('model').disabled=false;$('effort').disabled=false;$('voiceSelect').disabled=false;updateComposerModelHint();scroll();q.focus()}
@@ -1467,6 +1500,7 @@ async function send(){
  if((!text&&!ready.length&&!carry)||busy||!cur)return;
  if(atts.some(a=>a.status==='loading')){flashTray('Still reading your files…');return}
 	 if(!text)text=ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
+	 const musicText=ready.some(a=>a.kind==='image')?'':musicTextFromRequest(text);if(musicText&&!voiceTextFromRequest(text)){return sendVoice(text,text.slice(0,500),'music')}
 	 const spokenText=ready.some(a=>a.kind==='image')?'':voiceTextFromRequest(text);if(spokenText){if(spokenText.length>5000){flashTray('Voice text is limited to 5,000 characters per clip.');return}return sendVoice(text,spokenText)}
 	 /* /simplify: ask Saarthi to explain its newest answer again in much simpler words */
  let apiText=null;const isSimplify=/^\/simplify\b/i.test(text);
