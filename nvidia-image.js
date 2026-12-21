@@ -42,6 +42,7 @@ function imageDimensions(buffer) {
 // NVIDIA retires hosted models from time to time (HTTP 410/404), so several are tried in order.
 const BASE = 'https://ai.api.nvidia.com/v1/genai/';
 const ENDPOINTS = [
+  { url: BASE + 'black-forest-labs/flux.2-klein-4b', kind: 'klein', steps: 4 },
   { url: BASE + 'black-forest-labs/flux.1-dev', kind: 'flux', steps: 30 },
   { url: BASE + 'black-forest-labs/flux.1-schnell', kind: 'flux', steps: 4 },
   { url: BASE + 'stabilityai/stable-diffusion-3-5-large', kind: 'sd3', steps: 40 },
@@ -50,11 +51,12 @@ const ENDPOINTS = [
 function endpointList() {
   const forced = String(process.env.NVIDIA_IMAGE_ENDPOINT || '').split(',').map(x => x.trim()).filter(x => /^https:\/\/[\w.-]+\/[\w./-]+$/.test(x));
   if (!forced.length) return ENDPOINTS;
-  return forced.map(url => ({ url, kind: /stable-diffusion/.test(url) ? 'sd3' : 'flux', steps: /schnell/.test(url) ? 4 : 30 }));
+  return forced.map(url => ({ url, kind: /stable-diffusion/.test(url) ? 'sd3' : /flux\.2-klein/.test(url) ? 'klein' : 'flux', steps: /schnell|klein/.test(url) ? 4 : 30 }));
 }
 function bodiesFor(ep, prompt, target) {
   const dims = target && target.dims || [1024, 1024];
   const ratio = target && target.ratio || '1:1';
+  if (ep.kind === 'klein') { const ok = v => [768, 832, 896, 960, 1024, 1088, 1152, 1216, 1280, 1344].includes(v); return [{ prompt, width: ok(dims[0]) ? dims[0] : 1024, height: ok(dims[1]) ? dims[1] : 1024, seed: 0, steps: ep.steps }]; }
   if (ep.kind === 'sd3') return [{ prompt, cfg_scale: 5, aspect_ratio: ratio, seed: 0, steps: ep.steps, negative_prompt: '' }];
   return [
     { prompt, mode: 'base', cfg_scale: 3.5, width: dims[0], height: dims[1], seed: 0, steps: ep.steps },

@@ -12,6 +12,7 @@ const runner = require('./runner');
 const persist = require('./persist');
 const cloudflare = require('./cloudflare'); // Saarthi Imagine: real pictures from Cloudflare Workers AI (free models) // YouTube / Shorts search and 'watching' (no API key)
 const nvidiaImage = require('./nvidia-image');
+const imageFetch = require('./image-fetch');
 const qwenComfy = require('./qwen-comfy');
 const svgmaker = require('./svgmaker'); // AI-written SVG pictures (sanitised)
 const { promisify } = require('util');
@@ -89,6 +90,9 @@ const OLLAMA_CLOUD_ENABLED = String(process.env.OLLAMA_CLOUD_ENABLED || 'false')
 const AI_PROVIDER = 'nvidia';
 const NVIDIA_API_BASE_URL = normalizedBase(process.env.NVIDIA_API_BASE_URL || 'https://integrate.api.nvidia.com/v1');
 const IMAGE_PROVIDER = 'nvidia';
+// Pictures try NVIDIA's free models first, then Cloudflare when its keys are set (chat stays on NVIDIA).
+const CF_IMAGES = cloudflare.config().ready;
+const IMAGE_LABEL = CF_IMAGES ? 'NVIDIA NIM with Cloudflare backup' : 'NVIDIA NIM';
 function normalizedBase(value) { return String(value || '').trim().replace(/\/+$/, ''); }
 function looksLikeOllamaBase(value) {
   try {
@@ -1069,11 +1073,23 @@ function isImageCreationRequest(text) {
   const target = '(?:images?|pictures?|photos?|photographs?|illustrations?|drawings?|artwork|paintings?|logos?|posters?|wallpapers?|icons?|diagrams?|sketches?|avatars?|banners?|infographics?)';
   return new RegExp(`\\b(?:make|create|generate|draw|paint|design|illustrate|render|produce)\\b.{0,70}\\b${target}`, 'i').test(value);
 }
+// NVIDIA first; Cloudflare Workers AI (free daily allowance) is the backup when its keys are set.
+async function makePicture(options) {
+  try {
+    if (!nvidiaImage.check().ok) throw new Error('NVIDIA image generation is not configured.');
+    return await nvidiaImage.generate(options);
+  } catch (e) {
+    if ((options.signal && options.signal.aborted) || !cloudflare.config().ready) throw e;
+    console.warn('[IMAGE_FALLBACK_CLOUDFLARE]', redactSecrets(String(e && e.message || e)).slice(0, 160));
+    const out = await cloudflare.generate({ prompt: options.prompt, signal: options.signal, log: m => console.warn('[IMAGE_CLOUDFLARE]', redactSecrets(m)) });
+    return { ...out, provider: 'Cloudflare' };
+  }
+}
 function saveGeneratedImage(svgText, ext = 'svg') {
   const buffer = Buffer.isBuffer(svgText) ? svgText : Buffer.from(String(svgText), 'utf8');
   if (buffer.length < 32 || buffer.length > (ext === 'svg' ? 4 : 12) * 1024 * 1024) throw Object.assign(new Error('The picture could not be created.'), { imageGeneration: true });
   fs.mkdirSync(GENERATED_IMAGES_DIR, { recursive: true });
-  const filename = `${crypto.randomUUID()}.${/^(svg|png|jpg|webp)$/.test(ext) ? ext : 'png'}`;
+  const filename = `${crypto.randomUUID()}.${/^(svg|png|jpg|webp|gif)$/.test(ext) ? ext : 'png'}`;
   fs.writeFileSync(path.join(GENERATED_IMAGES_DIR, filename), buffer, { mode: 0o600, flag: 'wx' });
   return { url: `/generated/${filename}`, thumb: `/generated/${filename}`, filename };
 }
@@ -1404,13 +1420,29 @@ async function handleChat(req, res, body) {
     if (model.coder && !AI_READY) {
       return await serveBuiltinCoder('The AI service is not set up on this server, so this answer comes from my built-in code library.');
     }
+    const fetchUrl = hasAttachments ? null : imageFetch.imageLinkFrom(lastText);
+    if (fetchUrl) {
+      let got;
+      try { got = await imageFetch.fetchImage(fetchUrl); }
+      catch (e) { throw Object.assign(new Error(String(e && e.message || e).slice(0, 200)), { statusCode: 502, imageGeneration: true }); }
+      const saved = saveGeneratedImage(got.buffer, got.ext);
+      const imageRecord = { url: saved.url, thumb: saved.thumb, title: 'Fetched picture', source: new URL(fetchUrl).hostname, credit: '', license: '', page: fetchUrl };
+      streamEvent(res, { images: [imageRecord] });
+      const tail = 'Here is the picture from that link. Open it to see it larger or download it.';
+      streamEvent(res, { chunk: tail });
+      const elapsedMs = Date.now() - startedAt;
+      const completedMessages = messages.concat([{ role: 'assistant', content: tail, images: [imageRecord], elapsedMs, model: model.name, at: Date.now() }]);
+      const pointsPayload = chargePoints(user, pointCost);
+      if (user && settings.saveHistory) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
+      streamEvent(res, { done: true, elapsedMs, conversationId: savedConversationId || (isGuest ? null : body.conversationId || null), sources: [], ...pointsPayload });
+      return res.end('data: [DONE]\n\n');
+    }
     if (model.imageCreator || model.cfImage) {
       requestContext.imageGeneration = true;
       if (images.length || (Array.isArray(last.files) && last.files.some(f => f && f.kind === 'image'))) {
         throw Object.assign(new Error('To discuss an uploaded picture, ask Saarthi about it with the picture attached. To create a new one, send a text description without an attachment.'), { statusCode: 400, imageGeneration: true });
       }
-      // Images are generated with NVIDIA NIM only; never silently route this request to another model provider.
-      if (!nvidiaImage.check().ok) throw Object.assign(new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY in the server environment.'), { statusCode: 503, imageGeneration: true });
+      if (!CF_IMAGES && !nvidiaImage.check().ok) throw Object.assign(new Error('NVIDIA image generation is not configured. Set NVIDIA_API_KEY in the server environment.'), { statusCode: 503, imageGeneration: true });
       let idea = String(last.display !== undefined ? last.display : last.content || '').replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '').trim();
       const upgradeCommand = /^\/upgradify\b\s*/i.test(idea);
       if (upgradeCommand) idea = idea.replace(/^\/upgradify\b\s*/i, '').trim();
@@ -1424,7 +1456,7 @@ async function handleChat(req, res, body) {
       task.plan([{ id: 'think', title: 'Understanding your idea' }, ...(upgradeCommand ? [{ id: 'enhance', title: 'Improving your image prompt' }] : []), { id: 'paint', title: 'Creating your picture' }]);
       task.start('think');
       const lang = detectLanguageLabel(idea);
-      task.done('think', `You asked: "${oneLine(idea, 90)}"`, [`Language: ${lang}`, before ? 'This changes your previous picture.' : 'A new picture.', 'Provider: NVIDIA NIM']);
+      task.done('think', `You asked: "${oneLine(idea, 90)}"`, [`Language: ${lang}`, before ? 'This changes your previous picture.' : 'A new picture.', `Provider: ${IMAGE_LABEL}`]);
       let finalPrompt = before ? `${before}. ${idea}` : idea;
       if (imageTarget) finalPrompt += `\nComposition/output: design the image for a ${imageTarget.ratio} ${imageTarget.label} canvas, with the full subject and any essential text safely inside the frame. Do not crop off important content.`;
       if (upgradeCommand) {
@@ -1462,10 +1494,10 @@ async function handleChat(req, res, body) {
         assistantText = `**Upgraded prompt**\n\n${finalPrompt}\n\n`;
       }
       task.start('paint', 'Creating your picture');
-      streamEvent(res, { imagePending: { shape: 'NVIDIA NIM' } });
+      streamEvent(res, { imagePending: { shape: IMAGE_LABEL } });
       let made;
       try {
-        made = await nvidiaImage.generate({ prompt: finalPrompt, signal: upstreamAbort.signal, target: imageTarget, log: m => console.warn('[IMAGE_NVIDIA]', redactSecrets(m)) });
+        made = await makePicture({ prompt: finalPrompt, signal: upstreamAbort.signal, target: imageTarget, log: m => console.warn('[IMAGE_NVIDIA]', redactSecrets(m)) });
       } catch (e) {
         if (upstreamAbort.signal.aborted) return;
         task.fail('paint', 'Image creation did not finish. Please try again.');
@@ -1474,7 +1506,7 @@ async function handleChat(req, res, body) {
         throw Object.assign(new Error(String(e && e.message || 'Saarthi could not create the image this time. Please try again shortly.').slice(0, 400)), { statusCode: e && e.statusCode || 502, imageGeneration: true });
       }
       const saved = saveGeneratedImage(made.buffer, made.ext);
-      task.done('paint', 'Picture created', [`${made.size.width}×${made.size.height}`]);
+      task.done('paint', 'Picture created', [`${made.size.width}×${made.size.height}`, made.provider || 'NVIDIA NIM']);
       const imageRecord = { url: saved.url, thumb: saved.thumb || saved.url, title: idea.slice(0, 100), source: 'Saarthi', credit: '', license: '', page: '' };
       streamEvent(res, { images: [imageRecord], imageTarget: imageTarget ? { key: imageTargetKey, label: imageTarget.label, width: imageTarget.width, height: imageTarget.height, maxBytes: imageTarget.maxBytes || null } : null });
       const tail = `Here is your picture. Open it to see it larger or use Download to save it. Tell me what to change (colours, style, mood, details) and I will make a new version. Use **/upgradify** before an image prompt when you want Saarthi to enrich it first.`;
@@ -2244,7 +2276,7 @@ const server = http.createServer(async (req, res) => {
     if (route === 'GET /api/health') {
       return json(res, 200, {
         ok: true, service: 'Saarthi AI backend', aiConfigured: AI_READY, searchConfigured: FREE_SEARCH, apiKeys: AI_KEYS.length, emailConfigured: hasEmail,
-        aiStyle: AI_PROVIDER, imageGeneration: { provider: CLOUDFLARE_ENABLED ? 'cloudflare' : IMAGE_PROVIDER === 'qwen-comfy' ? 'qwen-image-2.1-local' : 'nvidia-nim', ready: CLOUDFLARE_ENABLED ? cloudflare.config().ready : IMAGE_PROVIDER === 'qwen-comfy' ? Boolean(process.env.QWEN_COMFY_WORKFLOW_FILE) : nvidiaImage.check().ok }, coder: 'built-in', webSearch: FREE_SEARCH ? 'free-web-search' : 'off', twoStep: TWO_STEP,
+        aiStyle: AI_PROVIDER, imageGeneration: { provider: IMAGE_PROVIDER === 'qwen-comfy' ? 'qwen-image-2.1-local' : 'nvidia-nim', ready: CF_IMAGES || nvidiaImage.check().ok, cloudflareBackup: CF_IMAGES }, coder: 'built-in', webSearch: FREE_SEARCH ? 'free-web-search' : 'off', twoStep: TWO_STEP,
         agentRun: AGENT_RUN ? { enabled: true, allow: AGENT_RUN_ALLOW, ...runner.capabilities(), pythonPath: undefined } : { enabled: false }
       });
     }
@@ -2591,7 +2623,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
-  if (CLOUDFLARE_ENABLED) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : 'Cloudflare image generation is not ready.')).catch(() => {});
+  if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
   console.log(`AI: ${AI_READY ? 'configured' : 'not configured'} | Provider: ${AI_PROVIDER} | Web search: ${FREE_SEARCH ? 'DuckDuckGo/Wikipedia free search' : 'off'} | API keys: ${AI_KEYS.length} | Email: ${hasEmail ? 'configured' : 'not configured'}`);
@@ -2599,7 +2631,7 @@ server.listen(PORT, () => {
   if (AI_READY) {
     console.log(`AI provider: ${AI_PROVIDER === 'nvidia' ? 'NVIDIA NIM' : AI_STYLE === 'ollama' ? 'Ollama' : 'OpenAI-compatible'} at ${AI_STYLE === 'ollama' ? OLLAMA_ROOT : AI_BASE_URL}`);
     console.log(`Models: ${MODELS.map(m => `${m.name} = ${m.imageCreator ? 'AI-drawn SVG (+ built-in painter backup)' : m.coder ? (m.apiModels.length ? m.apiModels.join(' → ') : 'auto-detected best coder model (+ built-in library backup)') : m.cfImage ? 'image creation service (internal)' : m.apiModels.join(' → ')}`).join(' | ')}`);
-    console.log(`Image provider: ${CLOUDFLARE_ENABLED ? 'Cloudflare (opt-in)' : IMAGE_PROVIDER === 'qwen-comfy' ? 'local Qwen-Image 2.1 / ComfyUI' : 'NVIDIA NIM'} | Backup keys: ${Math.max(0, AI_KEYS.length - 1)}`);
+    console.log(`Image provider: ${IMAGE_LABEL} | Backup keys: ${Math.max(0, AI_KEYS.length - 1)}`);
   } else {
     if (AI_PROVIDER === 'nvidia') {
       console.warn('! NVIDIA NIM is NOT configured: set NVIDIA_API_KEY in .env / hosting environment variables. Do not commit the key.');
