@@ -8,9 +8,9 @@ Mark done with the commit id. Never commit secrets.
 - [x] Check & fix loop: run code on the server, send errors back to the model, retry up to 3 times (`POST /api/code/check`, "✅ Check & fix" button under server-runnable code)
 - [x] Review pass after a successful run ("Things to double-check" list)
 - [x] Tests written and run for functions/apps — Manus — test/coding.test.js, test/runner.test.js, package.json — done in 2d9bec0
-- [ ] Multi-file projects: file tree, live preview, download zip
+- [/] Multi-file projects: file tree, live preview, download zip — Manus — Saarthi_AI.html
 - [x] Debug mode, upload code, runner limits, coding test set — Manus — test/coding-prompts.json, scripts/run-coding-test-set.js, package.json — coding test set done in 2d9bec0
-- [/] Notes/reminders, themes, onboarding tour, quick actions row (client-only) — Manus — Saarthi_AI.html
+- [x] Notes/reminders, themes, onboarding tour, quick actions row (client-only) — Manus — Saarthi_AI.html — done in fdcb4e1
 
 ## Manus — smarter AI + features (touches the chat engine)
 - [ ] Draft-and-check (Smart drafts, Swift reviews) for hard questions
