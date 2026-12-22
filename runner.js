@@ -1,16 +1,17 @@
 'use strict';
 /*
- * Saarthi server runner: executes code that the AI wrote (Node.js, Python or shell) in a throw-away folder, with internet
- * access, npm / pip installs, a time limit and an output limit, and hands back stdout, stderr and any files the program
+ * Saarthi server runner: executes code that the AI wrote (Node.js, Python or shell) in a throw-away folder, with network
+ * and external package access disabled by default, a time limit and an output limit, and hands back stdout, stderr and files
  * created (pictures, videos, CSV...). This is what lets Saarthi "work like Manus": write code, run it, look at the result.
  *
  * IMPORTANT, read before turning it on (AGENT_RUN=true in .env):
  *   Running code is as powerful as a terminal. This is NOT a container or a virtual machine: the program runs as the same
- *   user as the server, can read the files that user can read (including your .env!) and can use the network. That is fine on
- *   your own computer for yourself. Do NOT enable it on a public website. server.js therefore only allows runs from the same
+ *   user as the server, can read the files that user can read (including your .env!). This is not a security sandbox. Do NOT
+ *   enable it on a public website. server.js therefore only allows runs from the same
  *   computer (AGENT_RUN_ALLOW=local, the default) unless you explicitly choose AGENT_RUN_ALLOW=users.
  *   What it does to limit damage: scrubbed environment (no API keys are passed on), own temp folder per run (deleted after),
- *   hard time limit, process-group kill, output cap, file-size caps, at most 2 runs at once, npm scripts disabled.
+ *   hard time limit, process-group kill, output cap, file-size caps, at most 2 runs at once, npm scripts disabled, and default
+ *   deny checks for common network APIs and package downloads. Explicitly opt in only in a trusted private deployment.
  */
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
@@ -23,6 +24,8 @@ const MAX_OUTPUT = 200 * 1024;
 const MAX_FILES = 8;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_TOTAL_FILE_BYTES = 12 * 1024 * 1024;
+const ALLOW_NETWORK = /^(1|true|yes)$/i.test(String(process.env.SAARTHI_RUNNER_ALLOW_NETWORK || ''));
+const ALLOW_PACKAGES = ALLOW_NETWORK && /^(1|true|yes)$/i.test(String(process.env.SAARTHI_RUNNER_ALLOW_PACKAGES || ''));
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', json: 'application/json', csv: 'text/csv', html: 'text/html', zip: 'application/zip' };
 
 let busy = 0;
@@ -64,6 +67,14 @@ function detectPipPackages(code) {
   const hint = /^\s*#\s*pip:\s*(.+)$/im.exec(code);
   if (hint) hint[1].split(/[\s,]+/).filter(n => /^[A-Za-z0-9._-]+(?:[=<>~!]=?[\w.*]+)?$/.test(n) && n.length <= 60).forEach(n => names.add(n));
   return [...names].slice(0, 8);
+}
+function networkUse(language, code) {
+  const patterns = language === 'node'
+    ? [/\bfetch\s*\(/i, /\bWebSocket\s*\(/i, /\b(?:http|https|net|tls|dns)\s*\.\s*(?:request|get|connect|lookup)/i, /(?:require|import)\s*\(?(?:\s*['"])(?:node:)?(?:http|https|net|tls|dns)(?:['"])/i]
+    : language === 'python'
+      ? [/\b(?:requests|urllib|urllib3|socket|http\.client)\b/i, /\burlopen\s*\(/i]
+      : [/(?:^|[;&|\s])(curl|wget|nc|netcat|ssh|scp)\b/i];
+  return patterns.find(re => re.test(code)) || null;
 }
 
 function cleanEnv(dir, extra = {}) {
@@ -133,6 +144,7 @@ async function run({ language, code, timeoutSec = 60, installTimeoutSec = 120, l
   if (language === 'python' && !caps.python) return { ok: false, error: 'Python is not installed on this server.' };
   if (language === 'bash' && !caps.bash) return { ok: false, error: 'bash is not available on this server.' };
   if (!['node', 'python', 'bash'].includes(language)) return { ok: false, error: 'Unsupported language.' };
+  if (!ALLOW_NETWORK && networkUse(language, code)) return { ok: false, error: 'Network access is disabled in the Saarthi runner.' };
   busy++;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saarthi-run-'));
   const notes = [];
@@ -145,7 +157,8 @@ async function run({ language, code, timeoutSec = 60, installTimeoutSec = 120, l
       fs.writeFileSync(path.join(dir, file), code);
       const pkgs = detectNodePackages(code);
       if (pkgs.length) {
-        if (!caps.npm) notes.push('npm is not installed on this server, so packages were not downloaded.');
+        if (!ALLOW_PACKAGES) notes.push('External npm packages are disabled in the Saarthi runner.');
+        else if (!caps.npm) notes.push('npm is not installed on this server, so packages were not downloaded.');
         else {
           fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'saarthi-run', private: true, version: '1.0.0' }));
           const inst = await exec(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '--no-audit', '--no-fund', '--no-package-lock', '--ignore-scripts', '--loglevel=error', ...pkgs], { cwd: dir, env: cleanEnv(dir), timeoutMs: installTimeoutSec * 1000 });
@@ -157,7 +170,8 @@ async function run({ language, code, timeoutSec = 60, installTimeoutSec = 120, l
       fs.writeFileSync(path.join(dir, 'main.py'), code);
       const pkgs = detectPipPackages(code);
       const extra = {};
-      if (pkgs.length) {
+      if (pkgs.length && !ALLOW_PACKAGES) notes.push('External Python packages are disabled in the Saarthi runner.');
+      if (pkgs.length && ALLOW_PACKAGES) {
         const inst = await exec(caps.pythonPath, ['-m', 'pip', 'install', '--target', path.join(dir, '_pylib'), '--no-input', '--disable-pip-version-check', '-q', ...pkgs], { cwd: dir, env: cleanEnv(dir), timeoutMs: installTimeoutSec * 1000 });
         notes.push(inst.code === 0 ? `Installed Python packages: ${pkgs.join(', ')}.` : `pip install failed (${pkgs.join(', ')}): ${(inst.stderr || inst.stdout).slice(0, 300).trim()}`);
         extra.PYTHONPATH = path.join(dir, '_pylib');
@@ -178,4 +192,4 @@ async function run({ language, code, timeoutSec = 60, installTimeoutSec = 120, l
   }
 }
 
-module.exports = { run, capabilities, detectNodePackages, detectPipPackages };
+module.exports = { run, capabilities, detectNodePackages, detectPipPackages, networkUse };

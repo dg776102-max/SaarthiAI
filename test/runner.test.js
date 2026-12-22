@@ -34,3 +34,16 @@ test('runner detects only declared external packages', () => {
   assert.deepEqual(runner.detectNodePackages("const fs=require('fs'); const x=require('left-pad');"), ['left-pad']);
   assert.deepEqual(runner.detectPipPackages('# pip: requests pandas\nprint(1)'), ['requests', 'pandas']);
 });
+
+test('runner denies common network access by default', async () => {
+  assert.match(String(runner.networkUse('node', "fetch('https://example.com')")), /fetch/);
+  const result = await runner.run({ language: 'node', code: "fetch('https://example.com');" });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Network access is disabled/);
+});
+
+test('runner does not download declared external packages by default', async () => {
+  const result = await runner.run({ language: 'node', code: "const x=require('package-that-is-not-installed'); console.log(x);" });
+  assert.equal(result.ok, true);
+  assert.match(result.notes.join(' '), /External npm packages are disabled/);
+});
