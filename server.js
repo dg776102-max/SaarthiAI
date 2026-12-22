@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const builtin = require('./builtin'); // built-in painter + coder library (used as the offline backup)
+const { isCodingRequest } = require('./coding'); // Claude-owned coding detector; router calls this hook
 const { createOllamaClient, collectKeys, isKeyProblemText } = require('./ollama'); // Ollama client with backup API keys
 const urlreview = require('./urlreview'); // read + safety-check links
 const youtube = require('./youtube');
@@ -307,6 +308,20 @@ const MODELS = [
   }
 ];
 for (const m of MODELS) m.apiModel = m.apiModels[0];
+
+// ---- Model router ----
+// Explicit model choices remain authoritative. Auto routes the request type; attached images
+// are sent through VISION_MODELS later in handleChat.
+function routeModel({ requested, text, hasAttachedImage }) {
+  if (requested !== 'auto') return { id: requested, reason: 'You selected this model.' };
+  if (hasAttachedImage) return { id: 'smart', reason: 'An image is attached, so I’m routing this through Saarthi’s vision model.' };
+  if (isCodingRequest(text)) return { id: 'coder', reason: 'This looks like a coding or debugging request.' };
+  if (/\b(calculate|compute|prove|derive|equation|formula|why does|compare|contrast|analy[sz]e|reason|strategy|plan|legal|medical|financial|pros? and cons?|step[- ]by[- ]step)\b/i.test(text) || /\d\s*[+*/=^]\s*\d/.test(text)) {
+    return { id: 'smart', reason: 'This needs deeper reasoning or careful analysis.' };
+  }
+  return { id: 'swift', reason: 'This is a general question suited to a fast response.' };
+}
+
 const workingModel = new Map(); // remembers which candidate name worked
 // Last-resort names, only used after the account's real model list (asked from Ollama itself) has been tried.
 const CODER_DEFAULTS = ['kimi-k2.7-code', 'minimax-m3', 'gpt-oss:120b', 'glm-5.3'];
@@ -1351,7 +1366,7 @@ async function handleChat(req, res, body) {
   // A stable correlation ID ties the visitor-facing error to a safe server-log entry.
   const requestId = crypto.randomUUID();
   const requestTime = new Date().toISOString();
-  const requestContext = { model: typeof body.model === 'string' ? body.model : 'swift', upstreamModel: null, upstreamStatus: null, vision: false, imageGeneration: false };
+  const requestContext = { model: typeof body.model === 'string' ? body.model : 'swift', modelReason: '', upstreamModel: null, upstreamStatus: null, vision: false, imageGeneration: false };
   const isGuest = body.isGuest === true;
   let email = null;
   let user = null;
@@ -1362,11 +1377,14 @@ async function handleChat(req, res, body) {
   }
   const messages = cleanMessages(body.messages);
   const images = body.images ? cleanImages(body.images) : [];
-  let modelId = typeof body.model === 'string' ? body.model : 'swift';
-  if (modelId === 'image') modelId = 'photo'; // Backward compatibility for saved sessions.
   const lastMessage = messages[messages.length - 1];
   const lastText = String(lastMessage.display !== undefined ? lastMessage.display : lastMessage.content || '');
   const hasAttachedImage = images.length > 0 || (Array.isArray(lastMessage.files) && lastMessage.files.some(file => file && file.kind === 'image'));
+  let modelId = typeof body.model === 'string' ? body.model : 'auto';
+  if (modelId === 'image') modelId = 'photo'; // Backward compatibility for saved sessions.
+  const routed = routeModel({ requested: modelId, text: lastText, hasAttachedImage });
+  modelId = routed.id;
+  requestContext.modelReason = routed.reason;
   if (!hasAttachedImage && isImageCreationRequest(lastText)) modelId = 'photo';
   const model = MODELS.find(item => item.id === modelId);
   if (!model) return json(res, 400, { error: 'Unknown model selected.' });
@@ -1420,7 +1438,7 @@ async function handleChat(req, res, body) {
   if (heartbeat.unref) heartbeat.unref();
   res.on('close', () => { clearInterval(heartbeat); if (!res.writableEnded) upstreamAbort.abort(); });
   res.on('finish', () => clearInterval(heartbeat));
-  streamEvent(res, { meta: { startedAt, model: model.id, modelName: model.name, conversationId: body.conversationId || null, guest: isGuest, requestId, requestTime } });
+  streamEvent(res, { meta: { startedAt, model: model.id, modelName: model.name, modelReason: requestContext.modelReason, conversationId: body.conversationId || null, guest: isGuest, requestId, requestTime } });
 
   // Built-in coder library answer: used when no AI is configured, or when every AI attempt failed before any text was sent.
   async function serveBuiltinCoder(note) {
@@ -1618,7 +1636,7 @@ async function handleChat(req, res, body) {
       task.plan(steps);
       task.start('think');
       const needs = [plannedLinks ? 'open the link' : '', useMemoryStep ? 'check earlier chats' : '', plannedWeb ? 'search the web' : '', youtubeIntent.want ? socialSearchTitle(youtubeIntent).toLowerCase() : '', imgPlan ? 'find pictures' : ''].filter(Boolean);
-      task.done('think', `You asked: "${oneLine(userMsgText, 90)}"`, [`Language: ${detectLanguageLabel(userMsgText)}`, needs.length ? `Plan: ${needs.join(', then ')}.` : 'Plan: answer directly from what I know.']);
+      task.done('think', `You asked: "${oneLine(userMsgText, 90)}"`, [`Language: ${detectLanguageLabel(userMsgText)}`, `Model: ${model.name} — ${requestContext.modelReason}`, needs.length ? `Plan: ${needs.join(', then ')}.` : 'Plan: answer directly from what I know.']);
       if (useMemoryStep) {
         task.start('memory');
         task.done('memory', pastChats.picked.length ? `Found ${pastChats.picked.length} related chat${pastChats.picked.length > 1 ? 's' : ''}` : `Checked ${pastChats.chats} saved chat${pastChats.chats > 1 ? 's' : ''}`, pastChats.picked.length ? pastChats.picked.map(t => `Related: ${t}`) : ['None matched closely; the list of chats is still available to me.']);

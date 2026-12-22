@@ -2037,4 +2037,13 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  });
 })();
 </script>
+<script>
+/* Manus model router: the server chooses Swift, Smart, Coder, or vision when Auto is selected. */
+(()=>{
+  const select=document.getElementById('model');
+  if(!select||select.querySelector('option[value="auto"]'))return;
+  const option=document.createElement('option');option.value='auto';option.textContent='Saarthi Auto';option.title='Choose the best model for each request';
+  select.insertBefore(option,select.firstChild);
+  try{if(!Object.keys(localStorage).some(k=>k.indexOf('sa_model_')===0))select.value='auto'}catch(_){select.value='auto'}
+</script>
 </body></html>
