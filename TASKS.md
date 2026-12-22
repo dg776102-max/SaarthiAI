@@ -14,7 +14,7 @@ Mark done with the commit id. Never commit secrets.
 
 ## Manus — smarter AI + features (touches the chat engine)
 - [ ] Draft-and-check (Smart drafts, Swift reviews) for hard questions
-- [ ] Model router (use `require('./coding').isCodingRequest`)
+- [x] Model router (use `require('./coding').isCodingRequest`) — Manus — server.js, Saarthi_AI.html (router client hook) — done in e4c8fcd
 - [ ] Deep Research mode
 - [ ] Fact-check button
 - [ ] Math solver (KaTeX)
