@@ -8,6 +8,7 @@ Mark done with the commit id. Never commit secrets.
 - [x] Check & fix loop: run code on the server, send errors back to the model, retry up to 3 times (`POST /api/code/check`, "✅ Check & fix" button under server-runnable code)
 - [x] Review pass after a successful run ("Things to double-check" list)
 - [x] Tests written and run for functions/apps — Manus — test/coding.test.js, test/runner.test.js, package.json — done in 2d9bec0
+- [x] "🧪 Write tests" button for users (`POST /api/code/tests`) — Claude
 - [/] Multi-file projects: file tree, live preview, download zip — Manus — Saarthi_AI.html
 - [x] Debug mode, upload code, runner limits, coding test set — Manus — test/coding-prompts.json, scripts/run-coding-test-set.js, package.json, runner.js, test/runner.test.js — done in f9f1990
 - [x] Notes/reminders, themes, onboarding tour, quick actions row (client-only) — Manus — Saarthi_AI.html — done in fdcb4e1

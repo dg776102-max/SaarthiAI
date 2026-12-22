@@ -61,4 +61,12 @@ function parseReview(text) {
   return t.split('\n').map(l => l.replace(/^\s*[-*•\d.)]+\s*/, '').trim()).filter(l => l.length > 4 && !/^ok$/i.test(l)).slice(0, 5).map(l => l.slice(0, 220));
 }
 
-module.exports = { isCodingRequest, runnerLanguage, fencedBlocks, extractFixedCode, fixMessages, reviewMessages, parseReview };
+function testMessages({ task, language, code }) {
+  const how = language === 'python' ? 'plain assert statements (no pytest); print "ALL TESTS PASSED" at the end' : language === 'node' ? 'the built-in node:assert module (const assert = require("node:assert")); print "ALL TESTS PASSED" at the end' : 'simple checks that exit 1 on failure; print "ALL TESTS PASSED" at the end';
+  return [
+    { role: 'system', content: `You write short tests for a program. The tests will be appended to the END of the program in the same file, so they can call its functions directly. Use ${how}. Cover normal use, an edge case and one invalid input. Do not repeat the program. Do not read user input. If the program is only a script that prints output with no reusable functions, test nothing risky: just re-check the key value with an assert. Return ONLY the test code in ONE fenced code block.` },
+    { role: 'user', content: `${task ? 'Goal: ' + clip(task, 500) + '\n' : ''}Language: ${language}\n\`\`\`${language}\n${clip(code, 12000)}\n\`\`\`` }
+  ];
+}
+
+module.exports = { testMessages, isCodingRequest, runnerLanguage, fencedBlocks, extractFixedCode, fixMessages, reviewMessages, parseReview };

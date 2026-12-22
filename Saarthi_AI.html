@@ -1078,7 +1078,7 @@ $('chat').addEventListener('click',async e=>{
 /* ---- Run code: browser sandbox (html / js / python) + optional "Run on server" ---- */
 const RUN_BROWSER={html:'html',svg:'html',htm:'html',js:'js',javascript:'js',mjs:'js',python:'py',py:'py'};
 const RUN_SERVER={js:'node',javascript:'node',node:'node',python:'python',py:'python',bash:'bash',sh:'bash',shell:'bash'};
-function runButtons(lang){lang=String(lang||'').toLowerCase();let h='';if(RUN_BROWSER[lang])h+='<button type="button" class="runcode">'+(lang==='html'?'▶ Preview website':'▶ Run')+'</button>';if(RUN_SERVER[lang])h+='<button type="button" class="runsrv">▶ Run on server</button><button type="button" class="chkcode">✅ Check &amp; fix</button>';return h}
+function runButtons(lang){lang=String(lang||'').toLowerCase();let h='';if(RUN_BROWSER[lang])h+='<button type="button" class="runcode">'+(lang==='html'?'▶ Preview website':'▶ Run')+'</button>';if(RUN_SERVER[lang])h+='<button type="button" class="runsrv">▶ Run on server</button><button type="button" class="chkcode">✅ Check &amp; fix</button>'+(/^(js|javascript|node|mjs|python|py)$/.test(lang)?'<button type="button" class="chkcode tstcode">🧪 Write tests</button>':'');return h}
 fetch('/api/health').then(r=>r.json()).then(j=>{if(j&&j.agentRun&&j.agentRun.enabled)document.body.classList.add('srvrun')}).catch(()=>{});
 const SBX_HOOK='<script>(function(){var P=window.parent;function send(m){try{P.postMessage(m,"*")}catch(e){}}function fmt(a){return Array.prototype.map.call(a,function(x){if(typeof x==="string")return x;try{return typeof x==="object"?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(" ")}["log","info","warn","error"].forEach(function(k){var o=console[k];console[k]=function(){send({sa:1,t:"log",k:k,s:fmt(arguments)});try{o.apply(console,arguments)}catch(e){}}});window.addEventListener("error",function(e){send({sa:1,t:"err",s:(e.message||"Error")+(e.lineno?" (line "+e.lineno+")":"")})});window.addEventListener("unhandledrejection",function(e){send({sa:1,t:"err",s:"Unhandled: "+(e.reason&&e.reason.message||e.reason)})});window.addEventListener("message",function(e){var d=e.data;if(!d||d.sa!==2)return;if(d.t==="rec"){var c=document.querySelector("canvas");if(!c){send({sa:1,t:"recfail",s:"No <canvas> found. Ask Saarthi to draw the animation on a canvas, then record it."});return}try{var st=c.captureStream(30),mt=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm",rec=new MediaRecorder(st,{mimeType:mt,videoBitsPerSecond:4000000}),ch=[];rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)ch.push(ev.data)};rec.onstop=function(){send({sa:1,t:"video",blob:new Blob(ch,{type:"video/webm"})})};rec.start(250);send({sa:1,t:"recstart"});setTimeout(function(){try{rec.stop()}catch(x){}},Math.max(1,Math.min(60,d.secs||8))*1000)}catch(x){send({sa:1,t:"recfail",s:String(x&&x.message||x)})}}});send({sa:1,t:"ready"})})();<\/script>';
 function sbxDoc(kind,code){
@@ -2012,22 +2012,23 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  document.head.appendChild(css);
  const chat=$('chat')||document;
  chat.addEventListener('click',async e=>{
-  const b=e.target.closest&&e.target.closest('.chkcode');if(!b)return;
+  const b=e.target.closest&&e.target.closest('.chkcode');if(!b)return;const isTest=b.classList.contains('tstcode');
   const blk=b.closest('.codeblk');if(!blk)return;
   const lang=(blk.dataset.lang||'').toLowerCase(),codeEl=blk.querySelector('code');if(!codeEl)return;
   let panel=blk.querySelector('.chkpanel');if(panel)panel.remove();panel=document.createElement('div');panel.className='chkpanel';blk.append(panel);
   const line=(t,k)=>{const d=document.createElement('div');d.className='st '+(k||'');d.textContent=t;panel.append(d);return d};
   const out=(t)=>{if(!t||!String(t).trim())return;const p=document.createElement('pre');p.textContent=String(t).trim();panel.append(p)};
-  b.disabled=true;line('Checking your code on the server…');
+  b.disabled=true;line(isTest?'Writing tests and running them…':'Checking your code on the server…');
   const msg=blk.closest('.m');let task='';try{const us=[...document.querySelectorAll('.m.u')].filter(x=>msg&&(x.compareDocumentPosition(msg)&Node.DOCUMENT_POSITION_FOLLOWING));const u=us[us.length-1];task=(u&&(u.dataset.copyText||u.textContent)||'').slice(0,600)}catch(_){}
   let final=null;
   try{
-   const r=await fetch('/api/code/check',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({language:lang,code:codeEl.textContent,task,isGuest})});
+   const r=await fetch(isTest?'/api/code/tests':'/api/code/check',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({language:lang,code:codeEl.textContent,task,isGuest})});
    if(!r.ok){let m='Could not check the code.';try{m=(await r.json()).error||m}catch(_){}throw new Error(m)}
    const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
    for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const parts=buf.split('\n');buf=parts.pop();
     for(const ln of parts){if(!ln.startsWith('data:'))continue;let j;try{j=JSON.parse(ln.slice(5))}catch(_){continue}
-     if(j.step==='run')line('Try '+j.attempt+': running it…');
+     if(j.step==='write')line('Writing tests…');
+     else if(j.step==='run')line('Try '+j.attempt+': running it…');
      else if(j.step==='fix')line('It failed. Asking Saarthi to repair it…');
      else if(j.step==='review')line('Reviewing the code…');
      else if(j.result){const x=j.result;if(x.ok){line('Try '+x.attempt+': worked ✓','ok');out(x.stdout)}else{line('Try '+x.attempt+': '+(x.timedOut?'took too long':x.error||'error (exit code '+x.exitCode+')'),'bad');out(x.stderr||x.stdout)}}
@@ -2037,7 +2038,8 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
   b.disabled=false;
   if(!final)return;
   if(final.error)line(final.error,'bad');
-  line(final.ok?('Done: it runs'+(final.attempts>1?' after '+(final.attempts-1)+' fix'+(final.attempts>2?'es':''):' first time')+'.'):'It still does not run after '+final.attempts+' tries.',final.ok?'ok':'bad');
+  if(isTest&&final.tests){const d=document.createElement('details');d.innerHTML='<summary>Show the tests</summary>';const p=document.createElement('pre');p.textContent=final.tests;d.append(p);panel.append(d)}
+  if(isTest)line(final.ok?('All tests passed'+(final.changed?' after fixing the code.':'.')):'Some tests still fail.',final.ok?'ok':'bad');else line(final.ok?('Done: it runs'+(final.attempts>1?' after '+(final.attempts-1)+' fix'+(final.attempts>2?'es':''):' first time')+'.'):'It still does not run after '+final.attempts+' tries.',final.ok?'ok':'bad');
   if(final.review&&final.review.length){const t=line('Things to double-check:');const ul=document.createElement('ul');ul.className='rv';final.review.forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.append(li)});panel.append(ul)}
   if(final.changed&&final.code){const use=document.createElement('button');use.type='button';use.textContent='Use fixed code';use.onclick=()=>{codeEl.textContent=final.code;use.textContent='Replaced ✓';use.disabled=true};panel.append(use);const cp=document.createElement('button');cp.type='button';cp.className='sec';cp.textContent='Copy fixed code';cp.onclick=()=>navigator.clipboard.writeText(final.code).then(()=>{cp.textContent='Copied ✓'});panel.append(cp)}
  });

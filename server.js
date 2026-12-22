@@ -2631,6 +2631,65 @@ const server = http.createServer(async (req, res) => {
       }
       return res.end();
     }
+    // ---- Smarter coding: write tests for the code, run them, and repair the code if a test fails ----
+    if (route === 'POST /api/code/tests') {
+      if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
+      if (AGENT_RUN_ALLOW === 'local') {
+        if (!isLocalRequest(req)) return json(res, 403, { error: 'Server code running only works from the computer that hosts Saarthi.' });
+      } else {
+        const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
+        if (!who) return json(res, 403, { error: 'Please sign in to test code on the server.' });
+        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'Running code on the server is limited to certain accounts.' });
+        if (rateLimited(`chkuser:${who}`, 12, 3600000)) return json(res, 429, { error: 'You have used your 12 check runs for this hour. Try again later.' });
+      }
+      if (rateLimited(`chk:${clientIp(req)}`, 4, 60000)) return json(res, 429, { error: 'Please wait a moment before testing again.' });
+      const language = coding.runnerLanguage(body.language);
+      let current = String(body.code || '');
+      if (!language || language === 'bash') return json(res, 400, { error: 'Test writing works for JavaScript and Python.' });
+      if (!current.trim() || current.length > 40000) return json(res, 400, { error: 'There is no code to test, or it is too long.' });
+      const task = String(body.task || '').slice(0, 600);
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
+      const emit = o => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch (_) {} };
+      const gone = new AbortController(); res.on('close', () => gone.abort());
+      const ask = async (messages, maxTokens) => {
+        let lastErr;
+        for (const m of (await nvidiaPick(NVIDIA_DEFAULTS.coder)).slice(0, 3)) {
+          if (gone.signal.aborted) return '';
+          try {
+            const r = await fetch(`${NVIDIA_API_BASE_URL}/chat/completions`, { method: 'POST', headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: m, messages, max_tokens: maxTokens, temperature: 0.2, stream: false }), signal: AbortSignal.any([gone.signal, AbortSignal.timeout(90000)]) });
+            if (!r.ok) { lastErr = new Error('HTTP ' + r.status); continue; }
+            const j = await r.json();
+            const t = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '');
+            if (t.trim()) return t;
+          } catch (e) { lastErr = e; }
+        }
+        throw lastErr || new Error('The coding model did not answer.');
+      };
+      const original = current; let passed = false, tries = 0, tests = '';
+      try {
+        emit({ step: 'write' });
+        tests = coding.extractFixedCode(await ask(coding.testMessages({ task, language, code: current }), 2500), language) || '';
+        if (!tests.trim()) { emit({ done: true, ok: false, error: 'The AI could not write tests for this code.', code: current, tests: '' }); return res.end(); }
+        for (let attempt = 1; attempt <= 2 && !gone.signal.aborted; attempt++) {
+          tries = attempt; emit({ step: 'run', attempt });
+          const out = await runner.run({ language, code: current + '\n\n' + tests + '\n', timeoutSec: Math.min(AGENT_RUN_TIMEOUT, 20), log: m => console.warn('[code-test]', m) });
+          const good = out.ok && out.exitCode === 0 && !out.timedOut && /ALL TESTS PASSED/.test(out.stdout || '');
+          emit({ result: { attempt, ok: good, exitCode: out.exitCode, timedOut: !!out.timedOut, stdout: String(out.stdout || '').slice(0, 1200), stderr: String(out.stderr || '').slice(0, 1500), error: out.error || '' } });
+          if (good) { passed = true; break; }
+          if (!out.ok || attempt === 2) break;
+          emit({ step: 'fix', attempt });
+          const answer = await ask([{ role: 'system', content: 'You are a senior engineer. A test failed against the program below. Decide whether the PROGRAM is wrong. Return ONLY the full corrected PROGRAM (not the tests) in ONE fenced code block. If the test itself is wrong and the program is right, return the program unchanged.' }, { role: 'user', content: `Language: ${language}\n\nProgram:\n\`\`\`${language}\n${current.slice(0, 12000)}\n\`\`\`\n\nTests:\n\`\`\`${language}\n${tests.slice(0, 5000)}\n\`\`\`\n\nFailure output:\n${String(out.stderr || out.stdout || out.error || '').slice(0, 2000)}` }], 6000);
+          const fixed = coding.extractFixedCode(answer, language);
+          if (!fixed || fixed.trim() === current.trim()) { emit({ note: 'The tests failed and the AI believes the program is correct, so the test may be too strict.' }); break; }
+          current = fixed;
+        }
+        emit({ done: true, ok: passed, attempts: tries, changed: current !== original, code: current, tests });
+      } catch (e) {
+        console.warn('[code-test]', redactSecrets(String(e && e.message || e)).slice(0, 160));
+        emit({ done: true, ok: false, attempts: tries, changed: current !== original, code: current, tests, error: 'The AI could not finish the tests just now. Please try again.' });
+      }
+      return res.end();
+    }
     if (route === 'POST /api/suggest') {
       if (rateLimited(`sug:${clientIp(req)}`, 20, 60000)) return json(res, 200, { suggestions: [] });
       return json(res, 200, { suggestions: await suggestFollowUps(String(body.question || '').slice(0, 600), String(body.answer || '').slice(0, 2500)) });
