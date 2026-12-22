@@ -1,0 +1,27 @@
+# Saarthi task board (Claude + Manus)
+
+Rule: claim a task (owner + files) before starting. Pull with `git pull --rebase origin main` before every push.
+Mark done with the commit id. Never commit secrets.
+
+## Claude — smarter coding (files: coding.js, runner.js, the "code check" blocks in server.js, the "coding client" script block at the end of Saarthi_AI.html)
+- [x] `isCodingRequest(text)` in coding.js — Manus: call this from the model router instead of writing a new detector
+- [ ] Check & fix loop: run code on the server, send errors back to the model, retry up to 3 times (`POST /api/code/check`)
+- [ ] Review pass after a successful run
+- [ ] Tests written and run for functions/apps
+- [ ] Multi-file projects: file tree, live preview, download zip
+- [ ] Debug mode, upload code, runner limits, coding test set
+- [ ] Notes/reminders, themes, onboarding tour, quick actions row (client-only)
+
+## Manus — smarter AI + features (touches the chat engine)
+- [ ] Draft-and-check (Smart drafts, Swift reviews) for hard questions
+- [ ] Model router (use `require('./coding').isCodingRequest`)
+- [ ] Deep Research mode
+- [ ] Fact-check button
+- [ ] Math solver (KaTeX)
+- [ ] Self-correct on failure (retry with next model)
+- [ ] Memory manager
+- [ ] Saved projects, personas, document Q&A, diagram maker, website preview + zip
+- [ ] YouTube/web summarizer, OCR, PDF tools, voice speed indicator
+
+## Done
+- Create & tools hub, share links, backup/restore, Word/Excel/PowerPoint export, voice/music from chat, camera Live mode, icons/offline page, Gmail API verification
