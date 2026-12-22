@@ -800,11 +800,14 @@ function voiceFromText(t){
 }
 // Kokoro-82M running in the browser (no server needed). The model downloads once and is cached by the browser.
 let kokoroPromise=null;
-async function browserKokoro(text,voice,progress){
+// Start downloading the voice model quietly when the connection is fast and not metered, so the first voice request is quick.
+setTimeout(()=>{try{const c=navigator.connection||{};if(c.saveData||c.effectiveType!=='4g'||c.type==='cellular')return;if(navigator.deviceMemory&&navigator.deviceMemory<4)return;browserKokoro('',null,null,true).catch(()=>{})}catch(_){}},8000);
+async function browserKokoro(text,voice,progress,preloadOnly){
  if(!kokoroPromise){kokoroPromise=(async()=>{
   const mod=await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
   return await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm',progress_callback:p=>{try{if(p&&p.status==='progress'&&progress)progress(Math.round(p.progress||0)+'%')}catch(_){}}});
  })().catch(e=>{kokoroPromise=null;throw e})}
+ if(preloadOnly){await kokoroPromise;return null}
  let tts;try{tts=await kokoroPromise}catch(e){throw new Error('The in-browser voice could not load (needs internet and a modern browser). '+(e&&e.message?e.message:''))}
  const out=await tts.generate(text.slice(0,1500),{voice});return out.toBlob();
 }
@@ -1455,7 +1458,7 @@ async function sendVoice(text,spokenText,kind){
   }else{
    let response=null;try{response=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spokenText,voice:voiceId})})}catch(_){}
    if(response&&response.ok){blob=await response.blob()}
-   else{body.textContent='Preparing the voice in your browser (first time downloads a small voice model)…';blob=await browserKokoro(spokenText,voiceId,p=>{body.textContent='Preparing the voice in your browser… '+p});ext='wav'}
+   else{body.textContent='Preparing the voice in your browser (first time downloads a small voice model)…';try{if(window.speechSynthesis&&spokenText.length<400){const pv=new SpeechSynthesisUtterance(spokenText);pv.rate=1;speechSynthesis.cancel();speechSynthesis.speak(pv);body.textContent='Quick preview playing… preparing the high-quality voice file for download.'}}catch(_){}blob=await browserKokoro(spokenText,voiceId,p=>{body.textContent='Preparing the voice in your browser… '+p});ext='wav'}
   }
   const audioUrl=URL.createObjectURL(blob);assistant.text=kind==='music'?'Your music is ready.':'Your voice clip is ready.';assistant.elapsedMs=performance.now()-started;assistant.at=Date.now();box.dataset.copyText=assistant.text;body.textContent=assistant.text;finishBubble(box);
   const card=document.createElement('div');card.className='audio-card';const title=document.createElement('div');title.className='audio-title';title.textContent=kind==='music'?'Saarthi Music':'Saarthi Voice · '+(voiceLabel(voiceId));
@@ -1833,6 +1836,164 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  /* ----- time-based greeting ----- */
  const greet=()=>{const h=document.querySelector('.hello h1');if(!h||h.dataset.g)return;h.dataset.g='1';const hr=new Date().getHours(),w=hr<5?'Good night':hr<12?'Good morning':hr<17?'Good afternoon':hr<21?'Good evening':'Good night';h.firstChild&&h.firstChild.nodeType===3&&(h.firstChild.textContent=w+', ')};
  try{new MutationObserver(greet).observe(chat,{childList:true})}catch(_){}greet();
+})();
+</script>
+<script>
+/* Saarthi hub 1: Create & tools — photo studio + meme, chart maker, QR code, converter, translator, resume builder, compare models */
+(function(){
+ const $=id=>document.getElementById(id);
+ const css=document.createElement('style');css.textContent=`
+ #hubSheet,#toolOv{position:fixed;inset:0;z-index:72;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}#hubSheet.hide,#toolOv.hide{display:none}
+ #toolOv{z-index:73;align-items:stretch}
+ .hubbox{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:var(--card);color:var(--tx);border-radius:20px 20px 0 0;padding:14px 14px 26px}
+ #toolOv .hubbox{max-height:100vh;height:100%;border-radius:0}
+ .hubbox h3{margin:4px 4px 10px;font-size:17px;display:flex;align-items:center;justify-content:space-between}
+ .hubbox h3 button{border:0;background:var(--side);color:var(--tx);border-radius:10px;padding:6px 12px;font-size:14px}
+ .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .tile{border:1px solid var(--bd);border-radius:14px;padding:14px 10px;background:var(--bg,var(--card));color:var(--tx);text-align:left;font-size:14px}.tile b{display:block;font-size:15px;margin:4px 0 2px}.tile span{font-size:12px;color:var(--mu)}
+ .hubbox label{display:block;margin:10px 2px 4px;font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}
+ .hubbox input[type=text],.hubbox input[type=number],.hubbox textarea,.hubbox select{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--bg,var(--card));color:var(--tx);font:inherit;font-size:15px}
+ .hubbox textarea{min-height:90px;resize:vertical}.hubbox input[type=range]{width:100%}
+ .hubbox .pb{padding:10px 14px;border:0;border-radius:12px;background:var(--ac);color:var(--acx);font-size:15px;margin:10px 6px 0 0}.hubbox .pb.sec{background:var(--side);color:var(--tx);border:1px solid var(--bd)}
+ .hubbox canvas{max-width:100%;border:1px solid var(--bd);border-radius:12px;margin-top:10px;background:#fff}
+ .hubbox .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hubbox .cmp{white-space:pre-wrap;font-size:14px;line-height:1.5;border:1px solid var(--bd);border-radius:12px;padding:10px;min-height:120px;max-height:55vh;overflow:auto}
+ .hubbox .hint{font-size:12px;color:var(--mu);margin:6px 2px}.hubbox .row{display:flex;gap:8px;flex-wrap:wrap}.hubbox .row>*{flex:1;min-width:90px}`;
+ document.head.appendChild(css);
+ const hub=document.createElement('div');hub.id='hubSheet';hub.className='hide';hub.innerHTML='<div class="hubbox"><h3>🧩 Create &amp; tools <button type="button" id="hubX">Close</button></h3><div class="tiles" id="hubTiles"></div></div>';document.body.appendChild(hub);
+ const ov=document.createElement('div');ov.id='toolOv';ov.className='hide';ov.innerHTML='<div class="hubbox"><h3><span id="toolTitle"></span><button type="button" id="toolX">Close</button></h3><div id="toolBody"></div></div>';document.body.appendChild(ov);
+ hub.onclick=e=>{if(e.target===hub)hub.classList.add('hide')};$('hubX').onclick=()=>hub.classList.add('hide');
+ $('toolX').onclick=()=>{ov.classList.add('hide');$('toolBody').innerHTML='';try{window.__toolCleanup&&window.__toolCleanup()}catch(_){}window.__toolCleanup=null};
+ const toast=m=>{try{flashTray(m)}catch(_){alert(m)}};
+ const el=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d};
+ const save=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+ const TOOLS=[];
+ function tool(icon,name,sub,open){TOOLS.push({icon,name,sub,open})}
+ function openTool(t){hub.classList.add('hide');$('toolTitle').textContent=t.icon+' '+t.name;const b=$('toolBody');b.innerHTML='';ov.classList.remove('hide');t.open(b)}
+ /* ask the AI (streaming SSE) — used by translator, compare */
+ async function askAI(prompt,model,onText,signal){
+  const body={token,isGuest,model:model||'swift',noSearch:true,effort:'low',messages:[{role:'user',content:prompt}],settings:{language:'auto',memory:false,saveHistory:false}};
+  const r=await fetch('/api/chat',{method:'POST',signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
+  if(!r.ok){let m='The AI is busy. Try again.';try{m=(await r.json()).error||m}catch(_){}throw new Error(m)}
+  const rd=r.body.getReader(),dec=new TextDecoder();let buf='',out='';
+  for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const parts=buf.split('\n');buf=parts.pop();
+   for(const line of parts){if(!line.startsWith('data:'))continue;const d=line.slice(5).trim();if(d==='[DONE]')continue;try{const j=JSON.parse(d);if(j.error)throw new Error(String(j.error).split('\n')[0]);if(typeof j.chunk==='string'){out+=j.chunk;onText&&onText(out)}}catch(e){if(e.message&&!/JSON/.test(e.message))throw e}}}
+  return out;
+ }
+ window.__askAI=askAI;
+
+ /* 1. Photo studio + meme */
+ tool('🖼','Photo studio','Crop, rotate, filters, meme text','b'.length&&(box=>{
+  box.innerHTML=`<input type="file" id="psFile" accept="image/*" style="margin-bottom:8px"><canvas id="psC" width="300" height="300"></canvas>
+  <label>Crop to</label><select id="psAsp"><option value="0">Original</option><option value="1">Square 1:1</option><option value="0.5625">Story 9:16</option><option value="1.7778">Wide 16:9</option><option value="0.8">Portrait 4:5</option><option value="1.5">Photo 3:2</option></select>
+  <label>Zoom</label><input type="range" id="psZoom" min="100" max="300" value="100"><div class="two"><div><label>Move left/right</label><input type="range" id="psX" min="-100" max="100" value="0"></div><div><label>Move up/down</label><input type="range" id="psY" min="-100" max="100" value="0"></div></div>
+  <div class="row" style="margin-top:8px"><button class="pb sec" id="psRot">⟳ Rotate</button><button class="pb sec" id="psFlip">⇋ Flip</button></div>
+  <label>Filter</label><select id="psFil"><option value="">None</option><option value="grayscale(1)">Black &amp; white</option><option value="sepia(.8)">Warm vintage</option><option value="saturate(1.8) contrast(1.1)">Vivid</option><option value="contrast(1.3) brightness(1.05)">Crisp</option><option value="blur(2px)">Soft blur</option><option value="invert(1)">Invert</option></select>
+  <label>Brightness</label><input type="range" id="psBr" min="50" max="150" value="100">
+  <label>Meme text (top)</label><input type="text" id="psT" maxlength="60"><label>Meme text (bottom)</label><input type="text" id="psB" maxlength="60">
+  <label>Save as</label><select id="psFmt"><option value="image/jpeg">JPG (smaller)</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select><label>Quality</label><input type="range" id="psQ" min="30" max="100" value="88">
+  <div class="row"><button class="pb" id="psSave">Download</button><button class="pb sec" id="psAtt">Attach to chat</button></div>`;
+  let img=null,rot=0,flip=false;const c=$('psC'),x=c.getContext('2d');
+  const draw=()=>{if(!img){x.clearRect(0,0,c.width,c.height);return}
+   const sw=(rot%2)?img.height:img.width,sh=(rot%2)?img.width:img.height;const asp=Number($('psAsp').value)||sw/sh;
+   let cw=Math.min(1080,sw),ch=Math.round(cw/asp);if(ch>1920){ch=1920;cw=Math.round(ch*asp)}c.width=cw;c.height=ch;
+   const z=Number($('psZoom').value)/100;let dw,dh;if(sw/sh>asp){dh=ch*z;dw=dh*sw/sh}else{dw=cw*z;dh=dw*sh/sw}
+   const ox=Number($('psX').value)/100*(dw-cw)/2,oy=Number($('psY').value)/100*(dh-ch)/2;
+   x.save();x.filter=($('psFil').value||'none')+' brightness('+$('psBr').value+'%)';x.translate(cw/2+ox,ch/2+oy);x.rotate(rot*Math.PI/2);if(flip)x.scale(-1,1);
+   const iw=(rot%2)?dh:dw,ih=(rot%2)?dw:dh;x.drawImage(img,-iw/2,-ih/2,iw,ih);x.restore();x.filter='none';
+   const meme=(t,top)=>{if(!t)return;const fs=Math.round(cw/9);x.font='900 '+fs+'px Impact,Arial Black,sans-serif';x.textAlign='center';x.lineWidth=fs/8;x.strokeStyle='#000';x.fillStyle='#fff';x.textBaseline=top?'top':'bottom';const y=top?fs*.3:ch-fs*.3;x.strokeText(t.toUpperCase(),cw/2,y,cw*.94);x.fillText(t.toUpperCase(),cw/2,y,cw*.94)};
+   meme($('psT').value,true);meme($('psB').value,false)};
+  ['psAsp','psZoom','psX','psY','psFil','psBr','psT','psB'].forEach(i=>$(i).addEventListener('input',draw));
+  $('psRot').onclick=()=>{rot=(rot+1)%4;draw()};$('psFlip').onclick=()=>{flip=!flip;draw()};
+  $('psFile').onchange=()=>{const f=$('psFile').files[0];if(!f)return;const i=new Image();i.onload=()=>{img=i;rot=0;flip=false;draw()};i.src=URL.createObjectURL(f)};
+  const out=()=>new Promise(r=>c.toBlob(r,$('psFmt').value,Number($('psQ').value)/100));
+  $('psSave').onclick=async()=>{if(!img)return toast('Choose a photo first.');const b=await out();const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[$('psFmt').value];save(b,'saarthi-photo.'+ext);toast('Saved '+(b.size/1024).toFixed(0)+' KB')};
+  $('psAtt').onclick=async()=>{if(!img)return toast('Choose a photo first.');const b=await out();addFiles([new File([b],'edited.jpg',{type:b.type})]);ov.classList.add('hide');toast('Attached. Ask Saarthi about it.')};
+ }));
+
+ /* 2. Chart maker */
+ tool('📊','Chart maker','Bar, line or pie from your numbers','b'.length&&(box=>{
+  box.innerHTML=`<label>Data (one line each: name, value, [value2])</label><textarea id="chD">Jan, 120\nFeb, 150\nMar, 90\nApr, 200</textarea><input type="file" id="chF" accept=".csv,.txt" style="margin-top:6px">
+  <div class="two"><div><label>Type</label><select id="chT"><option value="bar">Bar</option><option value="line">Line</option><option value="pie">Pie</option></select></div><div><label>Title</label><input type="text" id="chN" value="My chart"></div></div>
+  <div class="row"><button class="pb" id="chGo">Draw</button><button class="pb sec" id="chDl">Download PNG</button></div><canvas id="chC" width="640" height="420"></canvas>`;
+  const cols=['#2b6bef','#f59e0b','#10b981','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16'];
+  const parse=()=>$('chD').value.split('\n').map(l=>l.split(/[,\t;]/).map(s=>s.trim())).filter(r=>r.length>=2&&r[0]).map(r=>({n:r[0],v:r.slice(1).map(Number).map(v=>isNaN(v)?0:v)}));
+  const draw=()=>{const d=parse(),c=$('chC'),x=c.getContext('2d'),W=c.width,H=c.height;x.fillStyle='#fff';x.fillRect(0,0,W,H);if(!d.length){x.fillStyle='#888';x.fillText('Add some data first',20,30);return}
+   x.fillStyle='#111';x.font='bold 20px sans-serif';x.textAlign='center';x.fillText($('chN').value,W/2,28);const t=$('chT').value,ns=Math.max(...d.map(r=>r.v.length));
+   if(t==='pie'){const tot=d.reduce((a,r)=>a+(r.v[0]||0),0)||1;let a0=-Math.PI/2;const cx=W/2-70,cy=H/2+16,R=Math.min(W,H)/2-60;d.forEach((r,i)=>{const a=(r.v[0]||0)/tot*Math.PI*2;x.beginPath();x.moveTo(cx,cy);x.arc(cx,cy,R,a0,a0+a);x.fillStyle=cols[i%cols.length];x.fill();a0+=a;x.fillRect(W-180,60+i*24,14,14);x.fillStyle='#111';x.font='14px sans-serif';x.textAlign='left';x.fillText(r.n+' ('+Math.round((r.v[0]||0)/tot*100)+'%)',W-160,72+i*24)});return}
+   const L=56,B=H-48,T=56,R2=W-20,mx=Math.max(1,...d.flatMap(r=>r.v))*1.1;x.strokeStyle='#ccc';x.fillStyle='#555';x.font='12px sans-serif';x.textAlign='right';
+   for(let i=0;i<=4;i++){const y=B-(B-T)*i/4;x.beginPath();x.moveTo(L,y);x.lineTo(R2,y);x.stroke();x.fillText(Math.round(mx*i/4*10)/10,L-6,y+4)}
+   const gw=(R2-L)/d.length;x.textAlign='center';d.forEach((r,i)=>{x.fillStyle='#333';x.fillText(r.n.slice(0,10),L+gw*(i+.5),B+18);
+    if(t==='bar')r.v.forEach((v,k)=>{const bw=gw*.7/ns,h=(B-T)*v/mx;x.fillStyle=cols[k%cols.length];x.fillRect(L+gw*i+gw*.15+k*bw,B-h,bw-2,h)})});
+   if(t==='line')for(let k=0;k<ns;k++){x.beginPath();x.strokeStyle=cols[k%cols.length];x.lineWidth=3;d.forEach((r,i)=>{const px=L+gw*(i+.5),py=B-(B-T)*(r.v[k]||0)/mx;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();x.fillStyle=cols[k%cols.length];d.forEach((r,i)=>{x.beginPath();x.arc(L+gw*(i+.5),B-(B-T)*(r.v[k]||0)/mx,4,0,7);x.fill()})}};
+  $('chGo').onclick=draw;$('chT').onchange=draw;$('chF').onchange=async()=>{const f=$('chF').files[0];if(f){$('chD').value=(await f.text()).slice(0,20000);draw()}};
+  $('chDl').onclick=()=>$('chC').toBlob(b=>save(b,'saarthi-chart.png'));draw();
+ }));
+
+ /* 3. QR code */
+ tool('▦','QR code','Make a QR for a link or text','b'.length&&(box=>{
+  box.innerHTML=`<label>Link or text</label><input type="text" id="qrT" placeholder="https://…" maxlength="900"><label>Size</label><select id="qrS"><option value="6">Medium</option><option value="10">Large</option><option value="4">Small</option></select>
+  <div class="row"><button class="pb" id="qrGo">Make QR</button><button class="pb sec" id="qrDl">Download PNG</button></div><canvas id="qrC" width="10" height="10"></canvas><div class="hint">Works offline once opened. Scan it with any phone camera.</div>`;
+  const load=()=>new Promise((ok,no)=>{if(window.qrcode)return ok();const s=document.createElement('script');s.src='/qrcode.js';s.onload=ok;s.onerror=()=>no(new Error('QR tool could not load.'));document.head.appendChild(s)});
+  const make=async()=>{const t=$('qrT').value.trim();if(!t)return toast('Type a link or text first.');try{await load();const q=qrcode(0,'M');q.addData(t,'Byte');q.make();const n=q.getModuleCount(),cs=Number($('qrS').value),m=4,sz=(n+m*2)*cs,c=$('qrC');c.width=sz;c.height=sz;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,sz,sz);x.fillStyle='#000';for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect((k+m)*cs,(r+m)*cs,cs,cs)}catch(e){toast(e.message||'Text is too long for a QR code.')}};
+  $('qrGo').onclick=make;$('qrDl').onclick=()=>$('qrC').toBlob(b=>b&&save(b,'saarthi-qr.png'));
+ }));
+
+ /* 4. Converter */
+ tool('🔁','Converter','Units, currency, time zones','b'.length&&(box=>{
+  const U={Length:{m:1,km:1000,cm:.01,mm:.001,mile:1609.344,yard:.9144,foot:.3048,inch:.0254},Weight:{kg:1,g:.001,mg:1e-6,pound:.45359237,ounce:.0283495,quintal:100,tonne:1000},Volume:{litre:1,ml:.001,gallon:3.78541,cup:.236588,'tbsp':.0147868},Speed:{'m/s':1,'km/h':.277778,mph:.44704,knot:.514444},Area:{'m²':1,'km²':1e6,hectare:1e4,acre:4046.86,'ft²':.092903},Data:{B:1,KB:1024,MB:1048576,GB:1073741824,TB:1099511627776}};
+  box.innerHTML=`<label>Units</label><div class="row"><select id="cvK">${Object.keys(U).concat('Temperature').map(k=>'<option>'+k+'</option>').join('')}</select></div><div class="two"><div><input type="number" id="cvA" value="1"><select id="cvF"></select></div><div><input type="text" id="cvR" readonly><select id="cvT"></select></div></div>
+  <label style="margin-top:18px">Currency (live rates)</label><div class="two"><div><input type="number" id="fxA" value="100"><select id="fxF"></select></div><div><input type="text" id="fxR" readonly><select id="fxT"></select></div></div><div class="hint" id="fxN"></div>
+  <label style="margin-top:18px">Time zones</label><div class="row"><input type="text" id="tzI" value="${new Date().toTimeString().slice(0,5)}"><select id="tzF"></select><select id="tzT"></select></div><div class="hint" id="tzR"></div>`;
+  const fill=(id,list,sel)=>{$(id).innerHTML=list.map(k=>'<option'+(k===sel?' selected':'')+'>'+k+'</option>').join('')};
+  const units=()=>{const k=$('cvK').value;const l=k==='Temperature'?['°C','°F','K']:Object.keys(U[k]);fill('cvF',l,l[0]);fill('cvT',l,l[1]||l[0]);conv()};
+  const conv=()=>{const k=$('cvK').value,a=Number($('cvA').value),f=$('cvF').value,t=$('cvT').value;let r;if(k==='Temperature'){const c=f==='°C'?a:f==='°F'?(a-32)*5/9:a-273.15;r=t==='°C'?c:t==='°F'?c*9/5+32:c+273.15}else r=a*U[k][f]/U[k][t];$('cvR').value=Number.isFinite(r)?String(Math.round(r*1e6)/1e6):''};
+  ['cvK'].forEach(i=>$(i).onchange=units);['cvA','cvF','cvT'].forEach(i=>$(i).oninput=conv);units();
+  const cur=['INR','USD','EUR','GBP','AED','JPY','AUD','CAD','SGD','CNY','PKR','BDT','NPR','LKR','SAR'];fill('fxF',cur,'USD');fill('fxT',cur,'INR');
+  const fx=async()=>{const a=Number($('fxA').value),f=$('fxF').value,t=$('fxT').value;if(f===t){$('fxR').value=a;return}try{const r=await fetch('https://api.frankfurter.app/latest?amount='+a+'&from='+f+'&to='+t);const j=await r.json();$('fxR').value=(j.rates&&j.rates[t])||'';$('fxN').textContent='Rate date: '+(j.date||'')+' (European Central Bank)'}catch(_){$('fxN').textContent='Could not fetch live rates (offline?).'}};
+  ['fxA','fxF','fxT'].forEach(i=>$(i).oninput=fx);fx();
+  const zs=['Asia/Kolkata','UTC','America/New_York','America/Los_Angeles','Europe/London','Europe/Paris','Asia/Dubai','Asia/Singapore','Asia/Tokyo','Australia/Sydney'];fill('tzF',zs,'Asia/Kolkata');fill('tzT',zs,'America/New_York');
+  const tz=()=>{try{const [h,m]=$('tzI').value.split(':').map(Number),now=new Date(),f=$('tzF').value,t=$('tzT').value;const parts=z=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:z,hour:'2-digit',minute:'2-digit',hour12:false,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).reduce((a,x)=>(a[x.type]=x.value,a),{});return Date.UTC(p.year,p.month-1,p.day,p.hour%24,p.minute)};const off=parts(f)-Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate(),now.getUTCHours(),now.getUTCMinutes());const inst=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate(),h,m)-off;const out=new Intl.DateTimeFormat('en-IN',{timeZone:t,hour:'2-digit',minute:'2-digit',hour12:true,weekday:'short'}).format(new Date(inst));$('tzR').textContent=$('tzI').value+' in '+f+' = '+out+' in '+t}catch(_){$('tzR').textContent='Enter time like 14:30'}};
+  ['tzI','tzF','tzT'].forEach(i=>$(i).oninput=tz);tz();
+ }));
+
+ /* 5. Translator */
+ const LANGS=['English','Hindi','Marathi','Tamil','Telugu','Bengali','Gujarati','Kannada','Malayalam','Punjabi','Urdu','Spanish','French','German','Arabic','Japanese','Chinese','Korean','Russian','Portuguese'];
+ const LCODE={English:'en-IN',Hindi:'hi-IN',Marathi:'mr-IN',Tamil:'ta-IN',Telugu:'te-IN',Bengali:'bn-IN',Gujarati:'gu-IN',Kannada:'kn-IN',Malayalam:'ml-IN',Punjabi:'pa-IN',Urdu:'ur-PK',Spanish:'es-ES',French:'fr-FR',German:'de-DE',Arabic:'ar-SA',Japanese:'ja-JP',Chinese:'zh-CN',Korean:'ko-KR',Russian:'ru-RU',Portuguese:'pt-PT'};
+ tool('🌐','Translator','Two-way, with speaking','b'.length&&(box=>{
+  const opts=s=>LANGS.map(l=>'<option'+(l===s?' selected':'')+'>'+l+'</option>').join('');
+  box.innerHTML=`<div class="two"><div><label>From</label><select id="trF">${opts('English')}</select></div><div><label>To</label><select id="trT">${opts('Hindi')}</select></div></div>
+  <label>Text</label><textarea id="trI" placeholder="Type or speak…"></textarea><div class="row"><button class="pb" id="trGo">Translate</button><button class="pb sec" id="trSw">⇄ Swap</button><button class="pb sec" id="trMic">🎙 Speak</button></div>
+  <label>Translation</label><div class="cmp" id="trO"></div><div class="row"><button class="pb sec" id="trSp">🔊 Listen</button><button class="pb sec" id="trCp">Copy</button></div>`;
+  let ctl=null;window.__toolCleanup=()=>{try{ctl&&ctl.abort()}catch(_){}};
+  $('trGo').onclick=async()=>{const t=$('trI').value.trim();if(!t)return;$('trO').textContent='…';ctl=new AbortController();try{await askAI('Translate the following text from '+$('trF').value+' to '+$('trT').value+'. Output ONLY the translation, nothing else.\n\n'+t.slice(0,3000),'swift',o=>$('trO').textContent=o,ctl.signal)}catch(e){$('trO').textContent=e.message||'Failed.'}};
+  $('trSw').onclick=()=>{const a=$('trF').value;$('trF').value=$('trT').value;$('trT').value=a;$('trI').value=$('trO').textContent;$('trO').textContent=''};
+  $('trSp').onclick=()=>{const t=$('trO').textContent;if(!t||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t);u.lang=LCODE[$('trT').value]||'en-IN';speechSynthesis.cancel();speechSynthesis.speak(u)};
+  $('trCp').onclick=()=>navigator.clipboard.writeText($('trO').textContent).then(()=>toast('Copied.'));
+  $('trMic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast('Speech recognition is not available here.');const r=new SR();r.lang=LCODE[$('trF').value]||'en-IN';r.onresult=e=>{$('trI').value=e.results[0][0].transcript;$('trGo').click()};r.start()};
+ }));
+
+ /* 6. Resume builder */
+ tool('📄','Resume builder','Fill a form, get a PDF or Word file','b'.length&&(box=>{
+  box.innerHTML=`<label>Full name</label><input type="text" id="rsN"><div class="two"><div><label>Phone</label><input type="text" id="rsP"></div><div><label>Email</label><input type="text" id="rsE"></div></div><label>City</label><input type="text" id="rsC">
+  <label>Career objective (or leave empty for AI to write)</label><textarea id="rsO"></textarea><label>Education (one per line)</label><textarea id="rsEd" placeholder="B.Com, Delhi University, 2024"></textarea><label>Experience / projects (one per line)</label><textarea id="rsX"></textarea><label>Skills (comma separated)</label><input type="text" id="rsS">
+  <div class="row"><button class="pb" id="rsAI">✨ Polish with AI</button><button class="pb sec" id="rsPdf">PDF</button><button class="pb sec" id="rsDoc">Word</button></div><div class="hint" id="rsH"></div>`;
+  const md=()=>{const v=i=>$(i).value.trim(),li=t=>t.split('\n').filter(Boolean).map(x=>'- '+x.trim()).join('\n');return '## '+(v('rsN')||'Your Name')+'\n\n'+[v('rsP'),v('rsE'),v('rsC')].filter(Boolean).join(' | ')+'\n\n'+(v('rsO')?'## Objective\n\n'+v('rsO')+'\n\n':'')+(v('rsEd')?'## Education\n\n'+li(v('rsEd'))+'\n\n':'')+(v('rsX')?'## Experience and projects\n\n'+li(v('rsX'))+'\n\n':'')+(v('rsS')?'## Skills\n\n'+v('rsS').split(',').map(s=>'- '+s.trim()).filter(s=>s.length>2).join('\n'):'')};
+  const exp=async(path,body,ext)=>{try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw new Error((await r.json()).error||'Export failed');save(await r.blob(),'resume.'+ext)}catch(e){toast(e.message)}};
+  $('rsPdf').onclick=()=>exp('/api/export/pdf',{title:$('rsN').value||'Resume',text:md()},'pdf');
+  $('rsDoc').onclick=()=>exp('/api/export/office',{format:'docx',title:$('rsN').value||'Resume',text:md()},'docx');
+  $('rsAI').onclick=async()=>{$('rsH').textContent='Polishing…';try{const o=await askAI('Rewrite this resume content into a clean, professional resume in the same markdown structure (## headings and - bullets). Keep facts, do not invent employers or degrees. If the objective is empty, write a short one.\n\n'+md(),'smart');const g=n=>{const m=new RegExp('##\\s*'+n+'[^\\n]*\\n+([\\s\\S]*?)(?=\\n##|$)','i').exec(o);return m?m[1].trim().replace(/^- /gm,'').trim():''};if(g('Objective'))$('rsO').value=g('Objective');if(g('Education'))$('rsEd').value=g('Education');if(g('Experience'))$('rsX').value=g('Experience');$('rsH').textContent='Done — review the fields, then download.'}catch(e){$('rsH').textContent=e.message}};
+ }));
+
+ /* 7. Compare two models */
+ tool('⚖️','Compare models','Same question, two AI models','b'.length&&(box=>{
+  box.innerHTML=`<label>Your question</label><textarea id="cpQ"></textarea><div class="row"><button class="pb" id="cpGo">Compare</button></div><div class="two" style="margin-top:12px"><div><label>Saarthi Swift (fast)</label><div class="cmp" id="cpA"></div></div><div><label>Saarthi Smart</label><div class="cmp" id="cpB"></div></div></div>`;
+  let ctl=null;window.__toolCleanup=()=>{try{ctl&&ctl.abort()}catch(_){}};
+  $('cpGo').onclick=async()=>{const t=$('cpQ').value.trim();if(!t)return;ctl=new AbortController();$('cpA').textContent=$('cpB').textContent='…';await Promise.all([['swift','cpA'],['smart','cpB']].map(([m,id])=>askAI(t,m,o=>$(id).textContent=o,ctl.signal).catch(e=>{$(id).textContent=e.message})))};
+ }));
+
+ const menu=$('plusMenu');if(menu){const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML='<span class="mi">🧩</span><span><b>Create &amp; tools</b><small>Photo studio, charts, QR, translator, resume…</small></span>';b.onclick=()=>{try{$('plusBtn').click()}catch(_){}renderTiles();hub.classList.remove('hide')};menu.appendChild(b)}
+ function renderTiles(){const t=$('hubTiles');t.innerHTML='';TOOLS.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='tile';b.innerHTML='<div style="font-size:22px">'+x.icon+'</div><b>'+x.name+'</b><span>'+x.sub+'</span>';b.onclick=()=>openTool(x);t.appendChild(b)})}
+ window.__hubTool=tool;window.__hubRender=renderTiles;window.__hubOpen=openTool;window.__hubShow=()=>{renderTiles();hub.classList.remove('hide')};
 })();
 </script>
 </body></html>

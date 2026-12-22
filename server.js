@@ -92,7 +92,7 @@ const NVIDIA_API_BASE_URL = normalizedBase(process.env.NVIDIA_API_BASE_URL || 'h
 const IMAGE_PROVIDER = 'nvidia';
 // Pictures try NVIDIA's free models first, then Cloudflare when its keys are set (chat stays on NVIDIA).
 const CF_IMAGES = cloudflare.config().ready;
-const IMAGE_LABEL = CF_IMAGES ? 'NVIDIA NIM with Cloudflare backup' : 'NVIDIA NIM';
+const IMAGE_LABEL = 'Saarthi Imagine 1.2'; // what people see; the engines behind it can change
 function normalizedBase(value) { return String(value || '').trim().replace(/\/+$/, ''); }
 function looksLikeOllamaBase(value) {
   try {
@@ -1075,15 +1075,33 @@ function isImageCreationRequest(text) {
 }
 // NVIDIA first; Cloudflare Workers AI (free daily allowance) is the backup when its keys are set.
 async function makePicture(options) {
+  const aborted = () => options.signal && options.signal.aborted;
+  let firstErr = null;
+  // 1. NVIDIA's free image models (they retire often, so this may answer 404/410)
   try {
     if (!nvidiaImage.check().ok) throw new Error('NVIDIA image generation is not configured.');
     return await nvidiaImage.generate(options);
-  } catch (e) {
-    if ((options.signal && options.signal.aborted) || !cloudflare.config().ready) throw e;
-    console.warn('[IMAGE_FALLBACK_CLOUDFLARE]', redactSecrets(String(e && e.message || e)).slice(0, 160));
-    const out = await cloudflare.generate({ prompt: options.prompt, signal: options.signal, log: m => console.warn('[IMAGE_CLOUDFLARE]', redactSecrets(m)) });
-    return { ...out, provider: 'Cloudflare' };
+  } catch (e) { if (aborted()) throw e; firstErr = e; console.warn('[IMAGE_NVIDIA_FAILED]', redactSecrets(String(e && e.message || e)).slice(0, 160)); }
+  // 2. Cloudflare Workers AI when its keys are set
+  if (cloudflare.config().ready && process.env.CLOUDFLARE_BACKUP !== 'false') {
+    try { return { ...(await cloudflare.generate({ prompt: options.prompt, signal: options.signal, log: m => console.warn('[IMAGE_CLOUDFLARE]', redactSecrets(m)) })), provider: 'Cloudflare' }; }
+    catch (e) { if (aborted()) throw e; console.warn('[IMAGE_CLOUDFLARE_FAILED]', redactSecrets(String(e && e.message || e)).slice(0, 160)); }
   }
+  // 3. Last resort: a free service that needs no key (turn off with KEYLESS_IMAGES=false)
+  if (process.env.KEYLESS_IMAGES !== 'false') {
+    const t = options.target || {};
+    const w = Math.min(1536, Math.max(256, Number(t.width) || 1024)), h = Math.min(1536, Math.max(256, Number(t.height) || 1024));
+    for (const m of [process.env.KEYLESS_IMAGE_MODEL || 'flux', 'turbo']) {
+      try {
+        const r = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(String(options.prompt).slice(0, 900))}?width=${w}&height=${h}&nologo=true&model=${m}&seed=${Math.floor(Math.random() * 1e6)}`, { signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(75000)]) : AbortSignal.timeout(75000), headers: { 'User-Agent': 'SaarthiAI/1.0' } });
+        const buf = Buffer.from(await r.arrayBuffer());
+        const png = buf[0] === 0x89 && buf[1] === 0x50, jpg = buf[0] === 0xff && buf[1] === 0xd8;
+        if (r.ok && buf.length > 5000 && (png || jpg)) { console.warn('[IMAGE_KEYLESS] used', m); return { buffer: buf, ext: png ? 'png' : 'jpg', size: { width: w, height: h }, model: 'keyless-' + m }; }
+        console.warn('[IMAGE_KEYLESS_FAILED]', m, r.status);
+      } catch (e) { if (aborted()) throw e; console.warn('[IMAGE_KEYLESS_FAILED]', m, String(e && e.message || e).slice(0, 100)); }
+    }
+  }
+  throw firstErr || new Error('Saarthi could not create the image this time. Please try again shortly.');
 }
 function saveGeneratedImage(svgText, ext = 'svg') {
   const buffer = Buffer.isBuffer(svgText) ? svgText : Buffer.from(String(svgText), 'utf8');
@@ -1506,7 +1524,7 @@ async function handleChat(req, res, body) {
         throw Object.assign(new Error(String(e && e.message || 'Saarthi could not create the image this time. Please try again shortly.').slice(0, 400)), { statusCode: e && e.statusCode || 502, imageGeneration: true });
       }
       const saved = saveGeneratedImage(made.buffer, made.ext);
-      task.done('paint', 'Picture created', [`${made.size.width}×${made.size.height}`, made.provider || 'NVIDIA NIM']);
+      task.done('paint', 'Picture created', [`${made.size.width}×${made.size.height}`, IMAGE_LABEL]);
       const imageRecord = { url: saved.url, thumb: saved.thumb || saved.url, title: idea.slice(0, 100), source: 'Saarthi', credit: '', license: '', page: '' };
       streamEvent(res, { images: [imageRecord], imageTarget: imageTarget ? { key: imageTargetKey, label: imageTarget.label, width: imageTarget.width, height: imageTarget.height, maxBytes: imageTarget.maxBytes || null } : null });
       const tail = `Here is your picture. Open it to see it larger or use Download to save it. Tell me what to change (colours, style, mood, details) and I will make a new version. Use **/upgradify** before an image prompt when you want Saarthi to enrich it first.`;
@@ -2269,7 +2287,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(pdf);
     }
 
-    if (req.method === 'GET' && /^\/(icon-192\.png|icon-512\.png|sw\.js|offline\.html)$/.test(url.pathname)) {
+    if (req.method === 'GET' && /^\/(icon-192\.png|icon-512\.png|sw\.js|offline\.html|qrcode\.js)$/.test(url.pathname)) {
       const file = path.join(__dirname, 'static', url.pathname.slice(1));
       if (!fs.existsSync(file)) return json(res, 404, { error: 'Not found.' });
       const types = { '.png': 'image/png', '.js': 'application/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8' };
