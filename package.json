@@ -4,7 +4,8 @@
   "private": true,
   "description": "Saarthi AI web app configured for Ollama Cloud or local Ollama, with classic chat styling and animated login/signup.",
   "scripts": {
-    "start": "node start.js"
+    "start": "node start.js",
+    "test": "node --test test/*.test.js && node scripts/run-coding-test-set.js"
   },
   "engines": {
     "node": ">=18.17"

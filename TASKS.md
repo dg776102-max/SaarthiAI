@@ -7,9 +7,9 @@ Mark done with the commit id. Never commit secrets.
 - [x] `isCodingRequest(text)` in coding.js — Manus: call this from the model router instead of writing a new detector
 - [x] Check & fix loop: run code on the server, send errors back to the model, retry up to 3 times (`POST /api/code/check`, "✅ Check & fix" button under server-runnable code)
 - [x] Review pass after a successful run ("Things to double-check" list)
-- [ ] Tests written and run for functions/apps
+- [/] Tests written and run for functions/apps — Manus — test/coding.test.js, test/runner.test.js, package.json
 - [ ] Multi-file projects: file tree, live preview, download zip
-- [ ] Debug mode, upload code, runner limits, coding test set
+- [/] Debug mode, upload code, runner limits, coding test set — Manus — test/coding-prompts.json, scripts/run-coding-test-set.js, package.json
 - [ ] Notes/reminders, themes, onboarding tour, quick actions row (client-only)
 
 ## Manus — smarter AI + features (touches the chat engine)
