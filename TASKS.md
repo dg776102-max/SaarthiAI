@@ -10,7 +10,7 @@ Mark done with the commit id. Never commit secrets.
 - [x] Tests written and run for functions/apps — Manus — test/coding.test.js, test/runner.test.js, package.json — done in 2d9bec0
 - [ ] Multi-file projects: file tree, live preview, download zip
 - [x] Debug mode, upload code, runner limits, coding test set — Manus — test/coding-prompts.json, scripts/run-coding-test-set.js, package.json — coding test set done in 2d9bec0
-- [ ] Notes/reminders, themes, onboarding tour, quick actions row (client-only)
+- [/] Notes/reminders, themes, onboarding tour, quick actions row (client-only) — Manus — Saarthi_AI.html
 
 ## Manus — smarter AI + features (touches the chat engine)
 - [ ] Draft-and-check (Smart drafts, Swift reviews) for hard questions
