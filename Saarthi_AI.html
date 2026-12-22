@@ -1196,7 +1196,7 @@ async function showFollowUps(m){
 }
 
 /* slash commands: type / to see them */
-const COMMANDS=[{name:'/simplify',desc:'Explain the last answer again in much simpler words'},{name:'/factcheck',desc:'Verify a claim with current sources, or re-check the latest answer',arg:true},{name:'/upgradify',desc:'Create an image and let Saarthi enrich your prompt',arg:true},{name:'/youtube',desc:'Search YouTube and read the videos, then answer. Add what you want to find',arg:true},{name:'/shorts',desc:'Search YouTube Shorts and read them. Add what you want to find',arg:true},{name:'/honesty',desc:'Blunt, honest answer: what is certain, what is a guess. Add a question, or use alone to re-check the last answer',arg:true}];
+const COMMANDS=[{name:'/simplify',desc:'Explain the last answer again in much simpler words'},{name:'/factcheck',desc:'Verify a claim with current sources, or re-check the latest answer',arg:true},{name:'/research',desc:'Research a topic across current sources and synthesize a brief',arg:true},{name:'/upgradify',desc:'Create an image and let Saarthi enrich your prompt',arg:true},{name:'/youtube',desc:'Search YouTube and read the videos, then answer. Add what you want to find',arg:true},{name:'/shorts',desc:'Search YouTube Shorts and read them. Add what you want to find',arg:true},{name:'/honesty',desc:'Blunt, honest answer: what is certain, what is a guess. Add a question, or use alone to re-check the last answer',arg:true}];
 let cmdSel=0;
 function showCommands(){
  const v=q.value;const box=$('cmds');
@@ -1518,6 +1518,8 @@ async function send(){
  /* /factcheck <claim> verifies a claim with the existing web research pipeline; bare mode checks the newest answer */
  let factCheck=false;const fm=/^\/factcheck\b\s*([\s\S]*)$/i.exec(text);
  if(fm&&!isSimplify){factCheck=true;const rest=fm[1].trim();if(!rest){const lastF=[...cur.msgs].reverse().find(m=>m.role==='assistant'&&m.text);if(!lastF){q.value='';q.style.height='auto';$('cmds').classList.add('hide');const h=$('chat').querySelector('.hello');if(h)h.remove();bubble('assistant','There is no answer to fact-check yet. Ask me something first, then type **/factcheck**.','Saarthi AI');scroll();return}text='/factcheck';apiText='Fact-check the previous answer claim by claim using current reliable sources. Identify and correct anything unsupported or wrong.'}else apiText=rest}
+ let deepResearch=false;const rm=/^\/research\b\s*([\s\S]*)$/i.exec(text);
+ if(rm&&!isSimplify&&!fm){deepResearch=true;const rest=rm[1].trim();if(!rest){text='/research';apiText='Research the previous answer or topic using current sources, then synthesize the evidence and uncertainty.'}else apiText=rest}
  /* /honesty <question> answers it with strict honesty; /honesty on its own re-checks the newest answer */
  let honesty=false,bareHonesty=false;const hm=/^\/honesty\b\s*([\s\S]*)$/i.exec(text);
  if(hm&&!isSimplify){
@@ -1558,7 +1560,7 @@ async function send(){
     if(hist[k].role==='user'&&hist[k].sentImages&&hist[k].sentImages.length){sendImages=hist[k].sentImages;break}
    }
   }
-  const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,factCheck:factCheck,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:settings.memory,saveHistory:settings.saveHistory}};
+  const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,factCheck:factCheck,deepResearch:deepResearch,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:settings.memory,saveHistory:settings.saveHistory}};
   const response=await fetch('/api/chat',{method:'POST',signal:activeCtrl.signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(payload)});
   if(!response.ok){let message='AI request failed.';try{const data=await response.json();message=data.error||message;if(user&&Number.isFinite(data.pointsRemaining)){user.pointsRemaining=data.pointsRemaining;user.pointsUsed=data.pointsUsed;user.pointsTotal=data.pointsTotal||800000;updateLimit()}}catch(_){}throw new Error(message)}
   if(!response.body)throw new Error('Streaming is not supported by this connection.');
