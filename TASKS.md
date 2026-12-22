@@ -5,8 +5,8 @@ Mark done with the commit id. Never commit secrets.
 
 ## Claude — smarter coding (files: coding.js, runner.js, the "code check" blocks in server.js, the "coding client" script block at the end of Saarthi_AI.html)
 - [x] `isCodingRequest(text)` in coding.js — Manus: call this from the model router instead of writing a new detector
-- [ ] Check & fix loop: run code on the server, send errors back to the model, retry up to 3 times (`POST /api/code/check`)
-- [ ] Review pass after a successful run
+- [x] Check & fix loop: run code on the server, send errors back to the model, retry up to 3 times (`POST /api/code/check`, "✅ Check & fix" button under server-runnable code)
+- [x] Review pass after a successful run ("Things to double-check" list)
 - [ ] Tests written and run for functions/apps
 - [ ] Multi-file projects: file tree, live preview, download zip
 - [ ] Debug mode, upload code, runner limits, coding test set

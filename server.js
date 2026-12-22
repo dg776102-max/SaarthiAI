@@ -13,6 +13,7 @@ const persist = require('./persist');
 const cloudflare = require('./cloudflare'); // Saarthi Imagine: real pictures from Cloudflare Workers AI (free models) // YouTube / Shorts search and 'watching' (no API key)
 const nvidiaImage = require('./nvidia-image');
 const imageFetch = require('./image-fetch');
+const coding = require('./coding');
 const qwenComfy = require('./qwen-comfy');
 const svgmaker = require('./svgmaker'); // AI-written SVG pictures (sanitised)
 const { promisify } = require('util');
@@ -2544,6 +2545,69 @@ const server = http.createServer(async (req, res) => {
       if (!lang) return json(res, 400, { error: 'Choose node, python or bash.' });
       const out = await runner.run({ language: lang, code: body.code, timeoutSec: Math.min(AGENT_RUN_TIMEOUT, Number(body.timeoutSec) || AGENT_RUN_TIMEOUT), log: m => console.warn('[run]', m) });
       return json(res, out.ok ? 200 : (out.busy ? 429 : 400), out);
+    }
+    // ---- Smarter coding: run the code, send errors back to the model, fix and re-run (max 3 tries), then a short review ----
+    if (route === 'POST /api/code/check') {
+      if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
+      if (AGENT_RUN_ALLOW === 'local') {
+        if (!isLocalRequest(req)) return json(res, 403, { error: 'Server code running only works from the computer that hosts Saarthi.' });
+      } else {
+        const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
+        if (!who) return json(res, 403, { error: 'Please sign in to check and fix code on the server.' });
+        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'Running code on the server is limited to certain accounts.' });
+        if (rateLimited(`chkuser:${who}`, 12, 3600000)) return json(res, 429, { error: 'You have used your 12 check-and-fix runs for this hour. Try again later.' });
+      }
+      if (rateLimited(`chk:${clientIp(req)}`, 4, 60000)) return json(res, 429, { error: 'Please wait a moment before checking again.' });
+      const language = coding.runnerLanguage(body.language);
+      let current = String(body.code || '');
+      if (!language) return json(res, 400, { error: 'Check and fix works for JavaScript, Python and bash.' });
+      if (!current.trim() || current.length > 60000) return json(res, 400, { error: 'There is no code to check, or it is too long.' });
+      const task = String(body.task || '').slice(0, 600);
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
+      const emit = o => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch (_) {} };
+      const gone = new AbortController(); res.on('close', () => gone.abort());
+      const ask = async (messages, maxTokens) => {
+        let lastErr;
+        for (const m of (await nvidiaPick(NVIDIA_DEFAULTS.coder)).slice(0, 3)) {
+          if (gone.signal.aborted) return '';
+          try {
+            const r = await fetch(`${NVIDIA_API_BASE_URL}/chat/completions`, { method: 'POST', headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: m, messages, max_tokens: maxTokens, temperature: 0.2, stream: false }), signal: AbortSignal.any([gone.signal, AbortSignal.timeout(90000)]) });
+            if (!r.ok) { lastErr = new Error('HTTP ' + r.status); continue; }
+            const j = await r.json();
+            const t = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '');
+            if (t.trim()) return t;
+          } catch (e) { lastErr = e; }
+        }
+        throw lastErr || new Error('The coding model did not answer.');
+      };
+      const original = current; let ok = false, attempts = 0, last = null;
+      try {
+        for (let attempt = 1; attempt <= 3 && !gone.signal.aborted; attempt++) {
+          attempts = attempt;
+          emit({ step: 'run', attempt });
+          const out = await runner.run({ language, code: current, timeoutSec: Math.min(AGENT_RUN_TIMEOUT, 20), log: m => console.warn('[code-check]', m) });
+          last = out;
+          const good = out.ok && out.exitCode === 0 && !out.timedOut;
+          emit({ result: { attempt, ok: good, exitCode: out.exitCode, timedOut: !!out.timedOut, stdout: String(out.stdout || '').slice(0, 1500), stderr: String(out.stderr || '').slice(0, 1500), error: out.error || '' } });
+          if (good) { ok = true; break; }
+          if (!out.ok || attempt === 3) break; // runner could not start, or out of tries
+          emit({ step: 'fix', attempt });
+          const answer = await ask(coding.fixMessages({ task, language, code: current, stdout: out.stdout, stderr: out.stderr, error: out.error, timedOut: out.timedOut, exitCode: out.exitCode }), 6000);
+          const fixed = coding.extractFixedCode(answer, language);
+          if (!fixed || fixed.trim() === current.trim()) { emit({ note: 'The model could not find a different fix.' }); break; }
+          current = fixed;
+        }
+        let review = [];
+        if (ok && body.review !== false && current.length > 150 && !gone.signal.aborted) {
+          emit({ step: 'review' });
+          try { review = coding.parseReview(await ask(coding.reviewMessages({ task, language, code: current }), 500)); } catch (_) { /* review is optional */ }
+        }
+        emit({ done: true, ok, attempts, changed: current !== original, code: current, review });
+      } catch (e) {
+        console.warn('[code-check]', redactSecrets(String(e && e.message || e)).slice(0, 160));
+        emit({ done: true, ok: false, attempts, changed: current !== original, code: current, review: [], error: 'The AI could not finish the check just now. Please try again.' });
+      }
+      return res.end();
     }
     if (route === 'POST /api/suggest') {
       if (rateLimited(`sug:${clientIp(req)}`, 20, 60000)) return json(res, 200, { suggestions: [] });
