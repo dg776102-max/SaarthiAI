@@ -1560,7 +1560,7 @@ async function send(){
     if(hist[k].role==='user'&&hist[k].sentImages&&hist[k].sentImages.length){sendImages=hist[k].sentImages;break}
    }
   }
-  const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,factCheck:factCheck,deepResearch:deepResearch,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:settings.memory,saveHistory:settings.saveHistory}};
+  const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,factCheck:factCheck,deepResearch:deepResearch,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:(window.__withPersona?window.__withPersona(settings.memory):settings.memory),saveHistory:settings.saveHistory}};
   const response=await fetch('/api/chat',{method:'POST',signal:activeCtrl.signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(payload)});
   if(!response.ok){let message='AI request failed.';try{const data=await response.json();message=data.error||message;if(user&&Number.isFinite(data.pointsRemaining)){user.pointsRemaining=data.pointsRemaining;user.pointsUsed=data.pointsUsed;user.pointsTotal=data.pointsTotal||800000;updateLimit()}}catch(_){}throw new Error(message)}
   if(!response.body)throw new Error('Streaming is not supported by this connection.');
@@ -2119,6 +2119,51 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
     $('msGo').onclick=()=>{const t=$('msP').value.trim();if(!t){$('msP').focus();return}
       ask('Solve this step by step. Show each step on its own line with a short reason, write formulas in LaTeX using \\( ... \\) for inline and \\[ ... \\] for display, then check the answer by substituting back, and give the final answer clearly.\n\nProblem: '+t)};
   });
+})();
+</script>
+<script>
+/* manus-list 1: Personas, Memory manager, voice-speed note */
+(function(){
+  if(!window.__hubTool)return;
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const lsG=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
+  const lsS=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(_){}};
+  const PERSONAS=[
+   ['','🙂','Default','Saarthi as usual',''],
+   ['teacher','👩‍🏫','Teacher','Explains simply, step by step, checks understanding','Act as a patient teacher. Explain from first principles in simple words, use small examples, go step by step, and end with one quick question or exercise to check understanding.'],
+   ['coder','💻','Coder','Senior engineer, practical code','Act as a senior software engineer. Be precise and practical, give working code first, explain only what matters, mention edge cases and how to test.'],
+   ['lawyer','⚖️','Plain-language legal explainer','Explains legal topics simply (not legal advice)','Act as a plain-language legal explainer. Explain legal concepts in everyday words, mention that laws differ by country/state and that this is general information, not legal advice, and suggest when to see a lawyer.'],
+   ['friend','🤝','Friend','Warm, casual, supportive','Talk like a warm, casual, supportive friend. Keep replies short and natural, be encouraging and honest, no lecture tone.'],
+   ['hindi','🇮🇳','Hindi tutor','Teaches Hindi with Roman script + meaning','Act as a Hindi tutor. Teach in simple English mixed with Hindi: give Hindi in Devanagari plus Roman transliteration plus meaning, correct the learner\'s mistakes kindly, and give a short practice sentence each time.'],
+   ['coach','🎯','Coach','Goals, plans and accountability','Act as a practical coach. Ask at most one clarifying question, then give a short action plan with concrete next steps and a way to track progress.']
+  ];
+  const cur=()=>PERSONAS.find(p=>p[0]===(lsG('sa_persona')||''))||PERSONAS[0];
+  window.__withPersona=function(mem){const p=cur();mem=String(mem||'');if(!p[0])return mem;const extra='\n\nACTIVE PERSONA ("'+p[2]+'"): '+p[4];return mem.slice(0,Math.max(0,4900-extra.length))+extra};
+  // indicator pill above the composer
+  let pill=null;
+  function paint(){const p=cur();if(!pill){const q=$('q');if(!q)return;const host=q.closest('form,.composer,.inputbar')||q.parentElement;pill=document.createElement('div');pill.style.cssText='display:none;margin:4px 12px 0;font-size:12px;color:var(--mu)';host.insertAdjacentElement('beforebegin',pill)}
+    if(!p[0]){pill.style.display='none';return}pill.style.display='block';pill.innerHTML=p[1]+' Persona: <b>'+esc(p[2])+'</b> · <a href="#" id="pnOff" style="color:var(--ac)">turn off</a>';$('pnOff').onclick=e=>{e.preventDefault();lsS('sa_persona',null);paint()}}
+  paint();
+  window.__hubTool('🎭','Personas','Teacher, Coder, Friend, Hindi tutor…',box=>{
+    box.innerHTML='<p class="hint" style="margin:0 0 8px">Pick how Saarthi talks to you. It stays on for every chat until you turn it off.</p>'+PERSONAS.map(p=>'<button type="button" class="pnrow" data-id="'+p[0]+'" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px;margin:6px 0;border:1px solid var(--bd);border-radius:12px;background:var(--card);color:inherit"><span style="font-size:22px">'+p[1]+'</span><span><b>'+esc(p[2])+'</b><br><small style="opacity:.7">'+esc(p[3])+'</small></span><span class="ck" style="margin-left:auto">'+((lsG('sa_persona')||'')===p[0]?'✓':'')+'</span></button>').join('');
+    box.querySelectorAll('.pnrow').forEach(b=>b.onclick=()=>{lsS('sa_persona',b.dataset.id||null);box.querySelectorAll('.ck').forEach(c=>c.textContent='');b.querySelector('.ck').textContent='✓';paint();if(typeof flashTray==='function')flashTray(b.dataset.id?'Persona on: '+cur()[2]:'Persona off')});
+  });
+  // Memory manager: one fact per line in settings.memory
+  window.__hubTool('🧠','Memory','What Saarthi remembers about you',box=>{
+    const lines=()=>String(settings.memory||'').split('\n').map(s=>s.trim()).filter(Boolean);
+    async function save(arr){const memory=arr.join('\n').slice(0,4900);try{if(!isGuest){settings={...settings,...await saveSettingsPatch({memory})}}else settings={...settings,memory};const t=$('setMemory');if(t)t.value=memory;draw('Saved.')}catch(e){draw('Could not save: '+e.message)}}
+    function draw(msg){const a=lines();box.innerHTML='<p class="hint" style="margin:0 0 8px">These notes are sent to the AI with every chat so it knows you. Edit or delete anything.</p><div id="mmList"></div><label>Add a fact</label><div class="row"><input id="mmNew" placeholder="e.g. I am a class 10 student in Pune" style="flex:1"><button class="pb" id="mmAdd">Add</button></div><div class="tnote" style="margin-top:8px;font-size:12px">'+esc(msg||(a.length+' item'+(a.length===1?'':'s')))+(isGuest?' · guest memory lasts only until you close the page':'')+'</div>';
+      const L=$('mmList');if(!a.length)L.innerHTML='<p style="opacity:.6">Nothing remembered yet.</p>';
+      a.forEach((t,i)=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:6px;margin:6px 0;align-items:center';r.innerHTML='<input value="'+esc(t)+'" style="flex:1"><button type="button" class="sv">Save</button><button type="button" class="dl">🗑</button>';
+        r.querySelector('.sv').onclick=()=>{const v=r.querySelector('input').value.trim();const b=lines();if(v)b[i]=v;else b.splice(i,1);save(b)};
+        r.querySelector('.dl').onclick=()=>{const b=lines();b.splice(i,1);save(b)};L.appendChild(r)});
+      $('mmAdd').onclick=()=>{const v=$('mmNew').value.trim();if(!v)return;save(lines().concat(v))};
+    }
+    draw();
+  });
+  // voice speed: tell the user how long the voice took to start
+  if(typeof speakText==='function'){const orig=speakText;speakText=async function(t){const t0=performance.now();let shown=false;const done=()=>{if(shown)return;shown=true;const s=((performance.now()-t0)/1000).toFixed(1);if(typeof flashTray==='function'&&performance.now()-t0>2500)flashTray('Voice started in '+s+' s')};if(window.speechSynthesis){const iv=setInterval(()=>{if(speechSynthesis.speaking){clearInterval(iv);done()}},100);setTimeout(()=>clearInterval(iv),20000)}const r=await orig.apply(this,arguments);done();return r}}
 })();
 </script>
 </body></html>

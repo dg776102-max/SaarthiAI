@@ -20,8 +20,9 @@ Mark done with the commit id. Never commit secrets.
 - [x] Fact-check button — Manus — server.js, Saarthi_AI.html — done in b66ed8a
 - [x] Math rendering (KaTeX, client-side, lazy CDN load; \( \), \[ \], $$ $$) — Claude. Solver prompt still open
 - [ ] Self-correct on failure (retry with next model)
-- [ ] Memory manager
-- [ ] Saved projects, personas, document Q&A, diagram maker, website preview + zip
+- [x] Memory manager (hub tile, edits settings.memory lines) — Claude
+- [x] Personas (hub tile + persona pill; sent via settings.memory) — Claude
+- [ ] Saved projects, document Q&A, diagram maker, website preview + zip
 - [ ] YouTube/web summarizer, OCR, PDF tools, voice speed indicator
 
 ## Done
