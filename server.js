@@ -162,7 +162,7 @@ async function nvidiaLive() {
   nvidiaLiveCache.at = Date.now();
   try {
     const r = await fetch(NVIDIA_API_BASE_URL + '/models', { headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY }, signal: AbortSignal.timeout(8000) });
-    if (r.ok) { const j = await r.json(); const ids = (j.data || []).map(x => x && x.id).filter(Boolean); if (ids.length > 20) { nvidiaLiveCache.ids = new Set(ids); console.log(`[NVIDIA] ${ids.length} models listed for this key`); } }
+    if (r.ok) { const j = await r.json(); const ids = (j.data || []).map(x => x && x.id).filter(Boolean); if (ids.length > 20) { nvidiaLiveCache.ids = new Set(ids); console.log(`[NVIDIA] ${ids.length} models listed for this key`); console.log('[NVIDIA] coder candidates live now: ' + (NVIDIA_DEFAULTS.coder.filter(n => nvidiaLiveCache.ids.has(n)).join(', ') || 'none') + ' | other code-capable: ' + ids.filter(id => /coder|devstral|deepseek|qwen|kimi|gpt-oss|glm|minimax/i.test(id)).slice(0, 12).join(', ')); } }
   } catch (_) { /* keep the old list or none */ }
   return nvidiaLiveCache.ids;
 }
