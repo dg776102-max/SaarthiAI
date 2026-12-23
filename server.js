@@ -15,6 +15,7 @@ const cloudflare = require('./cloudflare'); // Saarthi Imagine: real pictures fr
 const nvidiaImage = require('./nvidia-image');
 const imageFetch = require('./image-fetch');
 const coding = require('./coding');
+const audit = require('./audit');
 const qwenComfy = require('./qwen-comfy');
 const svgmaker = require('./svgmaker'); // AI-written SVG pictures (sanitised)
 const { promisify } = require('util');
@@ -2734,6 +2735,45 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     // ---- Smarter coding: write tests for the code, run them, and repair the code if a test fails ----
+    if (route === 'POST /api/code/audit') {
+      if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
+      if (AGENT_RUN_ALLOW === 'local') {
+        if (!isLocalRequest(req)) return json(res, 403, { error: 'Server code running only works from the computer that hosts Saarthi.' });
+      } else {
+        const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
+        if (!who) return json(res, 403, { error: 'Please sign in to audit code on the server.' });
+        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'Running code on the server is limited to certain accounts.' });
+        if (rateLimited(`chkuser:${who}`, 12, 3600000)) return json(res, 429, { error: 'You have used your 12 check runs for this hour. Try again later.' });
+      }
+      if (rateLimited(`chk:${clientIp(req)}`, 4, 60000)) return json(res, 429, { error: 'Please wait a moment before auditing again.' });
+      const language = coding.runnerLanguage(body.language);
+      const code = String(body.code || '');
+      if (!code.trim() || code.length > 40000) return json(res, 400, { error: 'There is no code to audit, or it is too long.' });
+      const det = audit.detect(code, language);
+      const security = audit.securityScan(code);
+      let syntax = { status: 'NOT RUN', detail: 'Syntax check works for Python and JavaScript only.' };
+      let imports = { status: 'NOT RUN', detail: 'Import check works for Python and JavaScript only.' };
+      let run = { status: 'NOT RUN', detail: 'This language cannot be run here.', started: false };
+      if (language === 'python' || language === 'node') {
+        const s = await runner.run({ language, code: audit.syntaxProgram(language, code), timeoutSec: 8 });
+        const so = String(s.stdout || '');
+        syntax = /SYNTAX_OK/.test(so) ? { status: 'PASS', detail: 'No syntax errors.' } : /SYNTAX_SKIP/.test(so) ? { status: 'NOT RUN', detail: 'ES-module syntax (import/export): not checked here.' } : /SYNTAX_FAIL/.test(so) ? { status: 'FAIL', detail: so.split('\n').find(l => /SYNTAX_FAIL/.test(l)).replace('SYNTAX_FAIL', '').trim().slice(0, 200) } : { status: 'NOT RUN', detail: 'The syntax checker did not finish.' };
+        const i = await runner.run({ language, code: audit.importsProgram(language, code), timeoutSec: 8 });
+        const io = String(i.stdout || '');
+        imports = /IMPORTS_OK/.test(io) ? { status: 'PASS', detail: 'Every imported package is available.' } : /IMPORTS_MISSING/.test(io) ? { status: 'FAIL', detail: 'Missing here: ' + io.split('\n').find(l => /IMPORTS_MISSING/.test(l)).replace('IMPORTS_MISSING', '').trim().slice(0, 200) + ' (they may need installing, or do not exist)' } : { status: 'NOT RUN', detail: 'The import checker did not finish.' };
+      }
+      if (language === 'python' || language === 'node' || language === 'bash') {
+        const r = await runner.run({ language, code, timeoutSec: 8 });
+        const err = String(r.stderr || '').trim();
+        const started = !!r.timedOut && !err;
+        run = r.error && r.exitCode === undefined ? { status: 'NOT RUN', detail: String(r.error).slice(0, 200) + ' So this code was not executed.', started: false } : r.timedOut ? (err ? { status: 'FAIL', detail: 'Timed out with errors: ' + redactSecrets(err).slice(0, 200), started: false } : { status: 'PASS', detail: 'Still running after 8 s with no errors (normal for a server).', started })
+          : r.exitCode === 0 ? { status: 'PASS', detail: 'Ran and exited normally.', started: false }
+          : { status: 'FAIL', detail: 'Exit code ' + r.exitCode + ': ' + redactSecrets(err || String(r.stdout || '')).slice(0, 300), started: false };
+      }
+      const rows = audit.buildReport({ syntax, imports, run, security, det });
+      return json(res, 200, { ok: true, rows: rows.map(([name, status, detail]) => ({ name, status, detail })), findings: security.slice(0, 20), note: 'Automatic checks only. "Verified" production readiness needs human review.' });
+    }
+
     if (route === 'POST /api/code/tests') {
       if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
       if (AGENT_RUN_ALLOW === 'local') {
