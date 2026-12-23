@@ -2073,4 +2073,34 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  let tries=0;const maybe=()=>{const app=$('app');if(app&&!app.classList.contains('hide')&&!localStorage.getItem(TOUR))return tour();if(++tries<30)setTimeout(maybe,500)};setTimeout(maybe,700);
 })();
 </script>
+<script>
+/* Math: render $$..$$, \[..\], \(..\) with KaTeX (loaded on first use) */
+(function(){
+  var chat=document.getElementById('chat');if(!chat)return;
+  var loading=null,timer=null;
+  var RE=/\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)/;
+  function load(){
+    if(window.katex&&window.renderMathInElement)return Promise.resolve();
+    if(loading)return loading;
+    var base='https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/';
+    loading=new Promise(function(ok,no){
+      var l=document.createElement('link');l.rel='stylesheet';l.href=base+'katex.min.css';document.head.appendChild(l);
+      var s=document.createElement('script');s.src=base+'katex.min.js';
+      s.onload=function(){var a=document.createElement('script');a.src=base+'contrib/auto-render.min.js';a.onload=ok;a.onerror=no;document.head.appendChild(a)};
+      s.onerror=no;document.head.appendChild(s);
+    }).catch(function(){loading=null;throw 0});
+    return loading;
+  }
+  function scan(){
+    var boxes=[].filter.call(chat.querySelectorAll('.m.a'),function(b){return !b.querySelector('.katex')&&RE.test(b.textContent)});
+    if(!boxes.length)return;
+    load().then(function(){
+      boxes.forEach(function(b){
+        try{window.renderMathInElement(b,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],ignoredTags:['script','style','pre','code','textarea'],throwOnError:false})}catch(e){}
+      });
+    }).catch(function(){});
+  }
+  new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(scan,500)}).observe(chat,{childList:true,subtree:true,characterData:true});
+})();
+</script>
 </body></html>
