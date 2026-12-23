@@ -2166,4 +2166,106 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
   if(typeof speakText==='function'){const orig=speakText;speakText=async function(t){const t0=performance.now();let shown=false;const done=()=>{if(shown)return;shown=true;const s=((performance.now()-t0)/1000).toFixed(1);if(typeof flashTray==='function'&&performance.now()-t0>2500)flashTray('Voice started in '+s+' s')};if(window.speechSynthesis){const iv=setInterval(()=>{if(speechSynthesis.speaking){clearInterval(iv);done()}},100);setTimeout(()=>clearInterval(iv),20000)}const r=await orig.apply(this,arguments);done();return r}}
 })();
 </script>
+<script>
+/* manus-list 2: Summarizer, Diagram maker, Website preview+zip, OCR, PDF tools (all client-side) */
+(function(){
+  if(!window.__hubTool)return;
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const CDN='https://cdn.jsdelivr.net/npm/';
+  const libs={};
+  function lib(url){return libs[url]||(libs[url]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=url;s.onload=ok;s.onerror=()=>{delete libs[url];no(new Error('Could not load a helper library. Check your internet and try again.'))};document.head.appendChild(s)}))}
+  function ask(prompt){const x=$('toolX');if(x)x.click();const h=$('hubSheet');if(h)h.classList.add('hide');const q=$('q');if(!q)return;q.value=prompt;q.dispatchEvent(new Event('input',{bubbles:true}));if(typeof send==='function')send()}
+  function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+  const F=(l,h)=>'<label>'+l+'</label>'+h;
+
+  /* 1. Summarizer (the chat already reads pasted links and YouTube videos) */
+  window.__hubTool('📰','Summarizer','Web page or YouTube video → summary',box=>{
+    box.innerHTML=F('Link (web page or YouTube)','<input id="smU" type="url" placeholder="https://…">')+F('Style','<select id="smS"><option value="short">Short summary</option><option value="bullets">Key points</option><option value="chapters">Chapters + key quotes (video)</option><option value="eli">Explain like I am 12</option></select>')+'<div class="row"><button class="pb" id="smGo">Summarize</button></div>';
+    $('smGo').onclick=()=>{const u=$('smU').value.trim();if(!/^https?:\/\//i.test(u)){$('smU').focus();return}
+      const yt=/youtu\.?be/i.test(u);const st=$('smS').value;
+      const how={short:'a short summary (5-6 sentences)',bullets:'the key points as 6-10 bullets plus a one-line takeaway',chapters:'a summary, then chapters with approximate timestamps, then 3-5 key quotes',eli:'a simple explanation a 12-year-old would understand'}[st];
+      ask('Summarize this '+(yt?'YouTube video':'web page')+' for me. Give '+how+'. Link: '+u)};
+  });
+
+  /* 2. Diagram maker */
+  window.__hubTool('🗺️','Diagram maker','Flowchart or mind map → PNG / SVG',box=>{
+    box.innerHTML=F('Describe it','<textarea id="dgP" placeholder="e.g. Flowchart of how a bill becomes a law"></textarea>')+F('Type','<select id="dgT"><option value="flowchart TD">Flowchart</option><option value="mindmap">Mind map</option><option value="sequenceDiagram">Sequence diagram</option><option value="timeline">Timeline</option></select>')+'<div class="row"><button class="pb" id="dgGo">Draw</button><button id="dgSvg" disabled>SVG</button><button id="dgPng" disabled>PNG</button></div><div id="dgOut" style="margin-top:10px;overflow:auto;background:#fff;border-radius:10px;padding:8px;min-height:40px;color:#111"></div><div id="dgErr" class="tnote" style="font-size:12px;margin-top:6px"></div>';
+    let svg='';
+    $('dgGo').onclick=async()=>{const t=$('dgP').value.trim();if(!t)return;const kind=$('dgT').value;$('dgErr').textContent='Drawing…';$('dgOut').innerHTML='';
+      try{
+        let code='';await window.__askAI('Write a Mermaid diagram ('+kind+') for: '+t+'\nRules: output ONLY Mermaid code, no explanation, no ``` fences. Keep node labels short, plain text only (no parentheses, quotes or special symbols inside labels). Max 18 nodes.','smart',o=>code=o);
+        code=code.replace(/```(?:mermaid)?/g,'').trim();
+        await lib(CDN+'mermaid@10.9.2/dist/mermaid.min.js');
+        window.mermaid.initialize({startOnLoad:false,theme:'default',securityLevel:'strict'});
+        const r=await window.mermaid.render('dg'+Date.now(),code);svg=r.svg;$('dgOut').innerHTML=svg;$('dgErr').textContent='';$('dgSvg').disabled=$('dgPng').disabled=false;
+      }catch(e){$('dgErr').textContent='Could not draw that: '+(e.message||e)+'. Try describing it more simply.'}};
+    $('dgSvg').onclick=()=>save(new Blob([svg],{type:'image/svg+xml'}),'diagram.svg');
+    $('dgPng').onclick=()=>{const img=new Image();const el=$('dgOut').querySelector('svg');const bb=el.getBoundingClientRect();const w=Math.max(600,Math.ceil(bb.width)),h=Math.ceil(bb.height*(w/Math.max(1,bb.width)));
+      const s=new XMLSerializer().serializeToString(el);img.onload=()=>{const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>save(b,'diagram.png'))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)};
+  });
+
+  /* 3. Website preview + zip (own tiny zip writer, no library) */
+  const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+  const crc=b=>{let c=-1;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return(c^-1)>>>0};
+  function zip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+    const u16=n=>[n&255,n>>8&255],u32=n=>[n&255,n>>8&255,n>>16&255,n>>>24&255];
+    files.forEach(f=>{const nm=enc.encode(f.name),d=enc.encode(f.text),c=crc(d);
+      const lh=new Uint8Array([0x50,0x4b,3,4,20,0,0,8,0,0,0,0,0x21,0,...u32(c),...u32(d.length),...u32(d.length),...u16(nm.length),0,0]);
+      parts.push(lh,nm,d);
+      cd.push(new Uint8Array([0x50,0x4b,1,2,20,0,20,0,0,8,0,0,0,0,0x21,0,...u32(c),...u32(d.length),...u32(d.length),...u16(nm.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(off)]),nm);
+      off+=lh.length+nm.length+d.length});
+    const cdSize=cd.reduce((a,b)=>a+b.length,0);
+    const end=new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdSize),...u32(off),0,0]);
+    return new Blob([...parts,...cd,end],{type:'application/zip'})}
+  function splitSite(html){const files=[];let out=html;let css=[],js=[];
+    out=out.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi,(m,c)=>{css.push(c.trim());return css.length===1?'<link rel="stylesheet" href="style.css">':''});
+    out=out.replace(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi,(m,c)=>{js.push(c.trim());return js.length===1?'<script src="script.js"><\/script>':''});
+    files.push({name:'index.html',text:out});if(css.length)files.push({name:'style.css',text:css.join('\n\n')});if(js.length)files.push({name:'script.js',text:js.join('\n\n')});return files}
+  function lastHtml(){const blocks=[...document.querySelectorAll('#chat .m.a .codeblk')].filter(b=>/^(html|htm)$/i.test(b.dataset.lang||''));const b=blocks[blocks.length-1];if(!b)return '';const c=b.querySelector('code,pre');return c?c.textContent:''}
+  window.__hubTool('🌐','Website preview','See your HTML live + download zip',box=>{
+    box.innerHTML='<div class="row"><button id="wbLast">Use last HTML from chat</button><button id="wbZip">Download zip</button></div>'+F('HTML','<textarea id="wbC" style="min-height:140px;font-family:monospace;font-size:12px" placeholder="Paste a full HTML page, or tap “Use last HTML from chat”."></textarea>')+'<iframe id="wbF" sandbox="allow-scripts" style="width:100%;height:340px;border:1px solid var(--bd);border-radius:10px;margin-top:8px;background:#fff"></iframe>';
+    let t=0;const draw=()=>{$('wbF').srcdoc=$('wbC').value};
+    $('wbC').oninput=()=>{clearTimeout(t);t=setTimeout(draw,350)};
+    $('wbLast').onclick=()=>{const h=lastHtml();if(!h){if(typeof flashTray==='function')flashTray('No HTML code found in this chat yet.');return}$('wbC').value=h;draw()};
+    $('wbZip').onclick=()=>{const h=$('wbC').value.trim();if(!h)return;save(zip(splitSite(h)),'website.zip')};
+  });
+
+  /* 4. OCR (tesseract.js in the browser; English + Hindi) */
+  window.__hubTool('🔎','Text from photo (OCR)','Read text from an image, incl. Hindi',box=>{
+    box.innerHTML=F('Photo','<input id="ocF" type="file" accept="image/*">')+F('Language','<select id="ocL"><option value="eng+hin">English + Hindi</option><option value="eng">English</option><option value="hin">Hindi</option></select>')+'<div class="row"><button class="pb" id="ocGo">Read text</button><button id="ocCp">Copy</button><button id="ocTr">Translate in chat</button></div><div id="ocS" class="tnote" style="font-size:12px;margin:6px 0"></div><textarea id="ocT" style="min-height:160px"></textarea>';
+    $('ocGo').onclick=async()=>{const f=$('ocF').files[0];if(!f){$('ocS').textContent='Choose a photo first.';return}
+      try{$('ocS').textContent='Loading reader… (first time takes a moment)';await lib(CDN+'tesseract.js@5.1.1/dist/tesseract.min.js');
+        const r=await window.Tesseract.recognize(f,$('ocL').value,{logger:m=>{if(m.status)$('ocS').textContent=m.status+(m.progress?' '+Math.round(m.progress*100)+'%':'')}});
+        $('ocT').value=r.data.text.trim();$('ocS').textContent=$('ocT').value?'Done. Check the text for mistakes.':'No text found. Try a clearer, straighter photo.'}catch(e){$('ocS').textContent=e.message}};
+    $('ocCp').onclick=async()=>{try{await navigator.clipboard.writeText($('ocT').value);$('ocS').textContent='Copied.'}catch(_){$('ocT').select();document.execCommand('copy')}};
+    $('ocTr').onclick=()=>{const t=$('ocT').value.trim();if(t)ask('Translate this text to English (and tell me what language it is):\n\n'+t)};
+  });
+
+  /* 5. PDF tools */
+  window.__hubTool('📄','PDF tools','Merge, split, compress, PDF → images',box=>{
+    box.innerHTML='<select id="pdM"><option value="merge">Merge PDFs</option><option value="split">Split / extract pages</option><option value="compress">Compress (light)</option><option value="img">PDF → images</option></select>'+F('PDF file(s)','<input id="pdF" type="file" accept="application/pdf" multiple>')+'<div id="pdX"></div><div class="row"><button class="pb" id="pdGo">Go</button></div><div id="pdS" class="tnote" style="font-size:12px;margin-top:6px"></div>';
+    const mode=()=>$('pdM').value;const draw=()=>{$('pdX').innerHTML=mode()==='split'?F('Pages (e.g. 1-3,5)','<input id="pdR" placeholder="1-3,5">'):mode()==='compress'?'<p class="hint">Removes extra data and repacks the file. Scanned/photo PDFs may not get much smaller.</p>':''};
+    $('pdM').onchange=draw;draw();
+    const S=t=>$('pdS').textContent=t;
+    $('pdGo').onclick=async()=>{const fs=[...$('pdF').files];if(!fs.length){S('Choose a PDF first.');return}
+      try{
+        if(mode()==='img'){S('Loading…');await lib(CDN+'pdfjs-dist@3.11.174/build/pdf.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=CDN+'pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+          const doc=await window.pdfjsLib.getDocument({data:new Uint8Array(await fs[0].arrayBuffer())}).promise;const n=Math.min(doc.numPages,30);
+          for(let i=1;i<=n;i++){S('Page '+i+' of '+n+'…');const pg=await doc.getPage(i);const vp=pg.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;await new Promise(r=>c.toBlob(b=>{save(b,'page-'+i+'.png');r()}))}
+          S('Done: '+n+' image'+(n>1?'s':'')+' saved'+(doc.numPages>30?' (first 30 pages only)':'')+'.');return}
+        S('Loading…');await lib(CDN+'pdf-lib@1.17.1/dist/pdf-lib.min.js');const {PDFDocument}=window.PDFLib;
+        if(mode()==='merge'){if(fs.length<2){S('Select two or more PDFs (hold to pick several).');return}const out=await PDFDocument.create();
+          for(const f of fs){const d=await PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true});(await out.copyPages(d,d.getPageIndices())).forEach(p=>out.addPage(p))}
+          save(new Blob([await out.save()],{type:'application/pdf'}),'merged.pdf');S('Merged '+fs.length+' files.')}
+        else if(mode()==='split'){const d=await PDFDocument.load(await fs[0].arrayBuffer(),{ignoreEncryption:true});const total=d.getPageCount();const idx=[];
+          String($('pdR').value||'').split(',').forEach(p=>{const m=/^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(p);if(!m)return;const a=+m[1],b=+(m[2]||m[1]);for(let i=Math.min(a,b);i<=Math.max(a,b);i++)if(i>=1&&i<=total)idx.push(i-1)});
+          if(!idx.length){S('Type pages like 1-3,5 (this file has '+total+' pages).');return}const out=await PDFDocument.create();(await out.copyPages(d,idx)).forEach(p=>out.addPage(p));
+          save(new Blob([await out.save()],{type:'application/pdf'}),'extract.pdf');S('Saved '+idx.length+' page(s).')}
+        else{const d=await PDFDocument.load(await fs[0].arrayBuffer(),{ignoreEncryption:true});const out=await d.save({useObjectStreams:true});const b=new Blob([out],{type:'application/pdf'});
+          save(b,'compressed.pdf');S('Before '+(fs[0].size/1024).toFixed(0)+' KB → after '+(b.size/1024).toFixed(0)+' KB.'+(b.size>=fs[0].size?' This file could not be made smaller.':''))}
+      }catch(e){S('Failed: '+(e.message||e))}};
+  });
+})();
+</script>
 </body></html>

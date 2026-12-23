@@ -22,8 +22,9 @@ Mark done with the commit id. Never commit secrets.
 - [ ] Self-correct on failure (retry with next model)
 - [x] Memory manager (hub tile, edits settings.memory lines) — Claude
 - [x] Personas (hub tile + persona pill; sent via settings.memory) — Claude
+- [x] Diagram maker, website preview + zip, document-less tools (client-side) — Claude
 - [ ] Saved projects, document Q&A, diagram maker, website preview + zip
-- [ ] YouTube/web summarizer, OCR, PDF tools, voice speed indicator
+- [x] YouTube/web summarizer, OCR, PDF tools, voice speed indicator — Claude (hub tiles, client-side)
 
 ## Done
 - Create & tools hub, share links, backup/restore, Word/Excel/PowerPoint export, voice/music from chat, camera Live mode, icons/offline page, Gmail API verification
