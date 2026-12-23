@@ -1910,14 +1910,63 @@ async function handleChat(req, res, body) {
           const rest = outgoing.filter(m => m.role !== 'system').map(m => ({ ...m }));
           const fi = rest.findIndex(m => m.role === 'user');
           if (sys && fi >= 0) rest[fi].content = typeof rest[fi].content === 'string' ? `${sys}\n\n---\n\n${rest[fi].content}` : [{ type: 'text', text: sys + '\n\n---\n\n' }, ...rest[fi].content];
+          const gac = new AbortController(); const gtimer = setTimeout(() => gac.abort(), 15000); // must start answering within 15 s
           try {
             upstream = await fetch(`${GEMINI_BASE_URL}/chat/completions`, {
               method: 'POST',
-              signal: AbortSignal.any([upstreamAbort.signal, AbortSignal.timeout(25000)]),
+              signal: AbortSignal.any([upstreamAbort.signal, gac.signal]),
               headers: { Authorization: `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
               body: JSON.stringify({ model: name.slice(GAI.length), messages: rest, stream: true })
             });
+            if (upstream.ok && upstream.body) {
+              // Wait until the model really starts answering (a silent model counts as failed so NVIDIA takes over),
+              // and strip <thought>…</thought> blocks so Gemma's private notes never appear in the reply.
+              const rd = upstream.body.getReader(); const dec = new TextDecoder(); const enc = new TextEncoder();
+              let carry = '', inThought = false, hold = '', alive = false, ended = false; const outQ = [];
+              const TAGS = [['<thought>', '</thought>'], ['<think>', '</think>']];
+              const clean = (s) => {
+                s = hold + s; hold = ''; let out = '';
+                for (;;) {
+                  if (inThought) { const m = /<\/(?:thought|think)>/.exec(s); if (!m) { const k = s.lastIndexOf('<'); if (k >= 0 && k > s.length - 10) hold = s.slice(k); return out; } s = s.slice(m.index + m[0].length); inThought = false; continue; }
+                  const m = /<(?:thought|think)>/.exec(s);
+                  if (m) { out += s.slice(0, m.index); s = s.slice(m.index + m[0].length); inThought = true; continue; }
+                  const k = s.lastIndexOf('<'); if (k >= 0 && k > s.length - 10 && TAGS.some(t => t[0].startsWith(s.slice(k)))) { hold = s.slice(k); s = s.slice(0, k); }
+                  return out + s;
+                }
+              };
+              const rewrite = (text, flush) => {
+                carry += text; const lines = carry.split('\n'); carry = flush ? '' : lines.pop(); let res = '';
+                for (const ln of (flush && carry === '' ? lines : lines)) {
+                  const mm = /^data:\s*(\{.*\})\s*$/.exec(ln);
+                  if (mm) { try { const o = JSON.parse(mm[1]); const d = o.choices && o.choices[0] && o.choices[0].delta; if (d && typeof d.content === 'string') { d.content = clean(d.content); if (!d.content && !d.role && !(o.choices[0].finish_reason)) continue; } res += 'data: ' + JSON.stringify(o) + '\n'; continue; } catch (_) {} }
+                  res += ln + '\n';
+                }
+                return res;
+              };
+              while (!alive && !ended) {
+                const r = await rd.read();
+                if (r.done) { ended = true; break; }
+                const raw = dec.decode(r.value, { stream: true });
+                if (/"delta"/.test(raw)) alive = true;
+                const o = rewrite(raw, false); if (o) outQ.push(enc.encode(o));
+              }
+              clearTimeout(gtimer);
+              if (!alive) { try { rd.cancel(); } catch (_) {} upstream = new Response('', { status: 502 }); }
+              else upstream = new Response(new ReadableStream({
+                async pull(c) {
+                  if (outQ.length) { c.enqueue(outQ.shift()); return; }
+                  for (;;) {
+                    let r; try { r = await rd.read(); } catch (err) { c.error(err); return; }
+                    if (r.done) { const t = rewrite('\n', true); if (t) c.enqueue(enc.encode(t)); c.close(); return; }
+                    const o = rewrite(dec.decode(r.value, { stream: true }), false); if (o) { c.enqueue(enc.encode(o)); return; }
+                  }
+                },
+                cancel() { try { rd.cancel(); } catch (_) {} }
+              }), { status: 200 });
+            }
+            clearTimeout(gtimer);
           } catch (e) {
+            clearTimeout(gtimer);
             if (upstreamAbort.signal.aborted) throw e;
             console.warn('[AI_MODEL_FALLBACK]', JSON.stringify({ requestId, failedModel: name, status: 0, reason: String(e && e.message || e).slice(0, 120) }));
             continue;
