@@ -153,11 +153,13 @@ const FIRST_REPLY_MS = Number(process.env.FIRST_REPLY_MS) || 6000; // a model th
 const NVIDIA_DEFAULTS = {
   // NVIDIA retires free models often (HTTP 410/404). These are tried in order, and at run time the list is
   // checked against GET /v1/models for your key (see nvidiaPick), so retired ones are skipped automatically.
-  fast: ['nvidia/nemotron-3.5-bolt-e4b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it', 'z-ai/glm-5-3-flash'],
-  smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'moonshotai/kimi-k3_1-pro', 'minimaxai/minimax-m3.1-flash'],
-  deep: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3_1-pro', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
-  // Coding specialists first (skipped automatically if retired/not live for your key), then the general models.
-  coder: ['qwen/qwen3-coder-480b-a35b-instruct', 'mistralai/devstral-2-123b-instruct-2512', 'deepseek-ai/deepseek-v3.2', 'qwen/qwen3-coder-30b-a3b-instruct', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3_1-pro', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
+  // Strengths: Kimi K3.1 Pro = best overall coding/agentic; Laguna XS 2.1 = terminal + agentic coding;
+  // MiniMax M3.1 Flash = fast coding agents/tool use; Nemotron 3.5 Super VL = reasoning + multimodal.
+  fast: ['nvidia/nemotron-3.5-bolt-e4b', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it', 'z-ai/glm-5-3-flash'],
+  smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3.1-pro', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'minimaxai/minimax-m3.1-flash'],
+  deep: ['moonshotai/kimi-k3.1-pro', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
+  // Coder: Gemma (Google AI Studio) is tried before all of these when GEMINI_API_KEY is set.
+  coder: ['moonshotai/kimi-k3.1-pro', 'poolside/laguna-xs-2.1', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'qwen/qwen3-coder-480b-a35b-instruct', 'mistralai/devstral-2-123b-instruct-2512', 'deepseek-ai/deepseek-v3.2', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
@@ -174,7 +176,7 @@ async function nvidiaLive() {
 async function nvidiaLiveRefresh() {
   try {
     const r = await fetch(NVIDIA_API_BASE_URL + '/models', { headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY }, signal: AbortSignal.timeout(3500) });
-    if (r.ok) { const j = await r.json(); const ids = (j.data || []).map(x => x && x.id).filter(Boolean); if (ids.length > 20) { nvidiaLiveCache.ids = new Set(ids); console.log(`[NVIDIA] ${ids.length} models listed for this key`); console.log('[NVIDIA] coder candidates live now: ' + (NVIDIA_DEFAULTS.coder.filter(n => nvidiaLiveCache.ids.has(n)).join(', ') || 'none') + ' | other code-capable: ' + ids.filter(id => /coder|devstral|deepseek|qwen|kimi|gpt-oss|glm|minimax/i.test(id)).slice(0, 12).join(', ')); } }
+    if (r.ok) { const j = await r.json(); const ids = (j.data || []).map(x => x && x.id).filter(Boolean); if (ids.length > 20) { nvidiaLiveCache.ids = new Set(ids); console.log(`[NVIDIA] ${ids.length} models listed for this key`); console.log('[NVIDIA] coder candidates live now: ' + (NVIDIA_DEFAULTS.coder.filter(n => nvidiaLiveCache.ids.has(n)).join(', ') || 'none') + ' | other code-capable: ' + ids.filter(id => /coder|devstral|deepseek|qwen|kimi|laguna|gpt-oss|glm|minimax/i.test(id)).slice(0, 12).join(', ')); } }
   } catch (_) { /* keep the old list or none */ }
   return nvidiaLiveCache.ids;
 }
@@ -182,7 +184,7 @@ async function nvidiaPick(names, { vision = false } = {}) {
   const live = await nvidiaLive();
   if (!live) return names;
   const ok = names.filter(n => live.has(n));
-  const extra = [...live].filter(id => !names.includes(id) && /nemotron|gemma|glm|minimax|kimi|step|inkling|qwen|mistral|llama|gpt-oss|deepseek/i.test(id) && !/embed|rerank|clip|guard|safety|reward|parse|ocr|tts|asr|whisper|diffusion|flux|image|video|bge|arctic|nv-/i.test(id) && (!vision || /vl|vision|gemma|omni/i.test(id)));
+  const extra = [...live].filter(id => !names.includes(id) && /nemotron|gemma|glm|minimax|kimi|laguna|step|inkling|qwen|mistral|llama|gpt-oss|deepseek/i.test(id) && !/embed|rerank|clip|guard|safety|reward|parse|ocr|tts|asr|whisper|diffusion|flux|image|video|bge|arctic|nv-/i.test(id) && (!vision || /vl|vision|gemma|omni/i.test(id)));
   const out = [...ok, ...extra.slice(0, Math.max(0, 6 - ok.length))];
   if (!out.length) console.warn('[NVIDIA] none of the configured models are live for this key');
   return out.length ? out : names;
