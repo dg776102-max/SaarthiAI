@@ -144,6 +144,11 @@ const GENERATED_IMAGES_DIR = path.resolve(process.env.GENERATED_IMAGES_DIR || pa
 // Local Ollama model defaults; pull the selected models with `ollama pull` before use.
 const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3:8b'] };
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
+// Saarthi Coder: Gemma via Google AI Studio first (key only from the GEMINI_API_KEY env var), NVIDIA models as fallback.
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_CODER_MODEL = process.env.GEMINI_CODER_MODEL || 'gemma-4-31b-it';
+const GEMINI_BASE_URL = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '');
+const GAI = 'gai:';
 const NVIDIA_DEFAULTS = {
   // NVIDIA retires free models often (HTTP 410/404). These are tried in order, and at run time the list is
   // checked against GET /v1/models for your key (see nvidiaPick), so retired ones are skipped automatically.
@@ -1804,6 +1809,7 @@ async function handleChat(req, res, body) {
     const key = visionTask ? 'vision' : model.id;
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
+    if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') candidates = [GAI + GEMINI_CODER_MODEL, ...candidates];
     if (!candidates.length) throw Object.assign(new Error('No vision model is configured. Set AI_MODEL_VISION to a vision-capable Ollama model ID.'), { vision: true, upstreamStatus: 400, modelNames: [] });
     const known = workingModel.get(key);
     if (known && candidates.includes(known)) candidates = [known, ...candidates.filter(n => n !== known)];
@@ -1897,6 +1903,33 @@ async function handleChat(req, res, body) {
         usedName = name;
         requestContext.upstreamModel = name;
         requestContext.upstreamStatus = null;
+        const viaGoogle = name.startsWith(GAI);
+        if (viaGoogle) {
+          // Google AI Studio (OpenAI-compatible). Gemma takes no system role, so fold it into the first user turn.
+          const sys = outgoing.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+          const rest = outgoing.filter(m => m.role !== 'system').map(m => ({ ...m }));
+          const fi = rest.findIndex(m => m.role === 'user');
+          if (sys && fi >= 0) rest[fi].content = typeof rest[fi].content === 'string' ? `${sys}\n\n---\n\n${rest[fi].content}` : [{ type: 'text', text: sys + '\n\n---\n\n' }, ...rest[fi].content];
+          try {
+            upstream = await fetch(`${GEMINI_BASE_URL}/chat/completions`, {
+              method: 'POST',
+              signal: AbortSignal.any([upstreamAbort.signal, AbortSignal.timeout(25000)]),
+              headers: { Authorization: `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model: name.slice(GAI.length), messages: rest, stream: true })
+            });
+          } catch (e) {
+            if (upstreamAbort.signal.aborted) throw e;
+            console.warn('[AI_MODEL_FALLBACK]', JSON.stringify({ requestId, failedModel: name, status: 0, reason: String(e && e.message || e).slice(0, 120) }));
+            continue;
+          }
+          requestContext.upstreamStatus = upstream.status;
+          if (!upstream.ok) {
+            let why = ''; try { why = redactSecrets((await upstream.text()).slice(0, 200)); } catch (_) {}
+            console.warn('[AI_MODEL_FALLBACK]', JSON.stringify({ requestId, failedModel: name, status: upstream.status, nextModel: candidates[candidates.indexOf(name) + 1], detail: why }));
+            upstream = null; continue;
+          }
+          break;
+        }
         upstream = await fetch(`${AI_BASE_URL}/chat/completions`, {
           method: 'POST',
           signal: upstreamAbort.signal,
