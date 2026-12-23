@@ -150,7 +150,8 @@ const NVIDIA_DEFAULTS = {
   fast: ['nvidia/nemotron-3.5-bolt-e4b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it', 'z-ai/glm-5-3-flash'],
   smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'moonshotai/kimi-k3_1-pro', 'minimaxai/minimax-m3.1-flash'],
   deep: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3_1-pro', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
-  coder: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3_1-pro', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
+  // Coding specialists first (skipped automatically if retired/not live for your key), then the general models.
+  coder: ['qwen/qwen3-coder-480b-a35b-instruct', 'mistralai/devstral-2-123b-instruct-2512', 'deepseek-ai/deepseek-v3.2', 'qwen/qwen3-coder-30b-a3b-instruct', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3_1-pro', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
