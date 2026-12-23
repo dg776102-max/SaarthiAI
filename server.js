@@ -149,6 +149,7 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_CODER_MODEL = process.env.GEMINI_CODER_MODEL || 'gemma-4-31b-it';
 const GEMINI_BASE_URL = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '');
 const GAI = 'gai:';
+const FIRST_REPLY_MS = Number(process.env.FIRST_REPLY_MS) || 6000; // a model that has not started answering after this long is skipped
 const NVIDIA_DEFAULTS = {
   // NVIDIA retires free models often (HTTP 410/404). These are tried in order, and at run time the list is
   // checked against GET /v1/models for your key (see nvidiaPick), so retired ones are skipped automatically.
@@ -165,8 +166,14 @@ async function nvidiaLive() {
   if (AI_PROVIDER !== 'nvidia' || !NVIDIA_API_KEY) return null;
   if (Date.now() - nvidiaLiveCache.at < 20 * 60e3) return nvidiaLiveCache.ids;
   nvidiaLiveCache.at = Date.now();
+  // Already have a list? Use it right now and refresh it in the background so chats never wait for the check.
+  if (nvidiaLiveCache.ids) { nvidiaLiveRefresh(); return nvidiaLiveCache.ids; }
+  await nvidiaLiveRefresh();
+  return nvidiaLiveCache.ids;
+}
+async function nvidiaLiveRefresh() {
   try {
-    const r = await fetch(NVIDIA_API_BASE_URL + '/models', { headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY }, signal: AbortSignal.timeout(8000) });
+    const r = await fetch(NVIDIA_API_BASE_URL + '/models', { headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY }, signal: AbortSignal.timeout(3500) });
     if (r.ok) { const j = await r.json(); const ids = (j.data || []).map(x => x && x.id).filter(Boolean); if (ids.length > 20) { nvidiaLiveCache.ids = new Set(ids); console.log(`[NVIDIA] ${ids.length} models listed for this key`); console.log('[NVIDIA] coder candidates live now: ' + (NVIDIA_DEFAULTS.coder.filter(n => nvidiaLiveCache.ids.has(n)).join(', ') || 'none') + ' | other code-capable: ' + ids.filter(id => /coder|devstral|deepseek|qwen|kimi|gpt-oss|glm|minimax/i.test(id)).slice(0, 12).join(', ')); } }
   } catch (_) { /* keep the old list or none */ }
   return nvidiaLiveCache.ids;
@@ -1910,7 +1917,7 @@ async function handleChat(req, res, body) {
           const rest = outgoing.filter(m => m.role !== 'system').map(m => ({ ...m }));
           const fi = rest.findIndex(m => m.role === 'user');
           if (sys && fi >= 0) rest[fi].content = typeof rest[fi].content === 'string' ? `${sys}\n\n---\n\n${rest[fi].content}` : [{ type: 'text', text: sys + '\n\n---\n\n' }, ...rest[fi].content];
-          const gac = new AbortController(); const gtimer = setTimeout(() => gac.abort(), 15000); // must start answering within 15 s
+          const gac = new AbortController(); const gtimer = setTimeout(() => gac.abort(), FIRST_REPLY_MS); // must start answering in time
           try {
             upstream = await fetch(`${GEMINI_BASE_URL}/chat/completions`, {
               method: 'POST',
@@ -1979,12 +1986,22 @@ async function handleChat(req, res, body) {
           }
           break;
         }
-        upstream = await fetch(`${AI_BASE_URL}/chat/completions`, {
-          method: 'POST',
-          signal: upstreamAbort.signal,
-          headers: { Authorization: `Bearer ${AI_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: usedName, messages: outgoing, stream: true })
-        });
+        const lastOne = name === candidates[candidates.length - 1];
+        const nac = new AbortController(); const ntimer = lastOne ? null : setTimeout(() => nac.abort(), FIRST_REPLY_MS);
+        try {
+          upstream = await fetch(`${AI_BASE_URL}/chat/completions`, {
+            method: 'POST',
+            signal: AbortSignal.any([upstreamAbort.signal, nac.signal]),
+            headers: { Authorization: `Bearer ${AI_KEY}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: usedName, messages: outgoing, stream: true })
+          });
+        } catch (e) {
+          if (ntimer) clearTimeout(ntimer);
+          if (upstreamAbort.signal.aborted || lastOne) throw e;
+          console.warn('[AI_MODEL_FALLBACK]', JSON.stringify({ requestId, failedModel: name, status: 0, nextModel: candidates[candidates.indexOf(name) + 1], reason: 'no answer within ' + FIRST_REPLY_MS + ' ms' }));
+          continue;
+        }
+        if (ntimer) clearTimeout(ntimer);
         requestContext.upstreamStatus = upstream.status;
         // Try configured alternatives for missing models and common vision incompatibilities.
         // Some providers return 403 during staged model rollouts. Retry only when the response
