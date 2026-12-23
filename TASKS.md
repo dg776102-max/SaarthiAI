@@ -19,7 +19,7 @@ Mark done with the commit id. Never commit secrets.
 - [x] Deep Research mode — Manus — server.js, Saarthi_AI.html — done in 0e45a3e
 - [x] Fact-check button — Manus — server.js, Saarthi_AI.html — done in b66ed8a
 - [x] Math rendering (KaTeX, client-side, lazy CDN load; \( \), \[ \], $$ $$) — Claude. Solver prompt still open
-- [ ] Self-correct on failure (retry with next model)
+- [x] Self-correct on failure — already built in server.js (AI_MODEL_FALLBACK tries the next model on 400/403/404/410/rollout errors)
 - [x] Memory manager (hub tile, edits settings.memory lines) — Claude
 - [x] Personas (hub tile + persona pill; sent via settings.memory) — Claude
 - [x] Diagram maker, website preview + zip, document-less tools (client-side) — Claude
