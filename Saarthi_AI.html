@@ -2103,4 +2103,22 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
   new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(scan,500)}).observe(chat,{childList:true,subtree:true,characterData:true});
 })();
 </script>
+<script>
+/* hub 2: Presentation maker + Math solver (they send a ready prompt to the chat) */
+(function(){
+  if(!window.__hubTool)return;
+  const $=id=>document.getElementById(id);
+  function ask(prompt){const x=$('toolX');if(x)x.click();const h=$('hubSheet');if(h)h.classList.add('hide');const q=$('q');if(!q)return;q.value=prompt;q.dispatchEvent(new Event('input',{bubbles:true}));if(typeof send==='function')send()}
+  window.__hubTool('📊','Presentation maker','Topic → slides → PowerPoint',box=>{
+    box.innerHTML='<label>Topic</label><input id="ppT" placeholder="e.g. Solar energy in India"><label>Audience</label><input id="ppA" placeholder="e.g. school class, investors"><label>Slides</label><input id="ppN" type="number" min="4" max="20" value="8"><div class="row"><button class="pb" id="ppGo">Make slides</button></div><div class="tnote" style="margin-top:8px;font-size:12px;opacity:.7">When the answer appears, tap <b>PowerPoint</b> under it to download the .pptx.</div>';
+    $('ppGo').onclick=()=>{const t=$('ppT').value.trim();if(!t){$('ppT').focus();return}const n=Math.max(4,Math.min(20,+$('ppN').value||8));const a=$('ppA').value.trim();
+      ask('Make a '+n+'-slide presentation about: '+t+(a?'\nAudience: '+a:'')+'\nFormat it in Markdown: one "## " heading per slide (first slide is the title slide), then 3-5 short bullet points per slide, no long paragraphs. Finish with a "Key takeaways" slide.')};
+  });
+  window.__hubTool('🧮','Math solver','Step-by-step with formulas',box=>{
+    box.innerHTML='<label>Problem</label><textarea id="msP" placeholder="e.g. Solve 2x² − 5x + 3 = 0"></textarea><div class="row"><button class="pb" id="msGo">Solve step by step</button></div>';
+    $('msGo').onclick=()=>{const t=$('msP').value.trim();if(!t){$('msP').focus();return}
+      ask('Solve this step by step. Show each step on its own line with a short reason, write formulas in LaTeX using \\( ... \\) for inline and \\[ ... \\] for display, then check the answer by substituting back, and give the final answer clearly.\n\nProblem: '+t)};
+  });
+})();
+</script>
 </body></html>
