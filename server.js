@@ -160,7 +160,7 @@ const NVIDIA_DEFAULTS = {
   smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3.1-pro', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'minimaxai/minimax-m3.1-flash'],
   deep: ['moonshotai/kimi-k3.1-pro', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
   // Coder: Gemma (Google AI Studio) is tried before all of these when GEMINI_API_KEY is set.
-  coder: ['moonshotai/kimi-k3.1-pro', 'poolside/laguna-xs-2.1', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'qwen/qwen3-coder-480b-a35b-instruct', 'mistralai/devstral-2-123b-instruct-2512', 'deepseek-ai/deepseek-v3.2', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
+  coder: ['poolside/laguna-xs-2.1', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'moonshotai/kimi-k3.1-pro', 'minimaxai/minimax-m3.1-flash', 'qwen/qwen3-coder-480b-a35b-instruct', 'mistralai/devstral-2-123b-instruct-2512', 'deepseek-ai/deepseek-v3.2', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
@@ -181,8 +181,9 @@ async function probeModels() {
   const ask = async (label, url, key, model) => {
     const t0 = Date.now();
     try {
-      const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(20000), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Say OK' }], max_tokens: 8, stream: false }) });
-      console.log('[MODEL_PROBE]', label, model, r.ok ? 'OK' : 'HTTP ' + r.status, (Date.now() - t0) + 'ms');
+      const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Say OK' }], max_tokens: 64, stream: false }) });
+      let why = ''; if (!r.ok) { try { why = redactSecrets((await r.text()).replace(/\s+/g, ' ').slice(0, 200)); } catch (_) {} }
+      console.log('[MODEL_PROBE]', label, model, r.ok ? 'OK' : 'HTTP ' + r.status, (Date.now() - t0) + 'ms', why);
     } catch (e) { console.log('[MODEL_PROBE]', label, model, 'FAILED', String(e && e.message || e).slice(0, 60), (Date.now() - t0) + 'ms'); }
   };
   if (GEMINI_API_KEY) GEMINI_CODER_MODELS.forEach(m => jobs.push(ask('google', GEMINI_BASE_URL, GEMINI_API_KEY, m)));
