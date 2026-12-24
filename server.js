@@ -167,7 +167,7 @@ const NVIDIA_DEFAULTS = {
   smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3.1-pro', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'minimaxai/minimax-m3.1-flash'],
   deep: ['moonshotai/kimi-k3.1-pro', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
   // Coder: Gemma (Google AI Studio) is tried before all of these when GEMINI_API_KEY is set.
-  coder: ['poolside/laguna-xs-2.1', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'moonshotai/kimi-k3.1-pro', 'minimaxai/minimax-m3.1-flash', 'qwen/qwen3-coder-480b-a35b-instruct', 'mistralai/devstral-2-123b-instruct-2512', 'deepseek-ai/deepseek-v3.2', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
+  coder: ['moonshotai/kimi-k3.1-pro', 'poolside/laguna-xs-2.1', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'qwen/qwen3-coder-480b-a35b-instruct', 'mistralai/devstral-2-123b-instruct-2512', 'deepseek-ai/deepseek-v3.2', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
@@ -1898,8 +1898,8 @@ async function handleChat(req, res, body) {
     if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
       
       const g = GEMINI_CODER_MODELS.map(m => GAI + m);
-      // Coder runs on Google models only (no NVIDIA fallback). Set CODER_NVIDIA_FALLBACK=true to add NVIDIA models after them.
-      candidates = process.env.CODER_NVIDIA_FALLBACK === 'true' ? [...g, ...candidates] : g;
+      // Coder: NVIDIA models first (Kimi, Laguna, MiniMax, Nemotron...), Google (Gemini, Gemma) only as the fallback.
+      candidates = [...candidates, ...g];
     }
     if (!candidates.length) throw Object.assign(new Error('No vision model is configured. Set AI_MODEL_VISION to a vision-capable Ollama model ID.'), { vision: true, upstreamStatus: 400, modelNames: [] });
     // Team mode: several models draft in parallel (planner / terminal / fast implementer / Google), then the lead model merges them.
