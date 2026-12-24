@@ -147,7 +147,7 @@ const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 // Saarthi Coder: Gemma via Google AI Studio first (key only from the GEMINI_API_KEY env var), NVIDIA models as fallback.
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemini-3.5-flash-lite,gemma-4-31b-it').split(',').map(s => s.trim()).filter(Boolean);
+const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
 const GEMINI_BASE_URL = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '');
 const GAI = 'gai:';
 // A model that just failed or stayed silent is skipped for 10 minutes so later chats do not wait for it again.
@@ -163,11 +163,11 @@ const NVIDIA_DEFAULTS = {
   // checked against GET /v1/models for your key (see nvidiaPick), so retired ones are skipped automatically.
   // Strengths: Kimi K3.1 Pro = best overall coding/agentic; Laguna XS 2.1 = terminal + agentic coding;
   // MiniMax M3.1 Flash = fast coding agents/tool use; Nemotron 3.5 Super VL = reasoning + multimodal.
-  fast: ['nvidia/nemotron-3.5-bolt-e4b', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it', 'z-ai/glm-5-3-flash'],
-  smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'moonshotai/kimi-k3.1-pro', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'minimaxai/minimax-m3.1-flash'],
-  deep: ['moonshotai/kimi-k3.1-pro', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
-  // Coder: Gemma (Google AI Studio) is tried before all of these when GEMINI_API_KEY is set.
-  coder: ['moonshotai/kimi-k3.1-pro', 'poolside/laguna-xs-2.1', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'qwen/qwen3-coder-480b-a35b-instruct', 'mistralai/devstral-2-123b-instruct-2512', 'deepseek-ai/deepseek-v3.2', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it'],
+  fast: ['nvidia/nemotron-3.5-bolt-e4b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it', 'z-ai/glm-5-3-flash'],
+  smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
+  deep: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
+  // Coder: Laguna XS 2.1 only (terminal + agentic coding). Gemini Flash-Lite is the fallback when GEMINI_API_KEY is set.
+  coder: ['poolside/laguna-xs-2.1'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
@@ -211,12 +211,26 @@ async function probeModels() {
   })());
   await Promise.all(jobs);
 }
+
+// Vision model reads the pictures and writes a programmer-friendly description (used by Saarthi Coder, whose model is text-only).
+async function describeImagesForCoder(images, userText, signal) {
+  const prompt = 'Describe the attached image(s) for a programmer who cannot see them. Transcribe ALL visible text, code and error messages exactly. Then describe the layout, UI elements, diagrams, colors and anything needed to rebuild or fix what is shown. The user asked: ' + String(userText).slice(0, 600);
+  const content = [{ type: 'text', text: prompt }, ...images.slice(0, 4).map(i => ({ type: 'image_url', image_url: { url: i.dataUrl } }))];
+  const tryOne = async (url, key, modelName) => {
+    const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: modelName, messages: [{ role: 'user', content }], max_tokens: 1200, stream: false }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    return String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<(thought|think)>[\s\S]*?<\/\1>/g, '').trim().slice(0, 6000);
+  };
+  if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) { try { const t = await tryOne(NVIDIA_API_BASE_URL, NVIDIA_API_KEY, NVIDIA_DEFAULTS.vision[0]); if (t) return t; } catch (e) { if (signal.aborted) throw e; console.warn('[VISION_BRIDGE]', String(e.message).slice(0, 80)); } }
+  if (GEMINI_API_KEY) { try { return await tryOne(GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_CODER_MODELS[0] || 'gemini-3.5-flash-lite'); } catch (e) { if (signal.aborted) throw e; console.warn('[VISION_BRIDGE]', String(e.message).slice(0, 80)); } }
+  return '';
+}
 // ---- Team mode helpers ----
 const TEAM_ROLES = [
-  ['moonshotai/kimi-k3.1-pro', 'Planner', 'ROLE: PLANNER. Restate the goal, list requirements and edge cases, give the file/function structure and the algorithm, then a complete implementation.'],
-  ['poolside/laguna-xs-2.1', 'Terminal engineer', 'ROLE: TERMINAL/OPS ENGINEER. Focus on exact install, run, build and test commands, environment setup and error handling, plus a working implementation.'],
-  ['minimaxai/minimax-m3.1-flash', 'Fast implementer', 'ROLE: FAST IMPLEMENTER. Give the shortest correct working implementation using only libraries that really exist.'],
-  ['gai:' + (GEMINI_CODER_MODELS[0] || 'gemma-4-31b-it'), 'Second opinion', 'ROLE: REVIEWER. Write your own implementation, then list the pitfalls most likely to break it.']
+  ['poolside/laguna-xs-2.1', 'Terminal engineer', 'ROLE: TERMINAL/OPS ENGINEER. Give exact install, run, build and test commands, environment setup and error handling, plus a complete working implementation.'],
+  ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'Planner', 'ROLE: PLANNER. Restate the goal, list requirements and edge cases, give the file/function structure and the algorithm, then an implementation.'],
+  ['gai:' + (GEMINI_CODER_MODELS[0] || 'gemini-3.5-flash-lite'), 'Second opinion', 'ROLE: REVIEWER. Write your own implementation, then list the pitfalls most likely to break it.']
 ];
 async function teamAsk(name, roleNote, outgoing, signal) {
   const via = name.startsWith(GAI);
@@ -257,11 +271,12 @@ async function nvidiaLiveRefresh() {
   } catch (_) { /* keep the old list or none */ }
   return nvidiaLiveCache.ids;
 }
+const BLOCKED_MODELS = /kimi|minimax/i; // removed on purpose (too slow on the free endpoint)
 async function nvidiaPick(names, { vision = false } = {}) {
   const live = await nvidiaLive();
   if (!live) return names;
   const ok = names.filter(n => live.has(n));
-  const extra = [...live].filter(id => !names.includes(id) && /nemotron|gemma|glm|minimax|kimi|laguna|step|inkling|qwen|mistral|llama|gpt-oss|deepseek/i.test(id) && !/embed|rerank|clip|guard|safety|reward|parse|ocr|tts|asr|whisper|diffusion|flux|image|video|bge|arctic|nv-/i.test(id) && (!vision || /vl|vision|gemma|omni/i.test(id)));
+  const extra = [...live].filter(id => !names.includes(id) && !BLOCKED_MODELS.test(id) && /nemotron|gemma|glm|minimax|kimi|laguna|step|inkling|qwen|mistral|llama|gpt-oss|deepseek/i.test(id) && !/embed|rerank|clip|guard|safety|reward|parse|ocr|tts|asr|whisper|diffusion|flux|image|video|bge|arctic|nv-/i.test(id) && (!vision || /vl|vision|gemma|omni/i.test(id)));
   const out = [...ok, ...extra.slice(0, Math.max(0, 6 - ok.length))];
   if (!out.length) console.warn('[NVIDIA] none of the configured models are live for this key');
   return out.length ? out : names;
@@ -1889,12 +1904,22 @@ async function handleChat(req, res, body) {
     const effort = ['low', 'medium'].includes(body.effort) ? body.effort : '';
     const effortLabel = effort ? effort[0].toUpperCase() + effort.slice(1) : 'Auto';
     task.thought(`Thinking level: ${effortLabel}. I’m organizing your request, checking useful sources and tools, and tailoring the answer to your preferences.`);
+    if (model.coder && images.length && AI_STYLE !== 'ollama') {
+      // Laguna cannot see pictures: a vision model describes them first, then Laguna writes the code from that description.
+      try {
+        task.start('see', 'Looking at your image');
+        const desc = await describeImagesForCoder(images, String(outgoing[outgoing.length - 1].content || ''), upstreamAbort.signal);
+        if (desc) { outgoing[outgoing.length - 1].content += '\n\n[A vision model looked at the attached image(s) for you. What it saw:]\n' + desc; images.length = 0; task.done('see', 'Image understood'); }
+        else task.done('see', 'Could not read the image');
+      } catch (e) { try { task.done('see', 'Could not read the image'); } catch (_) {} }
+    }
     const useVision = images.length > 0;
     const visionTask = useVision || model.id === 'vision';
     requestContext.vision = visionTask;
     const key = visionTask ? 'vision' : model.id;
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
+    if (model.coder && !visionTask) { const only = candidates.filter(n => NVIDIA_DEFAULTS.coder.includes(n)); candidates = only.length ? only : NVIDIA_DEFAULTS.coder.slice(); }
     if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
       
       const g = GEMINI_CODER_MODELS.map(m => GAI + m);
