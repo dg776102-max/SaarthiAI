@@ -164,12 +164,12 @@ const NVIDIA_DEFAULTS = {
   // checked against GET /v1/models for your key (see nvidiaPick), so retired ones are skipped automatically.
   // Strengths: Kimi K3.1 Pro = best overall coding/agentic; Laguna XS 2.1 = terminal + agentic coding;
   // MiniMax M3.1 Flash = fast coding agents/tool use; Nemotron 3.5 Super VL = reasoning + multimodal.
-  fast: ['nvidia/nemotron-3.5-bolt-e4b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-4-31b-it', 'z-ai/glm-5-3-flash'],
-  smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
-  deep: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
+  fast: ['nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-3-12b-it', 'z-ai/glm-5.3-flash', 'nvidia/nemotron-3.5-bolt-e4b', 'google/gemma-3-4b-it'],
+  smart: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'google/gemma-3-12b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
+  deep: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-3-12b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
   // Coder: Laguna XS 2.1 only (terminal + agentic coding). Gemini Flash-Lite is the fallback when GEMINI_API_KEY is set.
   coder: ['poolside/laguna-xs-2.1'],
-  vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it']
+  vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-3-12b-it', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
 let nvidiaLiveCache = { at: 0, ids: null };
