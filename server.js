@@ -192,6 +192,11 @@ async function probeModels() {
     const live = await nvidiaLive().catch(() => null);
     names.forEach(n => { if (!live || live.has(n)) jobs.push(ask('nvidia', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, n)); else console.log('[MODEL_PROBE] nvidia', n, 'NOT AVAILABLE for this key'); });
   }
+  if (process.env.IMAGE_PROBE !== 'false' && NVIDIA_API_KEY) jobs.push((async () => {
+    const t0 = Date.now();
+    try { const o = await require('./nvidia-image').generate({ prompt: 'a red apple on a table', log: m => console.log('[MODEL_PROBE] image', redactSecrets(String(m)).slice(0, 260)) }); console.log('[MODEL_PROBE] image OK via', o.model, (Date.now() - t0) + 'ms'); }
+    catch (e) { console.log('[MODEL_PROBE] image FAILED', redactSecrets(String(e && e.message || e)).slice(0, 200)); }
+  })());
   await Promise.all(jobs);
 }
 // ---- Team mode helpers ----

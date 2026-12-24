@@ -42,9 +42,9 @@ function imageDimensions(buffer) {
 // NVIDIA retires hosted models from time to time (HTTP 410/404), so several are tried in order.
 const BASE = 'https://ai.api.nvidia.com/v1/genai/';
 const ENDPOINTS = [
+  { url: BASE + 'black-forest-labs/flux.1-schnell', kind: 'flux', steps: 4 },
   { url: BASE + 'black-forest-labs/flux.2-klein-4b', kind: 'klein', steps: 4 },
   { url: BASE + 'black-forest-labs/flux.1-dev', kind: 'flux', steps: 30 },
-  { url: BASE + 'black-forest-labs/flux.1-schnell', kind: 'flux', steps: 4 },
   { url: BASE + 'stabilityai/stable-diffusion-3-5-large', kind: 'sd3', steps: 40 },
   { url: BASE + 'stabilityai/stable-diffusion-3-medium', kind: 'sd3', steps: 28 }
 ];
