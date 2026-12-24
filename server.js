@@ -147,7 +147,7 @@ const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 // Saarthi Coder: Gemma via Google AI Studio first (key only from the GEMINI_API_KEY env var), NVIDIA models as fallback.
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_CODER_MODEL = process.env.GEMINI_CODER_MODEL || 'gemma-4-31b-it';
+const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemma-4-31b-it,gemini-2.5-flash,gemini-2.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
 const GEMINI_BASE_URL = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '');
 const GAI = 'gai:';
 const FIRST_REPLY_MS = Number(process.env.FIRST_REPLY_MS) || 6000; // a model that has not started answering after this long is skipped
@@ -173,6 +173,64 @@ async function nvidiaLive() {
   if (nvidiaLiveCache.ids) { nvidiaLiveRefresh(); return nvidiaLiveCache.ids; }
   await nvidiaLiveRefresh();
   return nvidiaLiveCache.ids;
+}
+
+// One tiny test message to every important model at startup, so the Render log shows which ones really answer for your keys.
+async function probeModels() {
+  const jobs = [];
+  const ask = async (label, url, key, model) => {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(20000), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Say OK' }], max_tokens: 8, stream: false }) });
+      console.log('[MODEL_PROBE]', label, model, r.ok ? 'OK' : 'HTTP ' + r.status, (Date.now() - t0) + 'ms');
+    } catch (e) { console.log('[MODEL_PROBE]', label, model, 'FAILED', String(e && e.message || e).slice(0, 60), (Date.now() - t0) + 'ms'); }
+  };
+  if (GEMINI_API_KEY) GEMINI_CODER_MODELS.forEach(m => jobs.push(ask('google', GEMINI_BASE_URL, GEMINI_API_KEY, m)));
+  if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
+    const names = new Set([...NVIDIA_DEFAULTS.coder, ...NVIDIA_DEFAULTS.smart, ...NVIDIA_DEFAULTS.fast, ...NVIDIA_DEFAULTS.deep].filter(n => !n.startsWith(GAI)));
+    const live = await nvidiaLive().catch(() => null);
+    names.forEach(n => { if (!live || live.has(n)) jobs.push(ask('nvidia', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, n)); else console.log('[MODEL_PROBE] nvidia', n, 'NOT AVAILABLE for this key'); });
+  }
+  await Promise.all(jobs);
+}
+// ---- Team mode helpers ----
+const TEAM_ROLES = [
+  ['moonshotai/kimi-k3.1-pro', 'Planner', 'ROLE: PLANNER. Restate the goal, list requirements and edge cases, give the file/function structure and the algorithm, then a complete implementation.'],
+  ['poolside/laguna-xs-2.1', 'Terminal engineer', 'ROLE: TERMINAL/OPS ENGINEER. Focus on exact install, run, build and test commands, environment setup and error handling, plus a working implementation.'],
+  ['minimaxai/minimax-m3.1-flash', 'Fast implementer', 'ROLE: FAST IMPLEMENTER. Give the shortest correct working implementation using only libraries that really exist.'],
+  ['gai:' + (GEMINI_CODER_MODELS[0] || 'gemma-4-31b-it'), 'Second opinion', 'ROLE: REVIEWER. Write your own implementation, then list the pitfalls most likely to break it.']
+];
+async function teamAsk(name, roleNote, outgoing, signal) {
+  const via = name.startsWith(GAI);
+  const msgs = outgoing.map(m => ({ ...m }));
+  msgs[0] = { role: 'system', content: String(outgoing[0].content).slice(0, 6000) + '\n\n' + roleNote + ' Keep it under 900 words.' };
+  let body = msgs;
+  if (via) { // Gemma takes no system role
+    const sys = msgs[0].content; const rest = msgs.slice(1); const fi = rest.findIndex(m => m.role === 'user');
+    if (fi >= 0 && typeof rest[fi].content === 'string') rest[fi] = { ...rest[fi], content: sys + '\n\n---\n\n' + rest[fi].content };
+    body = rest;
+  }
+  const r = await fetch((via ? GEMINI_BASE_URL : NVIDIA_API_BASE_URL) + '/chat/completions', {
+    method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+    headers: { Authorization: 'Bearer ' + (via ? GEMINI_API_KEY : NVIDIA_API_KEY), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: via ? name.slice(GAI.length) : name, messages: body, stream: false, max_tokens: 1800 })
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  return String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<(thought|think)>[\s\S]*?<\/\1>/g, '').trim();
+}
+async function teamDrafts(outgoing, { nvidiaOk, signal }) {
+  const live = nvidiaOk ? await nvidiaLive().catch(() => null) : null;
+  const roles = TEAM_ROLES.filter(([n]) => n.startsWith(GAI) ? !!GEMINI_API_KEY : (nvidiaOk && (!live || live.has(n))));
+  const out = [];
+  await Promise.race([
+    Promise.all(roles.map(async ([name, role, note]) => {
+      try { const text = await teamAsk(name, note, outgoing, signal); if (text) out.push({ role, text: text.slice(0, 3500) }); }
+      catch (e) { console.warn('[TEAM]', name, String(e && e.message || e).slice(0, 80)); }
+    })),
+    new Promise(ok => setTimeout(ok, 21000))
+  ]);
+  return out.slice(0, 4);
 }
 async function nvidiaLiveRefresh() {
   try {
@@ -1819,8 +1877,26 @@ async function handleChat(req, res, body) {
     const key = visionTask ? 'vision' : model.id;
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
-    if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') candidates = [GAI + GEMINI_CODER_MODEL, ...candidates];
+    if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
+      // Google models lead; if they fail, NVIDIA models follow; the best Google model is also kept as the very last resort.
+      const g = GEMINI_CODER_MODELS.map(m => GAI + m);
+      candidates = [...g.slice(0, 1), ...candidates, ...g.slice(1)];
+    }
     if (!candidates.length) throw Object.assign(new Error('No vision model is configured. Set AI_MODEL_VISION to a vision-capable Ollama model ID.'), { vision: true, upstreamStatus: 400, modelNames: [] });
+    // Team mode: several models draft in parallel (planner / terminal / fast implementer / Google), then the lead model merges them.
+    if (body.team === true && model.coder && !visionTask && AI_STYLE !== 'ollama') {
+      try {
+        task.start('team', 'A team of models is working on this together');
+        const drafts = await teamDrafts(outgoing, { nvidiaOk: AI_PROVIDER === 'nvidia', signal: upstreamAbort.signal });
+        task.done('team', drafts.length + ' teammate draft' + (drafts.length === 1 ? '' : 's') + ' ready');
+        if (drafts.length) {
+          const brief = '\n\nTEAM DRAFTS (written in parallel by teammates with different strengths; they may contain mistakes):\n' +
+            drafts.map((d, i) => `--- Draft ${i + 1} (${d.role}) ---\n${d.text}`).join('\n\n') +
+            '\n\nYou are the lead. Merge the best ideas into ONE final answer. Check every draft for bugs, wrong imports, invented libraries and missing pieces, fix them, and give a complete, runnable result. Do not mention drafts or teammates.';
+          outgoing[outgoing.length - 1].content += brief;
+        }
+      } catch (e) { console.warn('[TEAM]', String(e && e.message || e).slice(0, 120)); try { task.done('team', 'Team step skipped'); } catch (_) {} }
+    }
     const known = workingModel.get(key);
     if (known && candidates.includes(known)) candidates = [known, ...candidates.filter(n => n !== known)];
 
@@ -2943,6 +3019,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
+  if (process.env.MODEL_PROBE !== 'false') setTimeout(() => probeModels().catch(() => {}), 15000);
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');

@@ -1562,7 +1562,7 @@ async function send(){
     if(hist[k].role==='user'&&hist[k].sentImages&&hist[k].sentImages.length){sendImages=hist[k].sentImages;break}
    }
   }
-  const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,factCheck:factCheck,deepResearch:deepResearch,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:(window.__withPersona?window.__withPersona(settings.memory):settings.memory),saveHistory:settings.saveHistory}};
+  const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,team:(window.__teamOn?window.__teamOn():false),factCheck:factCheck,deepResearch:deepResearch,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:(window.__withPersona?window.__withPersona(settings.memory):settings.memory),saveHistory:settings.saveHistory}};
   const response=await fetch('/api/chat',{method:'POST',signal:activeCtrl.signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(payload)});
   if(!response.ok){let message='AI request failed.';try{const data=await response.json();message=data.error||message;if(user&&Number.isFinite(data.pointsRemaining)){user.pointsRemaining=data.pointsRemaining;user.pointsUsed=data.pointsUsed;user.pointsTotal=data.pointsTotal||800000;updateLimit()}}catch(_){}throw new Error(message)}
   if(!response.body)throw new Error('Streaming is not supported by this connection.');
@@ -2278,6 +2278,19 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
         else{const d=await PDFDocument.load(await fs[0].arrayBuffer(),{ignoreEncryption:true});const out=await d.save({useObjectStreams:true});const b=new Blob([out],{type:'application/pdf'});
           save(b,'compressed.pdf');S('Before '+(fs[0].size/1024).toFixed(0)+' KB → after '+(b.size/1024).toFixed(0)+' KB.'+(b.size>=fs[0].size?' This file could not be made smaller.':''))}
       }catch(e){S('Failed: '+(e.message||e))}};
+  });
+})();
+</script>
+<script>
+/* Team mode: Coder asks several models at once, then merges the best answer */
+(function(){
+  if(!window.__hubTool)return;
+  const g=()=>{try{return localStorage.getItem('sa_team')==='1'}catch(_){return false}};
+  window.__teamOn=()=>g();
+  window.__hubTool('👥','Team mode (Coder)','Several AI models work together',box=>{
+    const draw=()=>{box.innerHTML='<p class="hint" style="margin:0 0 10px">When on, <b>Saarthi Coder</b> asks a planner, a terminal engineer, a fast implementer and a second opinion at the same time, then a lead model merges the best parts and fixes their mistakes. Answers are better but take about 10–25 seconds longer.</p><button class="pb" id="tmT" style="width:100%">'+(g()?'✅ Team mode is ON — tap to turn off':'Turn Team mode ON')+'</button><p class="hint" style="margin-top:10px">Only used with Saarthi Coder. Other models answer as usual.</p>';
+      document.getElementById('tmT').onclick=()=>{try{localStorage.setItem('sa_team',g()?'0':'1')}catch(_){}draw();if(typeof flashTray==='function')flashTray(g()?'Team mode on (Coder)':'Team mode off')}};
+    draw();
   });
 })();
 </script>
