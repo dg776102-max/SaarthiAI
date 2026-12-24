@@ -147,9 +147,16 @@ const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 // Saarthi Coder: Gemma via Google AI Studio first (key only from the GEMINI_API_KEY env var), NVIDIA models as fallback.
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemma-4-31b-it,gemini-2.5-flash,gemini-2.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
+const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemma-4-31b-it,gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
 const GEMINI_BASE_URL = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '');
 const GAI = 'gai:';
+// A model that just failed or stayed silent is skipped for 10 minutes so later chats do not wait for it again.
+const modelCooldown = new Map();
+const _consoleWarn = console.warn;
+console.warn = function (tag, ...rest) {
+  if (tag === '[AI_MODEL_FALLBACK]') { try { const o = JSON.parse(rest[0]); if (o && o.failedModel) modelCooldown.set(o.failedModel, Date.now() + 10 * 60e3); } catch (_) {} }
+  return _consoleWarn.apply(this, [tag, ...rest]);
+};
 const FIRST_REPLY_MS = Number(process.env.FIRST_REPLY_MS) || 6000; // a model that has not started answering after this long is skipped
 const NVIDIA_DEFAULTS = {
   // NVIDIA retires free models often (HTTP 410/404). These are tried in order, and at run time the list is
@@ -1884,9 +1891,9 @@ async function handleChat(req, res, body) {
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
     if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
-      // Google models lead; if they fail, NVIDIA models follow; the best Google model is also kept as the very last resort.
+      // The first two Google models lead (Gemma, then Gemini); if both fail, NVIDIA models follow; any extra Google models are the last resort.
       const g = GEMINI_CODER_MODELS.map(m => GAI + m);
-      candidates = [...g.slice(0, 1), ...candidates, ...g.slice(1)];
+      candidates = [...g.slice(0, 2), ...candidates, ...g.slice(2)];
     }
     if (!candidates.length) throw Object.assign(new Error('No vision model is configured. Set AI_MODEL_VISION to a vision-capable Ollama model ID.'), { vision: true, upstreamStatus: 400, modelNames: [] });
     // Team mode: several models draft in parallel (planner / terminal / fast implementer / Google), then the lead model merges them.
@@ -1903,6 +1910,7 @@ async function handleChat(req, res, body) {
         }
       } catch (e) { console.warn('[TEAM]', String(e && e.message || e).slice(0, 120)); try { task.done('team', 'Team step skipped'); } catch (_) {} }
     }
+    { const fresh = candidates.filter(n => (modelCooldown.get(n) || 0) < Date.now()); if (fresh.length && fresh.length < candidates.length) candidates = fresh; }
     const known = workingModel.get(key);
     if (known && candidates.includes(known)) candidates = [known, ...candidates.filter(n => n !== known)];
 
