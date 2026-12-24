@@ -147,7 +147,7 @@ const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 // Saarthi Coder: Gemma via Google AI Studio first (key only from the GEMINI_API_KEY env var), NVIDIA models as fallback.
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemma-4-31b-it,gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
+const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemini-3.5-flash-lite,gemma-4-31b-it').split(',').map(s => s.trim()).filter(Boolean);
 const GEMINI_BASE_URL = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '');
 const GAI = 'gai:';
 // A model that just failed or stayed silent is skipped for 10 minutes so later chats do not wait for it again.
@@ -203,6 +203,11 @@ async function probeModels() {
     const t0 = Date.now();
     try { const o = await require('./nvidia-image').generate({ prompt: 'a red apple on a table', log: m => console.log('[MODEL_PROBE] image', redactSecrets(String(m)).slice(0, 260)) }); console.log('[MODEL_PROBE] image OK via', o.model, (Date.now() - t0) + 'ms'); }
     catch (e) { console.log('[MODEL_PROBE] image FAILED', redactSecrets(String(e && e.message || e)).slice(0, 200)); }
+  })());
+  if (process.env.IMAGE_PROBE !== 'false' && NVIDIA_API_KEY) jobs.push((async () => {
+    for (const body of [{ prompt: 'a red apple' }, { prompt: 'a red apple', width: 1024, height: 1024, steps: 4, seed: 0 }]) {
+      try { const r = await fetch('https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b', { method: 'POST', signal: AbortSignal.timeout(30000), headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) }); const t = redactSecrets(await r.text()); console.log('[MODEL_PROBE] klein', JSON.stringify(Object.keys(body)), 'HTTP', r.status, t.length > 400 ? t.slice(0, 120) + ' …(' + t.length + ' chars, looks like data)' : t.replace(/\s+/g, ' ')); } catch (e) { console.log('[MODEL_PROBE] klein error', String(e.message).slice(0, 80)); }
+    }
   })());
   await Promise.all(jobs);
 }
