@@ -3131,6 +3131,12 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
   if (process.env.MODEL_PROBE !== 'false') setTimeout(() => probeModels().catch(() => {}), 15000);
+  if (process.env.MODEL_BENCH === 'true' && NVIDIA_API_KEY) setTimeout(async () => {
+    const bench = require('./bench');
+    for (const m of String(process.env.MODEL_BENCH_MODELS || 'poolside/laguna-xs-2.1,qwen/qwen4-35b-a3b,nvidia/nemotron-3.5-super-vl-120b-a12b').split(',').map(s => s.trim()).filter(Boolean))
+      await bench.benchModel({ name: m, url: NVIDIA_API_BASE_URL, key: NVIDIA_API_KEY, runner, log: x => console.log(redactSecrets(x)) });
+    console.log('[BENCH] finished');
+  }, 45000);
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
