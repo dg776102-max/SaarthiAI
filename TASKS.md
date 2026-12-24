@@ -30,3 +30,6 @@ Mark done with the commit id. Never commit secrets.
 - Create & tools hub, share links, backup/restore, Word/Excel/PowerPoint export, voice/music from chat, camera Live mode, icons/offline page, Gmail API verification
 
 - [x] 🛡 Audit button (`POST /api/code/audit`, audit.js): Syntax / Imports / Build / Backend / Frontend / Database / Security (static scan) / Tests as PASS/FAIL/WARN/NOT RUN; Production readiness is always NOT VERIFIED — Claude
+
+- [x] 💻 Terminal agent (POST /api/agent/terminal, terminal-agent.js; Laguna writes bash steps, runner executes, max 8 steps, dangerous commands blocked) — Claude
+- [x] Coder = Laguna XS 2.1 (+Gemini Flash-Lite fallback); vision model describes images for Laguna — Claude

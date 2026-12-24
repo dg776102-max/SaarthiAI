@@ -16,6 +16,7 @@ const nvidiaImage = require('./nvidia-image');
 const imageFetch = require('./image-fetch');
 const coding = require('./coding');
 const audit = require('./audit');
+const tagent = require('./terminal-agent');
 const qwenComfy = require('./qwen-comfy');
 const svgmaker = require('./svgmaker'); // AI-written SVG pictures (sanitised)
 const { promisify } = require('util');
@@ -2856,6 +2857,71 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     // ---- Smarter coding: write tests for the code, run them, and repair the code if a test fails ----
+    if (route === 'POST /api/agent/terminal') {
+      if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
+      if (AGENT_RUN_ALLOW === 'local') {
+        if (!isLocalRequest(req)) return json(res, 403, { error: 'The terminal agent only works from the computer that hosts Saarthi.' });
+      } else {
+        const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
+        if (!who) return json(res, 403, { error: 'Please sign in to use the terminal agent.' });
+        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'The terminal agent is limited to certain accounts.' });
+        if (rateLimited(`tagent:${who}`, 6, 3600000)) return json(res, 429, { error: 'You have used your 6 terminal-agent runs for this hour.' });
+      }
+      if (rateLimited(`tagentip:${clientIp(req)}`, 3, 60000)) return json(res, 429, { error: 'Please wait a moment before starting again.' });
+      const task = String(body.task || '').trim().slice(0, 1500);
+      if (task.length < 5) return json(res, 400, { error: 'Describe the task first.' });
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
+      const emit = o => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch (_) {} };
+      const gone = new AbortController(); res.on('close', () => gone.abort());
+      const ask = async (messages) => {
+        const tries = [];
+        if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'poolside/laguna-xs-2.1']);
+        if (GEMINI_API_KEY) tries.push([GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_CODER_MODELS[0] || 'gemini-3.5-flash-lite']);
+        let lastErr = 'No AI model is configured.';
+        for (const [url, key, name] of tries) {
+          if (gone.signal.aborted) return '';
+          try {
+            const isG = url === GEMINI_BASE_URL;
+            let msgs = messages;
+            if (isG) { const sys = messages[0].content; msgs = messages.slice(1).map(m => ({ ...m })); msgs[0].content = sys + '\n\n---\n\n' + msgs[0].content; }
+            const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.any([gone.signal, AbortSignal.timeout(40000)]), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name, messages: msgs, max_tokens: 1800, stream: false }) });
+            if (!r.ok) { lastErr = 'HTTP ' + r.status; continue; }
+            const j = await r.json();
+            const t = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<(thought|think)>[\s\S]*?<\/\1>/g, '').trim();
+            if (t) return t;
+          } catch (e) { lastErr = String(e && e.message || e).slice(0, 80); }
+        }
+        throw new Error('The coding model did not answer (' + lastErr + ').');
+      };
+      let files = [];
+      const convo = [{ role: 'system', content: tagent.SYSTEM }, { role: 'user', content: 'TASK: ' + task }];
+      const MAX_STEPS = 8;
+      try {
+        for (let step = 1; step <= MAX_STEPS && !gone.signal.aborted; step++) {
+          emit({ step, status: 'thinking' });
+          const reply = await ask(convo);
+          if (!reply) break;
+          const act = tagent.parseStep(reply);
+          if (act.type === 'final') { emit({ final: true, summary: act.summary, steps: step, files: files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 })) }); return res.end(); }
+          emit({ step, thought: act.thought, command: act.command });
+          convo.push({ role: 'assistant', content: reply });
+          const bad = tagent.blocked(act.command);
+          let observation;
+          if (bad) { observation = 'BLOCKED: ' + bad; emit({ step, output: observation, ok: false }); }
+          else {
+            const r = await runner.run({ language: 'bash', code: tagent.restoreScript(files, act.command), timeoutSec: 40 });
+            files = tagent.mergeFiles(files, r.files);
+            const text = redactSecrets(String(r.error && r.exitCode === undefined ? 'Could not run: ' + r.error : (r.stdout || '') + (r.stderr ? '\n[stderr]\n' + r.stderr : '')).trim()).slice(-2500);
+            observation = (r.timedOut ? '[timed out after 40 s]\n' : '') + (text || '(no output)') + '\n[exit code ' + (r.exitCode === undefined ? 'n/a' : r.exitCode) + ']';
+            emit({ step, output: observation, ok: r.exitCode === 0, files: files.map(f => ({ name: f.name, size: f.size })) });
+          }
+          convo.push({ role: 'user', content: 'OUTPUT:\n' + observation + '\n\nContinue with the next step, or reply FINAL: if the task is done and verified.' });
+        }
+        emit({ final: true, summary: 'Stopped after ' + MAX_STEPS + ' steps. Check the log above for what was done and what is left.', steps: MAX_STEPS, files: files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 })) });
+      } catch (e) { emit({ error: String(e && e.message || e).slice(0, 200) }); }
+      return res.end();
+    }
+
     if (route === 'POST /api/code/audit') {
       if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
       if (AGENT_RUN_ALLOW === 'local') {
