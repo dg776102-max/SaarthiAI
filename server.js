@@ -253,7 +253,7 @@ async function teamDrafts(outgoing, { nvidiaOk, signal }) {
 async function nvidiaLiveRefresh() {
   try {
     const r = await fetch(NVIDIA_API_BASE_URL + '/models', { headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY }, signal: AbortSignal.timeout(3500) });
-    if (r.ok) { const j = await r.json(); const ids = (j.data || []).map(x => x && x.id).filter(Boolean); if (ids.length > 20) { nvidiaLiveCache.ids = new Set(ids); console.log(`[NVIDIA] ${ids.length} models listed for this key`); console.log('[NVIDIA] coder candidates live now: ' + (NVIDIA_DEFAULTS.coder.filter(n => nvidiaLiveCache.ids.has(n)).join(', ') || 'none') + ' | other code-capable: ' + ids.filter(id => /coder|devstral|deepseek|qwen|kimi|laguna|gpt-oss|glm|minimax/i.test(id)).slice(0, 12).join(', ')); } }
+    if (r.ok) { const j = await r.json(); const ids = (j.data || []).map(x => x && x.id).filter(Boolean); if (ids.length > 20) { nvidiaLiveCache.ids = new Set(ids); console.log(`[NVIDIA] ${ids.length} models listed for this key`); console.log('[NVIDIA] all models for this key: ' + ids.slice().sort().join(', ')); console.log('[NVIDIA] coder candidates live now: ' + (NVIDIA_DEFAULTS.coder.filter(n => nvidiaLiveCache.ids.has(n)).join(', ') || 'none') + ' | other code-capable: ' + ids.filter(id => /coder|devstral|deepseek|qwen|kimi|laguna|gpt-oss|glm|minimax/i.test(id)).slice(0, 12).join(', ')); } }
   } catch (_) { /* keep the old list or none */ }
   return nvidiaLiveCache.ids;
 }
@@ -1896,9 +1896,10 @@ async function handleChat(req, res, body) {
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
     if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
-      // The first two Google models lead (Gemma, then Gemini); if both fail, NVIDIA models follow; any extra Google models are the last resort.
+      
       const g = GEMINI_CODER_MODELS.map(m => GAI + m);
-      candidates = [...g.slice(0, 2), ...candidates, ...g.slice(2)];
+      // Coder runs on Google models only (no NVIDIA fallback). Set CODER_NVIDIA_FALLBACK=true to add NVIDIA models after them.
+      candidates = process.env.CODER_NVIDIA_FALLBACK === 'true' ? [...g, ...candidates] : g;
     }
     if (!candidates.length) throw Object.assign(new Error('No vision model is configured. Set AI_MODEL_VISION to a vision-capable Ollama model ID.'), { vision: true, upstreamStatus: 400, modelNames: [] });
     // Team mode: several models draft in parallel (planner / terminal / fast implementer / Google), then the lead model merges them.
