@@ -3156,6 +3156,7 @@ server.listen(PORT, () => {
     await Promise.all(['deepseek/deepseek-v4-pro', 'deepseek/deepseek-v4-flash'].map(m => bench.benchModel({ name: m, url, key, runner, log })));
     log('[BENCH] orca finished');
   }, 20000);
+  if (process.env.VIDEO_PROBE === 'true' && NVIDIA_API_KEY) setTimeout(() => require('./nvidia-video').probe({ key: NVIDIA_API_KEY, log: x => console.log(redactSecrets(x)) }).catch(e => console.log('[VIDEO_PROBE] ' + e.message)), 30000);
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
