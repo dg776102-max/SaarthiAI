@@ -3149,6 +3149,13 @@ server.listen(PORT, () => {
     await Promise.all(list.map(m => bench.benchModel({ name: m, url: NVIDIA_API_BASE_URL, key: NVIDIA_API_KEY, runner, log })));
     log('[BENCH] finished');
   }, 45000);
+  if (process.env.MODEL_BENCH_ORCA === 'true' && process.env.ORCAROUTER_API_KEY) setTimeout(async () => { // test only: DeepSeek V4 via OrcaRouter
+    const bench = require('./bench'); const log = x => console.log(redactSecrets(x));
+    const url = process.env.ORCAROUTER_BASE_URL || 'https://api.orcarouter.ai/v1', key = process.env.ORCAROUTER_API_KEY;
+    try { const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(40000), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'deepseek/deepseek-v4-flash', messages: [{ role: 'user', content: 'Say OK' }], max_tokens: 8 }) }); log('[BENCH] orca access HTTP ' + r.status + ' ' + (await r.text()).replace(/\s+/g, ' ').slice(0, 200)); } catch (e) { log('[BENCH] orca access ' + String(e.message).slice(0, 80)); }
+    await Promise.all(['deepseek/deepseek-v4-pro', 'deepseek/deepseek-v4-flash'].map(m => bench.benchModel({ name: m, url, key, runner, log })));
+    log('[BENCH] orca finished');
+  }, 20000);
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
