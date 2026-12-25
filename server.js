@@ -214,6 +214,8 @@ async function probeModels() {
 }
 
 // Vision model reads the pictures and writes a programmer-friendly description (used by Saarthi Coder, whose model is text-only).
+// Qwen4 35B describes images first (then the vision models) and hands the description to Laguna.
+const VISION_BRIDGE_MODELS = ['qwen/qwen4-35b-a3b', ...NVIDIA_DEFAULTS.vision];
 async function describeImagesForCoder(images, userText, signal) {
   const prompt = 'Describe the attached image(s) for a programmer who cannot see them. Transcribe ALL visible text, code and error messages exactly. Then describe the layout, UI elements, diagrams, colors and anything needed to rebuild or fix what is shown. The user asked: ' + String(userText).slice(0, 600);
   const content = [{ type: 'text', text: prompt }, ...images.slice(0, 4).map(i => ({ type: 'image_url', image_url: { url: i.dataUrl } }))];
@@ -223,7 +225,7 @@ async function describeImagesForCoder(images, userText, signal) {
     const j = await r.json();
     return String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<(thought|think)>[\s\S]*?<\/\1>/g, '').trim().slice(0, 6000);
   };
-  if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) { try { const t = await tryOne(NVIDIA_API_BASE_URL, NVIDIA_API_KEY, NVIDIA_DEFAULTS.vision[0]); if (t) return t; } catch (e) { if (signal.aborted) throw e; console.warn('[VISION_BRIDGE]', String(e.message).slice(0, 80)); } }
+  if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) for (const vm of VISION_BRIDGE_MODELS) { try { const t = await tryOne(NVIDIA_API_BASE_URL, NVIDIA_API_KEY, vm); if (t) return t; } catch (e) { if (signal.aborted) throw e; console.warn('[VISION_BRIDGE]', vm, String(e.message).slice(0, 80)); } }
   if (GEMINI_API_KEY) { try { return await tryOne(GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_CODER_MODELS[0] || 'gemini-3.5-flash-lite'); } catch (e) { if (signal.aborted) throw e; console.warn('[VISION_BRIDGE]', String(e.message).slice(0, 80)); } }
   return '';
 }
@@ -3131,6 +3133,13 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
   if (process.env.MODEL_PROBE !== 'false') setTimeout(() => probeModels().catch(() => {}), 15000);
+  if (process.env.MODEL_PROBE !== 'false' && NVIDIA_API_KEY) setTimeout(async () => { // can Qwen4 really see? tiny red square test
+    try {
+      const red = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFTEMLQkAbJTfEQ1FGh8AAAAASUVORK5CYII=';
+      const r = await fetch(NVIDIA_API_BASE_URL + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(30000), headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'qwen/qwen4-35b-a3b', messages: [{ role: 'user', content: [{ type: 'text', text: 'What single colour is this image? One word.' }, { type: 'image_url', image_url: { url: red } }] }], max_tokens: 20, stream: false }) });
+      const t = await r.text(); console.log('[VISION_PROBE] qwen4 HTTP ' + r.status + ' ' + t.replace(/\s+/g, ' ').slice(0, 200));
+    } catch (e) { console.log('[VISION_PROBE] qwen4 ' + String(e.message).slice(0, 80)); }
+  }, 25000);
   if (process.env.MODEL_BENCH === 'true' && NVIDIA_API_KEY) setTimeout(async () => {
     const bench = require('./bench');
     const log = x => console.log(redactSecrets(x));
