@@ -1549,6 +1549,7 @@ async function send(){
  if((!text&&!ready.length&&!carry)||busy||!cur)return;
  if(atts.some(a=>a.status==='loading')){flashTray('Still reading your files…');return}
 	 if(!ready.length&&window.__videoIntent&&window.__videoIntent(text)){q.value='';window.__videoMaker(text);return}
+	 if(!ready.length&&window.__webIntent){const wi=window.__webIntent(text);if(wi){q.value='';window.__webTools(wi.mode,wi.query,wi.url);return}}
 	 if(!text)text=ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
 	 const musicText=ready.some(a=>a.kind==='image')?'':musicTextFromRequest(text);if(musicText&&!voiceTextFromRequest(text)){return sendVoice(text,text.slice(0,500),'music')}
 	 const spokenText=ready.some(a=>a.kind==='image')?'':voiceTextFromRequest(text);if(spokenText){if(spokenText.length>5000){flashTray('Voice text is limited to 5,000 characters per clip.');return}return sendVoice(text,spokenText)}
@@ -2430,7 +2431,7 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  async function waitJob(id,out){for(;;){await new Promise(ok=>setTimeout(ok,3500));const j=await call('/api/tinyfish/job?id='+id);out.textContent='⏳ '+(j.step||'Working…');if(j.status==='error')throw new Error(j.error||'Failed.');if(j.status==='done')return j.result}}
  const fmt=v=>typeof v==='string'?v:JSON.stringify(v,null,2);
  const wait=setInterval(()=>{if(!window.__hubTool)return;clearInterval(wait);
-  window.__hubTool('🌐','Web tools','Research, web agent, read pages',box=>{
+  const render=box=>{
    box.innerHTML='<div class="tnote">Powered by TinyFish. Pick a tool:</div><div class="row"><select id="twM"><option value="research">🔎 Deep research report</option><option value="agent">🤖 Web agent (do a task on a site)</option><option value="read">📄 Read pages (any link, JS sites too)</option></select></div><input id="twU" placeholder="Website link" style="width:100%;box-sizing:border-box;margin-top:6px"><textarea id="twQ" rows="3" placeholder="" style="width:100%;box-sizing:border-box;margin-top:6px"></textarea><div class="row"><button class="pb" id="twGo">Go</button></div><div id="twS" class="tnote"></div><pre id="twO" style="white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow:auto"></pre>';
    const upd=()=>{const m=$('twM').value;$('twU').style.display=m==='research'?'none':'block';$('twU').placeholder=m==='read'?'Link(s), separated by spaces (up to 5)':'Website link (https://…)';$('twQ').style.display=m==='read'?'none':'block';$('twQ').placeholder=m==='research'?'What do you want researched?':'What should the agent do on that site? e.g. find the price of the first product'};
    $('twM').onchange=upd;upd();
@@ -2440,7 +2441,14 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
      else if(m==='agent'){const j=await call('/api/tinyfish/agent',{url:$('twU').value.trim(),goal:$('twQ').value.trim()});const r=await waitJob(j.id,$('twS'));$('twS').textContent='✅ Done';$('twO').textContent=fmt(r.result)}
      else{const j=await call('/api/tinyfish/research',{query:$('twQ').value.trim()});$('twS').textContent='⏳ Researching (this can take a few minutes)…';const r=await waitJob(j.id,$('twS'));$('twS').textContent='✅ Done';$('twO').textContent=fmt(r.report)+(r.citations&&r.citations.length?'\n\nSources:\n'+r.citations.map(c=>'- '+(typeof c==='string'?c:(c.title?c.title+' — ':'')+(c.url||''))).join('\n'):'')}
     }catch(e){$('twS').textContent='⚠️ '+e.message}finally{$('twGo').disabled=false}};
-  })},500);setTimeout(()=>clearInterval(wait),30000);
+  };
+  window.__hubTool('🌐','Web tools','Research, web agent, read pages',render);
+  window.__webTools=(mode,query,url)=>{const old=$('wtOv');if(old)old.remove();const ov=document.createElement('div');ov.id='wtOv';ov.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px';const card=document.createElement('div');card.style.cssText='background:var(--card,#fff);color:var(--tx,#111);border:1px solid var(--bd,#ddd);border-radius:18px;width:min(560px,100%);max-height:92vh;overflow:auto;padding:16px';card.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b>🌐 Web tools</b><button id="wtX" style="border:0;background:none;font-size:20px;color:inherit">✕</button></div><div id="wtB"></div>';ov.appendChild(card);document.body.appendChild(ov);$('wtX').onclick=()=>ov.remove();render($('wtB'));$('twM').value=mode;$('twM').onchange();if(url)$('twU').value=url;if(query)$('twQ').value=query;if((mode==='research'&&query)||(mode==='agent'&&query&&url))$('twGo').click()};
+  window.__webIntent=t=>{let m;
+   if(/\b(?:deep research|research report|in[- ]depth research|detailed research)\b/i.test(t)||/^\s*(?:please\s+)?research\b.{12,}/i.test(t))return{mode:'research',query:t.replace(/^\s*(?:please\s+)?/i,'').slice(0,1000)};
+   if((m=/^\s*(?:please\s+)?(?:go to|open|visit|browse to)\s+(https?:\/\/\S+|(?:www\.)?[a-z0-9-]+\.[a-z]{2,}\S*)\s+(?:and|then|&)\s+(.{6,})$/i.exec(t)))return{mode:'agent',url:/^https?:/i.test(m[1])?m[1]:'https://'+m[1],query:m[2]};
+   return null};
+ },500);setTimeout(()=>clearInterval(wait),30000);
 })();
 </script>
 </body></html>

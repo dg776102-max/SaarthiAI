@@ -809,11 +809,26 @@ async function wikipediaSearch(query) {
   return normalizeResults(pages.map(p => ({ title: p.title, url: p.fullurl, snippet: p.extract })));
 }
 const TINYFISH_KEY = String(process.env.TINYFISH_API_KEY || '').trim();
+// Always-on page reading: TinyFish reads any link (JavaScript sites included); Ollama's reader is the backup.
+function pageReaderFallback() {
+  if (TINYFISH_KEY) return async u => {
+    try { const p = (await require('./tinyfish').fetchPages([u]))[0]; if (p && p.text) return { title: p.title || '', content: p.text, links: [] }; } catch (e) { console.warn('[TinyFish fetch]', String(e.message).slice(0, 100)); }
+    if (ollamaClient.hasKeys) return ollamaClient.webFetch(u);
+    return null;
+  };
+  return ollamaClient.hasKeys ? u => ollamaClient.webFetch(u) : null;
+}
 async function tinyFishSearch(query) { // TinyFish Search API: free up to 12,000 requests/day
   const r = await fetch('https://api.search.tinyfish.ai?query=' + encodeURIComponent(query), { headers: { 'X-API-Key': TINYFISH_KEY, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(`TinyFish returned ${r.status}.`);
   const j = await r.json();
-  return normalizeResults((j.results || []).map(x => ({ title: x.title, url: x.url, snippet: x.snippet })));
+  const rows = (j.results || []).map(x => ({ title: x.title, url: x.url, snippet: x.snippet || '' }));
+  try { // read the top pages too, so answers come from the real page text and not just a search snippet
+    const tf = require('./tinyfish');
+    const pages = await Promise.race([tf.fetchPages(rows.slice(0, 2).map(r => r.url)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 7000))]);
+    for (const p of pages) { const row = rows.find(r => r.url === p.url) || rows[pages.indexOf(p)] || null; if (row && p.text) row.snippet = (row.snippet + ' — PAGE TEXT: ' + p.text.replace(/\s+/g, ' ').slice(0, 1000)).slice(0, 1200); }
+  } catch (_) { /* snippets alone are fine */ }
+  return normalizeResults(rows);
 }
 async function freeWebSearch(query) {
   const providers = [...(TINYFISH_KEY ? [['TinyFish', tinyFishSearch]] : []), ['Google', googleSearch], ['DuckDuckGo', duckDuckGoSearch], ['Wikipedia', wikipediaSearch]];
@@ -1779,7 +1794,7 @@ async function handleChat(req, res, body) {
         streamEvent(res, { status: linkList.length > 1 ? 'Reading the links…' : 'Reading the link…' });
         task.start('links', linkList.map(u => oneLine(u, 70)).join(', '));
         try {
-          reviews = await urlreview.reviewUrls(typedText, { max: 3, extractFile, fallbackFetch: ollamaClient.hasKeys ? u => ollamaClient.webFetch(u) : null });
+          reviews = await urlreview.reviewUrls(typedText, { max: 3, extractFile, fallbackFetch: pageReaderFallback() });
         } catch (e) { console.warn('[link review failed]', redactSecrets(e && e.message)); }
         if (reviews.length) streamEvent(res, { reviews: reviews.map(urlreview.reviewToCard) });
         task.done('links', reviews.length ? `Read ${reviews.length} page${reviews.length > 1 ? 's' : ''} and checked safety` : 'Could not open it', reviews.map(r => `${r.host}: ${r.verdict.label}`));
@@ -1822,7 +1837,7 @@ async function handleChat(req, res, body) {
         const wItems = toWatch.map(c => ({ t: c.title || c.url, s: undefined }));
         task.start('watch', 'Opening each one and reading what is there (captions, caption text)', wItems);
         ytVideos = await youtube.watchVideos(cands, {
-          urlreview, fallbackFetch: ollamaClient.hasKeys ? u => ollamaClient.webFetch(u) : null, maxWatch: toWatch.length, signal: upstreamAbort.signal,
+          urlreview, fallbackFetch: pageReaderFallback(), maxWatch: toWatch.length, signal: upstreamAbort.signal,
           onProgress: (i, v, state) => { wItems[i] = { t: `${v.title || v.url}${state === 'done' ? (v.hasTranscript ? ' (captions read)' : ' (caption/description text only)') : state === 'error' ? ` (${v.note})` : ''}`, s: state }; task.start('watch', 'Opening each one and reading what is there (captions, caption text)', wItems); }
         });
         streamEvent(res, { videos: youtube.videosToCards(ytVideos) });
@@ -1859,7 +1874,7 @@ async function handleChat(req, res, body) {
               const toWatch = candidates.slice(0, 2);
               const watchItems = toWatch.map(c => ({ t: c.title || c.url }));
               task.start('watch', 'Reading available video details and captions', watchItems);
-              ytVideos = await youtube.watchVideos(candidates, { urlreview, fallbackFetch: ollamaClient.hasKeys ? u => ollamaClient.webFetch(u) : null, maxWatch: toWatch.length, signal: upstreamAbort.signal,
+              ytVideos = await youtube.watchVideos(candidates, { urlreview, fallbackFetch: pageReaderFallback(), maxWatch: toWatch.length, signal: upstreamAbort.signal,
                 onProgress: (i, video, state) => { watchItems[i] = { t: `${video.title || video.url}${state === 'done' ? (video.hasTranscript ? ' (captions read)' : ' (description only)') : state === 'error' ? ` (${video.note})` : ''}`, s: state }; task.start('watch', 'Reading available video details and captions', watchItems); }
               });
               streamEvent(res, { videos: youtube.videosToCards(ytVideos) });
@@ -2493,7 +2508,7 @@ const server = http.createServer(async (req, res) => {
       if (!tf.enabled()) return json(res, 503, { error: 'TinyFish is not set up on this server yet.' });
       const email = authEmail(req, body);
       if (!email) return json(res, 401, { error: 'Please sign in to use web tools.' });
-      if (rateLimited(`tf:${email}`, 20, 3600000)) return json(res, 429, { error: 'Too many web-tool requests this hour. Try again later.' });
+      if (rateLimited(`tf:${email}`, 1000, 3600000)) return json(res, 429, { error: 'You reached 1,000 web-tool requests this hour. Try again later.' });
       if (route === 'POST /api/tinyfish/fetch') {
         const urls = (Array.isArray(body.urls) ? body.urls : [body.url]).filter(u => typeof u === 'string' && u.length < 2000);
         try { return json(res, 200, { pages: await tf.fetchPages(urls) }); } catch (e) { return json(res, 502, { error: String(e.message).slice(0, 250) }); }
