@@ -101,4 +101,4 @@ function flush() {
   return inflight;
 }
 
-module.exports = { enabled, restore, push, flush, KEY };
+module.exports = { command, enabled, restore, push, flush, KEY };

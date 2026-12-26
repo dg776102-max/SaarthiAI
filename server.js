@@ -3053,6 +3053,17 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     // ---- Smarter coding: write tests for the code, run them, and repair the code if a test fails ----
+    // Saved terminal files of the signed-in user
+    if (route === 'GET /api/agent/files' || route === 'POST /api/agent/files/clear') {
+      const who = String(authEmail(req, body) || (AGENT_RUN_ALLOW === 'local' && isLocalRequest(req) ? 'local@saarthi' : '')).toLowerCase();
+      if (!who) return json(res, 401, { error: 'Please sign in to see your saved files.' });
+      const ws = require('./workspace');
+      try {
+        if (route === 'GET /api/agent/files') return json(res, 200, { files: await ws.load(who), maxBytes: ws.USER_MAX });
+        await ws.clear(who); return json(res, 200, { ok: true });
+      } catch (e) { console.warn('[workspace]', String(e.message || e).slice(0, 120)); return json(res, 502, { error: 'Saved files are not available right now.' }); }
+    }
+
     if (route === 'POST /api/agent/terminal') {
       if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
       let power = false;
@@ -3093,6 +3104,11 @@ const server = http.createServer(async (req, res) => {
       };
       // One folder per task, so files (and installed packages) stay between steps. Removed when the task ends.
       const workdir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'saarthi-agent-'));
+      const owner = AGENT_RUN_ALLOW === 'local' ? 'local@saarthi' : String(authEmail(req, body) || '').toLowerCase();
+      const ws = require('./workspace');
+      let saved = [], canSave = false;
+      try { saved = await ws.load(owner); ws.restore(workdir, saved); canSave = true; } catch (e) { console.warn('[workspace]', String(e.message || e).slice(0, 120)); }
+      let browses = 0;
       const uploaded = [];
       let total = 0;
       for (const f of (Array.isArray(body.files) ? body.files : []).slice(0, 5)) {
@@ -3103,7 +3119,7 @@ const server = http.createServer(async (req, res) => {
         fs.writeFileSync(path.join(workdir, name), data); uploaded.push(name);
       }
       let files = [];
-      const note = (uploaded.length ? '\nUploaded files in the working directory: ' + uploaded.join(', ') : '') + (power ? '\nThe shell has internet access and you may use pip (pip install --user) and npm install.' : '\nThe shell has NO internet access and you cannot install packages: use the standard library, and the search/read blocks for web information.');
+      const note = (saved.length ? '\nFiles saved from earlier tasks, already in the working directory: ' + saved.map(f => f.name).join(', ').slice(0, 1500) : '') + (uploaded.length ? '\nUploaded files in the working directory: ' + uploaded.join(', ') : '') + (power ? '\nThe shell has internet access and you may use pip (pip install --user) and npm install.' : '\nThe shell has NO internet access and you cannot install packages: use the standard library, and the search/read blocks for web information.');
       const convo = [{ role: 'system', content: tagent.SYSTEM }, { role: 'user', content: 'TASK: ' + task + note }];
       const MAX_STEPS = 25, DEADLINE = Date.now() + 12 * 60000;
       const sendFiles = () => files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 }));
@@ -3114,7 +3130,7 @@ const server = http.createServer(async (req, res) => {
           const reply = await ask(convo);
           if (!reply) break;
           const act = tagent.parseStep(reply);
-          if (act.type === 'final') { emit({ final: true, summary: act.summary, steps: step, files: sendFiles() }); return res.end(); }
+          if (act.type === 'final') { emit({ final: true, summary: act.summary, steps: step, files: sendFiles() }); break; }
           emit({ step, thought: act.thought, command: act.type === 'bash' || act.type === 'run' ? act.command : act.type + ': ' + act.command });
           convo.push({ role: 'assistant', content: reply });
           let observation, ok = false;
@@ -3125,6 +3141,13 @@ const server = http.createServer(async (req, res) => {
             } else if (act.type === 'read') {
               const pages = await require('./tinyfish').fetchPages(act.command.split(/\s+/).slice(0, 3));
               observation = pages.map(p => `## ${p.title || p.url}\n${p.error || p.text.slice(0, 2500)}`).join('\n\n'); ok = true;
+            } else if (act.type === 'browse') {
+              const [link, ...rest] = act.command.split('\n'); const goal = rest.join(' ').trim();
+              const tf = require('./tinyfish');
+              if (!tf.enabled()) observation = 'The browser is not set up on this server.';
+              else if (!/^https?:\/\/\S+$/i.test(link.trim()) || !goal) observation = 'Give a full link on the first line and the goal on the next line.';
+              else if (++browses > 5) observation = 'The browser limit for this task (5) is used up.';
+              else { const r = await tf.runAgent({ url: link.trim(), goal: goal.slice(0, 1000) }, t => emit({ step, status: 'browsing', note: t })); observation = typeof r.result === 'string' ? r.result : JSON.stringify(r.result, null, 1); ok = true; }
             } else {
               const bad = tagent.blocked(act.command);
               if (bad) observation = 'BLOCKED: ' + bad;
@@ -3142,9 +3165,12 @@ const server = http.createServer(async (req, res) => {
           convo.push({ role: 'user', content: 'OUTPUT:\n' + observation + '\n\nContinue with the next step, or reply FINAL: if the task is done and verified.' });
           if (convo.length > 22) convo.splice(2, 2); // keep the task and the recent steps
         }
-        emit({ final: true, summary: 'Stopped after ' + (step - 1) + ' steps. Check the log above for what was done and what is left.', steps: step - 1, files: sendFiles() });
+        if (step > MAX_STEPS || Date.now() >= DEADLINE) emit({ final: true, summary: 'Stopped after ' + (step - 1) + ' steps. Check the log above for what was done and what is left.', steps: step - 1, files: sendFiles() });
       } catch (e) { emit({ error: String(e && e.message || e).slice(0, 200) }); }
-      finally { try { fs.rmSync(workdir, { recursive: true, force: true }); } catch (_) {} }
+      finally {
+        if (canSave) { try { const r = await ws.saveDir(owner, workdir); emit({ saved: r.saved, skipped: r.skipped, full: !!r.full }); } catch (e) { console.warn('[workspace]', String(e.message || e).slice(0, 120)); } }
+        try { fs.rmSync(workdir, { recursive: true, force: true }); } catch (_) {}
+      }
       return res.end();
     }
 

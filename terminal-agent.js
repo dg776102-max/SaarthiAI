@@ -6,8 +6,10 @@ RULES:
   \`\`\`bash   commands to run now
   \`\`\`search one web search query (returns titles, links and page text)
   \`\`\`read   up to 3 web links, one per line (returns the page text)
+  \`\`\`browse first line a web link, next lines what to do there: a real hosted browser clicks, types and reads the site, then returns the result
   FINAL:    a short summary for the user (what you did, how to run it, anything that failed)
-- The working directory is kept for the whole task, so files stay between steps. Use relative paths. The user's uploaded files are already in it.
+- Never use browse to log in, buy, post or send anything, or to enter passwords or personal data.
+- The working directory is kept for the whole task and saved for the user's next task, so files stay. Use relative paths. The user's uploaded files are already in it.
 - python3 and node are available. Use the search and read blocks to get information from the web. Save what you need into files yourself.
 - Never print or read secrets, environment files, /proc, or other users' data. Never use sudo.
 - After writing code, RUN it and check the output. If it fails, read the error, fix the real cause and run again. Do not claim success unless a command output proves it.
@@ -15,7 +17,7 @@ RULES:
 
 function parseStep(text) {
   text = String(text || '').trim();
-  const web = /```(search|read)[ \t]*\n([\s\S]*?)```/.exec(text);
+  const web = /```(search|read|browse)[ \t]*\n([\s\S]*?)```/.exec(text);
   const first = /```(?:bash|sh|shell)?[ \t]*\n/.exec(text);
   if (web && web[2].trim() && (!first || web.index <= first.index)) return { type: web[1], thought: text.slice(0, web.index).trim().slice(0, 300), command: web[2].trim().slice(0, 1000) };
   const fin = /^\s*FINAL:\s*([\s\S]*)$/m.exec(text);
