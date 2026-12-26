@@ -3291,6 +3291,11 @@ server.listen(PORT, () => {
     log('[BENCH] orca finished');
   }, 20000);
   if (process.env.VIDEO_PROBE === 'true' && NVIDIA_API_KEY) setTimeout(() => require('./nvidia-video').probe({ key: NVIDIA_API_KEY, log: x => console.log(redactSecrets(x)) }).catch(e => console.log('[VIDEO_PROBE] ' + e.message)), 30000);
+  if (process.env.AGNES_PROBE === 'true' && process.env.AGNES_API_KEY) setTimeout(async () => { // one short test clip, logs the real API behaviour
+    const av = require('./agnes-video'); const j = av.start({ idea: 'A red ball rolling across a wooden floor, cinematic', seconds: 5, aspect: '16:9', resolution: '480p', nvidia: null });
+    for (let i = 0; i < 100 && !['done', 'error'].includes(j.status); i++) await new Promise(r => setTimeout(r, 6000));
+    console.log('[AGNES_PROBE] ' + j.status + ' ' + (j.error || j.step));
+  }, 20000);
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
