@@ -576,7 +576,7 @@ function validEmail(email) {
 function safeUser(user, email) {
   ensureDailyPoints(user);
   const pointsUsed = Math.max(0, Math.min(DAILY_POINTS_TOTAL, Number(user.dailyPointsUsed) || 0));
-  const out = { email, name: user.name || '', settings: normalizeSettings(user.settings) };
+  const out = { email, name: user.name || '', picture: user.picture || '', settings: normalizeSettings(user.settings) };
   if (POINTS_ENABLED) Object.assign(out, { pointsTotal: DAILY_POINTS_TOTAL, pointsUsed, pointsRemaining: Math.max(0, DAILY_POINTS_TOTAL - pointsUsed), pointsResetTimeZone: DAILY_RESET_TIME_ZONE });
   return out;
 }
@@ -2300,6 +2300,32 @@ async function handleChat(req, res, body) {
 // ---- Email 2-step verification ----------------------------------------------------------------
 // Password OK  ->  a 6-digit code is emailed  ->  the code is entered  ->  session token is issued.
 // Returns { sent: true } or { sent: false, wait: secondsUntilAnotherCodeIsAllowed }; throws if the email fails.
+
+// ---- Google sign-in + password reset ----
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '63685127827-7jkht734m45fc51rr9vbg4fjqevujuo4.apps.googleusercontent.com').trim();
+let googleClient = null;
+async function verifyGoogleIdToken(idToken) {
+  if (!googleClient) { const { OAuth2Client } = require('google-auth-library'); googleClient = new OAuth2Client(GOOGLE_CLIENT_ID); }
+  const ticket = await googleClient.verifyIdToken({ idToken, audience: GOOGLE_CLIENT_ID });
+  const p = ticket.getPayload() || {};
+  if (!p.email || p.email_verified !== true) throw new Error('Google did not confirm this email address.');
+  return { email: String(p.email).toLowerCase(), name: String(p.name || '').slice(0, 80), picture: typeof p.picture === 'string' && /^https:\/\//.test(p.picture) ? p.picture.slice(0, 500) : '' };
+}
+async function sendResetCode(email, user) {
+  const waitMs = user.resetSentAt ? CODE_RESEND_MS - (Date.now() - user.resetSentAt) : 0;
+  if (waitMs > 0) return { sent: false, wait: Math.ceil(waitMs / 1000) };
+  const code = String(crypto.randomInt(100000, 1000000));
+  user.resetHash = crypto.createHash('sha256').update(code).digest('hex');
+  user.resetExpiresAt = Date.now() + CODE_TTL_MS;
+  user.resetAttempts = 0;
+  user.resetSentAt = Date.now();
+  saveDb();
+  try {
+    const sent = await sendEmail(email, 'Reset your Saarthi AI password', `Hello${user.name ? ` ${user.name}` : ''},\n\nYour Saarthi AI password reset code is: ${code}\n\nIt expires in 10 minutes. Never share this code with anyone.\n\nIf you did not ask to reset your password, you can ignore this email.`);
+    if (!sent && process.env.NODE_ENV === 'development') console.log(`[DEV ONLY] Saarthi AI reset code for ${email}: ${code}`);
+  } catch (err) { delete user.resetSentAt; saveDb(); throw err; }
+  return { sent: true };
+}
 async function sendLoginCode(email, user, purpose) {
   const waitMs = user.codeSentAt ? CODE_RESEND_MS - (Date.now() - user.codeSentAt) : 0;
   if (waitMs > 0) return { sent: false, wait: Math.ceil(waitMs / 1000) };
@@ -2574,6 +2600,7 @@ const server = http.createServer(async (req, res) => {
       if (!validEmail(email)) return json(res, 400, { error: 'Enter a valid email address.' });
       if (password.length < 8) return json(res, 400, { error: 'Password must be at least 8 characters long.' });
       if (password.length > 128) return json(res, 400, { error: 'Password must be 128 characters or fewer.' });
+      if (db.users[email] && db.users[email].googleLinked && !db.users[email].passwordHash) return json(res, 409, { error: 'This email is used with Google sign-in. Use "Continue with Google", or "Forgot password" to add a password.' });
       // An account that never finished email verification may be registered again (e.g. after a typo'd code).
       if (db.users[email] && db.users[email].passwordHash && db.users[email].emailVerified !== false) return json(res, 409, { error: 'An account with that email already exists.' });
       const user = db.users[email] || {};
@@ -2634,6 +2661,66 @@ const server = http.createServer(async (req, res) => {
       const token = createSession(email);
       saveDb();
       return json(res, 200, { token, user: safeUser(user, email) });
+    }
+
+    if (route === 'GET /api/auth/config') {
+      return json(res, 200, { googleClientId: GOOGLE_CLIENT_ID, emailCodes: !!TWO_STEP });
+    }
+
+    // Google sign-in / sign-up: the browser sends a Google ID token, which is verified here (signature, audience, expiry).
+    if (route === 'POST /api/auth/google') {
+      const credential = typeof body.credential === 'string' ? body.credential : '';
+      if (!credential || credential.length > 4096) return json(res, 400, { error: 'Missing Google sign-in token.' });
+      let g;
+      try { g = await verifyGoogleIdToken(credential); }
+      catch (err) { console.warn('[google auth]', String(err.message).slice(0, 100)); return json(res, 401, { error: 'Google sign-in could not be verified. Please try again.' }); }
+      let user = db.users[g.email];
+      if (!user) {
+        user = db.users[g.email] = { name: g.name, createdAt: Date.now(), settings: normalizeSettings(undefined), emailVerified: true, googleLinked: true, picture: g.picture };
+      } else {
+        user.googleLinked = true; user.emailVerified = true; // Google already proved this email address
+        if (!user.name && g.name) user.name = g.name;
+        if (g.picture) user.picture = g.picture;
+        delete user.loginCodeHash; delete user.loginCodeExpiresAt; delete user.twoStepUntil;
+      }
+      ensureDailyPoints(user);
+      const token = createSession(g.email);
+      saveDb();
+      return json(res, 200, { token, user: safeUser(user, g.email) });
+    }
+
+    // Forgot password: always answers the same way so nobody can learn which emails have accounts.
+    if (route === 'POST /api/auth/forgot') {
+      const email = normalizeEmail(body.email);
+      if (!validEmail(email)) return json(res, 400, { error: 'Enter a valid email address.' });
+      if (!hasEmail) return json(res, 503, { error: 'Password reset by email is not available because email (SMTP) is not set up on this server.' });
+      if (rateLimited(`forgot:${clientIp(req)}`, 5, 3600000) || rateLimited(`forgot:${email}`, 3, 3600000)) return json(res, 429, { error: 'Too many reset requests. Please try again later.' });
+      const user = db.users[email];
+      if (user) { try { await sendResetCode(email, user); } catch (err) { console.error('[email error]', err.message); } }
+      return json(res, 200, { success: true, message: `If an account exists for ${email}, we sent a 6-digit reset code.` });
+    }
+
+    if (route === 'POST /api/auth/reset') {
+      const email = normalizeEmail(body.email);
+      const code = typeof body.code === 'string' ? body.code.trim() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (password.length < 8) return json(res, 400, { error: 'Password must be at least 8 characters long.' });
+      if (password.length > 128) return json(res, 400, { error: 'Password must be 128 characters or fewer.' });
+      const user = db.users[email];
+      if (!user || !user.resetHash || !user.resetExpiresAt || Date.now() > user.resetExpiresAt) return json(res, 401, { error: 'Invalid or expired code.' });
+      if ((user.resetAttempts || 0) >= CODE_MAX_ATTEMPTS) { delete user.resetHash; delete user.resetExpiresAt; saveDb(); return json(res, 401, { error: 'Too many wrong attempts. Request a new code.' }); }
+      const expected = Buffer.from(user.resetHash, 'hex'), given = crypto.createHash('sha256').update(code).digest();
+      if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) {
+        user.resetAttempts = (user.resetAttempts || 0) + 1; saveDb();
+        return json(res, 401, { error: 'That code is not correct.' });
+      }
+      delete user.resetHash; delete user.resetExpiresAt; delete user.resetAttempts; delete user.resetSentAt;
+      user.passwordHash = await hashPassword(password);
+      user.emailVerified = true; // they proved the email by receiving the code
+      for (const t of Object.keys(db.sessions)) { const se = db.sessions[t]; if ((typeof se === 'string' ? se : se && se.email) === email) delete db.sessions[t]; } // sign out everywhere
+      loginFailures.delete(email);
+      saveDb();
+      return json(res, 200, { success: true, message: 'Password changed. You can log in now.' });
     }
 
     if (route === 'POST /api/auth/logout') {

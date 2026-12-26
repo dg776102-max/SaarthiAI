@@ -640,6 +640,20 @@ header{min-height:0}
    <input id="pw" type="password" placeholder="Password (at least 8 characters)" autocomplete="current-password" minlength="8" maxlength="128">
    <div class="pass-hint" id="passHint" aria-live="polite"></div>
    <button class="pri" id="go">Log in</button>
+   <button type="button" id="forgotLink" style="background:none;border:0;color:var(--ac,#e8871e);margin-top:8px;font-size:13px;cursor:pointer">Forgot password?</button>
+   <div class="auth-hint" id="gOr" style="display:none">or</div>
+   <div id="gBtn" style="display:flex;justify-content:center;min-height:44px"></div>
+  </div>
+  <div id="rbox" class="hide">
+   <div class="note" id="rnote">Enter your email and we will send a 6-digit reset code.</div>
+   <input id="rem" type="email" placeholder="Email address" autocomplete="email" maxlength="254">
+   <button class="pri" id="rsend">Send reset code</button>
+   <div id="rstep2" class="hide">
+    <input id="rcode" inputmode="numeric" maxlength="6" placeholder="6-digit reset code" autocomplete="one-time-code">
+    <input id="rpw" type="password" placeholder="New password (at least 8 characters)" autocomplete="new-password" minlength="8" maxlength="128">
+    <button class="pri" id="rgo">Change password</button>
+   </div>
+   <button id="rback" style="width:100%;margin-top:8px;border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:8px">Back to log in</button>
   </div>
   <div class="err" id="err" role="alert"></div>
   <div id="guestArea">
@@ -768,7 +782,7 @@ const FALLBACK_MODELS=[
 ];
 let MODELS=FALLBACK_MODELS;
 let user=null, token=null, isGuest=false, chats=[], cur=null, busy=false, authMode='login', pendingEmail='', settings={language:'auto',theme:'system',accentColor:DEFAULT_AC,memory:'',saveHistory:true,webSearch:false};
-const err=t=>{$('err').textContent=t||''};
+const err=t=>{$('err').textContent=t||'';$('err').style.color=''};
 const safeId=()=>('chat_'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'_'+Math.random().toString(36).slice(2))).replace(/[^a-zA-Z0-9_-]/g,'_');
 const api=async(path,options={})=>{
  const headers={'Content-Type':'application/json',...(options.headers||{})};
@@ -819,7 +833,7 @@ function voiceTextFromRequest(text){
  if(said)spoken=said[1].trim().replace(/["”']+$/,'');
  return spoken;
 }
-function setMode(m){authMode=m;err();$('passHint').textContent='';$('tl').classList.toggle('on',m==='login');$('ts').classList.toggle('on',m==='signup');$('nm').classList.toggle('hide',m==='login');$('go').textContent=m==='login'?'Log in':'Create account';$('pw').autocomplete=m==='login'?'current-password':'new-password';$('fbox').classList.remove('hide');$('vbox').classList.add('hide');$('guestArea').classList.remove('hide')}
+function setMode(m){authMode=m;err();$('passHint').textContent='';$('tl').classList.toggle('on',m==='login');$('ts').classList.toggle('on',m==='signup');$('nm').classList.toggle('hide',m==='login');$('go').textContent=m==='login'?'Log in':'Create account';$('pw').autocomplete=m==='login'?'current-password':'new-password';$('fbox').classList.remove('hide');$('vbox').classList.add('hide');$('rbox').classList.add('hide');$('guestArea').classList.remove('hide')}
 $('tl').onclick=()=>setMode('login');$('ts').onclick=()=>setMode('signup');
 $('pw').addEventListener('input',()=>{
  const bad=authMode==='signup'&&$('pw').value.length>0&&$('pw').value.length<8;
@@ -855,6 +869,23 @@ $('vgo').onclick=async()=>{
  $('vgo').disabled=true;try{const data=await api('/api/auth/verify',{method:'POST',body:JSON.stringify({email:pendingEmail,code})});token=data.token;store.set('sa_token',token);pendingEmail='';await startAccount(data.user)}catch(e){err(e.message)}finally{$('vgo').disabled=false}
 };
 $('guestBtn').onclick=()=>startGuest();
+// ---- Google sign-in + forgot password ----
+(function(){
+ const show=(id,on)=>$(id).classList.toggle('hide',!on);
+ $('forgotLink').onclick=()=>{err();show('fbox',false);show('guestArea',false);show('rbox',true);$('rem').value=$('em').value;show('rstep2',false);$('rsend').classList.remove('hide');$('rnote').textContent='Enter your email and we will send a 6-digit reset code.'};
+ $('rback').onclick=()=>{err();show('rbox',false);show('fbox',true);show('guestArea',true)};
+ $('rsend').onclick=async()=>{err();const email=$('rem').value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(email))return err('Enter a valid email address.');
+  $('rsend').disabled=true;try{const d=await api('/api/auth/forgot',{method:'POST',body:JSON.stringify({email})});$('rnote').textContent=d.message+' It expires in 10 minutes.';show('rstep2',true);$('rsend').textContent='Send a new code'}catch(e){err(e.message)}finally{$('rsend').disabled=false}};
+ $('rgo').onclick=async()=>{err();const email=$('rem').value.trim().toLowerCase(),code=$('rcode').value.trim(),password=$('rpw').value;
+  if(!/^\d{6}$/.test(code))return err('Enter the 6-digit code.');if(password.length<8)return err('Password must be at least 8 characters.');
+  $('rgo').disabled=true;try{const d=await api('/api/auth/reset',{method:'POST',body:JSON.stringify({email,code,password})});$('rback').click();$('em').value=email;$('pw').value='';err(d.message);$('err').style.color='#2e9e5b'}catch(e){err(e.message)}finally{$('rgo').disabled=false}};
+ async function onGoogle(resp){err();try{const data=await api('/api/auth/google',{method:'POST',body:JSON.stringify({credential:resp.credential})});token=data.token;store.set('sa_token',token);await startAccount(data.user)}catch(e){err(e.message)}}
+ (async()=>{try{const cfg=await api('/api/auth/config');if(!cfg.googleClientId)return;
+  await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+  google.accounts.id.initialize({client_id:cfg.googleClientId,callback:onGoogle,ux_mode:'popup',auto_select:false});
+  google.accounts.id.renderButton($('gBtn'),{theme:'outline',size:'large',width:280,text:'continue_with',shape:'pill'});$('gOr').style.display='block'}catch(_){/* Google blocked or offline: email login still works */}})();
+})();
+
 
 async function startAccount(account){
  isGuest=false;user={...account};settings={...settings,...(account.settings||{})};
