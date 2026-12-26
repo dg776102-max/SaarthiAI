@@ -52,7 +52,23 @@ async function generate({ key, prompt, width = 832, height = 480, seconds = 5, f
   }
   throw lastErr || new Error('video failed');
 }
+async function probe2({ key, log }) {
+  const tries = [
+    ['https://integrate.api.nvidia.com/v1/chat/completions', { model: 'nvidia/cosmos3-nano', messages: [{ role: 'user', content: 'A red ball rolling on a wooden floor' }], max_tokens: 50 }],
+    ['https://integrate.api.nvidia.com/v1/videos', { model: 'nvidia/cosmos3-nano', prompt: 'A red ball rolling on a wooden floor', size: '832x480' }],
+    ['https://integrate.api.nvidia.com/v1/videos/sync', { model: 'nvidia/cosmos3-nano', prompt: 'A red ball rolling on a wooden floor', size: '832x480' }],
+    ['https://ai.api.nvidia.com/v1/genai/nvidia/cosmos3-nano', { prompt: 'A red ball rolling on a wooden floor' }],
+    ['https://ai.api.nvidia.com/v1/cosmos/nvidia/cosmos-3-nano', { messages: [{ role: 'user', content: 'A red ball rolling' }] }],
+    ['https://ai.api.nvidia.com/v1/vlm/nvidia/cosmos3-nano', { messages: [{ role: 'user', content: 'A red ball rolling' }] }]
+  ];
+  for (const [u, b] of tries) {
+    try { const r = await fetch(u, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(b) }); log(`[VIDEO_PROBE2] ${u.replace('https://', '')}: HTTP ${r.status} ${(await r.text()).replace(/[A-Za-z0-9+/=]{200,}/g, '<b64>').replace(/\s+/g, ' ').slice(0, 220)}`); }
+    catch (e) { log(`[VIDEO_PROBE2] ${u}: ${String(e.message).slice(0, 80)}`); }
+  }
+  try { const r = await fetch('https://integrate.api.nvidia.com/v1/models', { headers: { Authorization: 'Bearer ' + key } }); const j = await r.json(); log('[VIDEO_PROBE2] models with cosmos/video: ' + (j.data || []).map(m => m.id).filter(i => /cosmos|video|wan|veo/i.test(i)).join(', ')); } catch (e) { log('[VIDEO_PROBE2] models ' + e.message); }
+}
 async function probe({ key, log }) {
+  await probe2({ key, log });
   for (const s of Object.keys(SHAPES)) {
     const t0 = Date.now();
     try {
