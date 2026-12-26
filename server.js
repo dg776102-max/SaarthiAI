@@ -151,6 +151,11 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
 const GEMINI_BASE_URL = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '');
 const GAI = 'gai:';
+// APInex (free DeepSeek V4 Pro via an OpenAI-compatible gateway): primary for Smart / Deep / Coder when the key is set.
+const APX = 'apx:';
+const APINEX_API_KEY = String(process.env.APINEX_API_KEY || '').trim();
+const APINEX_BASE_URL = String(process.env.APINEX_BASE_URL || 'https://api.apinex.bond/v1').replace(/\/+$/, '');
+const APINEX_MODEL = process.env.APINEX_MODEL || 'free/deepseek-v4-pro-0813';
 // A model that just failed or stayed silent is skipped for 10 minutes so later chats do not wait for it again.
 const modelCooldown = new Map();
 const _consoleWarn = console.warn;
@@ -196,7 +201,7 @@ async function probeModels() {
   };
   if (GEMINI_API_KEY) GEMINI_CODER_MODELS.forEach(m => jobs.push(ask('google', GEMINI_BASE_URL, GEMINI_API_KEY, m)));
   if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
-    const names = new Set([...NVIDIA_DEFAULTS.coder, ...NVIDIA_DEFAULTS.smart, ...NVIDIA_DEFAULTS.fast, ...NVIDIA_DEFAULTS.deep].filter(n => !n.startsWith(GAI)));
+    const names = new Set([...NVIDIA_DEFAULTS.coder, ...NVIDIA_DEFAULTS.smart, ...NVIDIA_DEFAULTS.fast, ...NVIDIA_DEFAULTS.deep].filter(n => !n.startsWith(GAI) && !n.startsWith(APX)));
     const live = await nvidiaLive().catch(() => null);
     names.forEach(n => { if (!live || live.has(n)) jobs.push(ask('nvidia', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, n)); else console.log('[MODEL_PROBE] nvidia', n, 'NOT AVAILABLE for this key'); });
   }
@@ -1923,6 +1928,7 @@ async function handleChat(req, res, body) {
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
     if (model.coder && !visionTask) { const only = candidates.filter(n => NVIDIA_DEFAULTS.coder.includes(n)); candidates = only.length ? only : NVIDIA_DEFAULTS.coder.slice(); }
+    if (APINEX_API_KEY && !visionTask && AI_STYLE !== 'ollama' && model.id !== 'swift') candidates = [APX + APINEX_MODEL, ...candidates]; // DeepSeek V4 Pro first, the rest are fallbacks
     if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
       
       const g = GEMINI_CODER_MODELS.map(m => GAI + m);
@@ -2037,20 +2043,21 @@ async function handleChat(req, res, body) {
         usedName = name;
         requestContext.upstreamModel = name;
         requestContext.upstreamStatus = null;
-        const viaGoogle = name.startsWith(GAI);
+        const extP = name.startsWith(GAI) ? { base: GEMINI_BASE_URL, key: GEMINI_API_KEY, pre: GAI, fold: true } : (name.startsWith(APX) && APINEX_API_KEY ? { base: APINEX_BASE_URL, key: APINEX_API_KEY, pre: APX, fold: false } : null);
+        const viaGoogle = !!extP;
         if (viaGoogle) {
           // Google AI Studio (OpenAI-compatible). Gemma takes no system role, so fold it into the first user turn.
           const sys = outgoing.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
-          const rest = outgoing.filter(m => m.role !== 'system').map(m => ({ ...m }));
+          const rest = (extP.fold ? outgoing.filter(m => m.role !== 'system') : outgoing).map(m => ({ ...m }));
           const fi = rest.findIndex(m => m.role === 'user');
-          if (sys && fi >= 0) rest[fi].content = typeof rest[fi].content === 'string' ? `${sys}\n\n---\n\n${rest[fi].content}` : [{ type: 'text', text: sys + '\n\n---\n\n' }, ...rest[fi].content];
+          if (extP.fold && sys && fi >= 0) rest[fi].content = typeof rest[fi].content === 'string' ? `${sys}\n\n---\n\n${rest[fi].content}` : [{ type: 'text', text: sys + '\n\n---\n\n' }, ...rest[fi].content];
           const gac = new AbortController(); const gtimer = setTimeout(() => gac.abort(), FIRST_REPLY_MS); // must start answering in time
           try {
-            upstream = await fetch(`${GEMINI_BASE_URL}/chat/completions`, {
+            upstream = await fetch(`${extP.base}/chat/completions`, {
               method: 'POST',
               signal: AbortSignal.any([upstreamAbort.signal, gac.signal]),
-              headers: { Authorization: `Bearer ${GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ model: name.slice(GAI.length), messages: rest, stream: true })
+              headers: { Authorization: `Bearer ${extP.key}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model: name.slice(extP.pre.length), messages: rest, stream: true })
             });
             if (upstream.ok && upstream.body) {
               // Wait until the model really starts answering (a silent model counts as failed so NVIDIA takes over),
