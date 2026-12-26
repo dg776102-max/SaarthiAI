@@ -2486,6 +2486,35 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(job.file).pipe(res);
     }
 
+    // ---- TinyFish tools: read pages, web agent, deep research ----
+    if (route === 'GET /api/tinyfish/config') return json(res, 200, { ready: require('./tinyfish').enabled() });
+    if (route.startsWith('POST /api/tinyfish/')) {
+      const tf = require('./tinyfish');
+      if (!tf.enabled()) return json(res, 503, { error: 'TinyFish is not set up on this server yet.' });
+      const email = authEmail(req, body);
+      if (!email) return json(res, 401, { error: 'Please sign in to use web tools.' });
+      if (rateLimited(`tf:${email}`, 20, 3600000)) return json(res, 429, { error: 'Too many web-tool requests this hour. Try again later.' });
+      if (route === 'POST /api/tinyfish/fetch') {
+        const urls = (Array.isArray(body.urls) ? body.urls : [body.url]).filter(u => typeof u === 'string' && u.length < 2000);
+        try { return json(res, 200, { pages: await tf.fetchPages(urls) }); } catch (e) { return json(res, 502, { error: String(e.message).slice(0, 250) }); }
+      }
+      if (route === 'POST /api/tinyfish/agent') {
+        const u = typeof body.url === 'string' ? body.url.trim() : '', goal = typeof body.goal === 'string' ? body.goal.trim().slice(0, 1500) : '';
+        if (!/^https?:\/\//i.test(u) || !goal) return json(res, 400, { error: 'Give a website link and what the agent should do.' });
+        return json(res, 202, tf.pub(tf.startJob('agent', { url: u, goal }, tf.runAgent, email)));
+      }
+      if (route === 'POST /api/tinyfish/research') {
+        const q = typeof body.query === 'string' ? body.query.trim().slice(0, 1000) : '';
+        if (!q) return json(res, 400, { error: 'Ask a research question.' });
+        return json(res, 202, tf.pub(tf.startJob('research', { query: q }, tf.runResearch, email)));
+      }
+    }
+    if (route === 'GET /api/tinyfish/job') {
+      const tf = require('./tinyfish'); const job = tf.jobs.get(String(url.searchParams.get('id') || ''));
+      if (!job) return json(res, 404, { error: 'Job not found (it may have expired).' });
+      return json(res, 200, tf.pub(job));
+    }
+
     if (route === 'POST /api/tts') {
       if (rateLimited(`tts:${clientIp(req)}`, 5, 60000)) return json(res, 429, { error: 'Voice generation is limited to 5 clips per minute. Please wait a moment.' });
       const text = typeof body.text === 'string' ? body.text.trim() : '';

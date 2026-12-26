@@ -2421,4 +2421,26 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  const wait=setInterval(()=>{if(window.__hubTool){clearInterval(wait);window.__hubTool('🎬','Video maker','Up to 2 minutes, any format',box=>{box.innerHTML='<div class="tnote">Describe a video; Saarthi asks format, resolution and length, then makes it scene by scene and joins it.</div><div class="row"><button class="pb" id="vmOpen">Open video maker</button></div>';$('vmOpen').onclick=()=>window.__videoMaker('')})}},500);setTimeout(()=>clearInterval(wait),30000);
 })();
 </script>
+
+<script>
+// ---- TinyFish web tools: Research (deep report), Web agent (does a task on a website), Read pages ----
+(function(){
+ const $=id=>document.getElementById(id);const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ async function call(path,body){const tok=(typeof token!=='undefined'&&token)||'';const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong.');return j}
+ async function waitJob(id,out){for(;;){await new Promise(ok=>setTimeout(ok,3500));const j=await call('/api/tinyfish/job?id='+id);out.textContent='⏳ '+(j.step||'Working…');if(j.status==='error')throw new Error(j.error||'Failed.');if(j.status==='done')return j.result}}
+ const fmt=v=>typeof v==='string'?v:JSON.stringify(v,null,2);
+ const wait=setInterval(()=>{if(!window.__hubTool)return;clearInterval(wait);
+  window.__hubTool('🌐','Web tools','Research, web agent, read pages',box=>{
+   box.innerHTML='<div class="tnote">Powered by TinyFish. Pick a tool:</div><div class="row"><select id="twM"><option value="research">🔎 Deep research report</option><option value="agent">🤖 Web agent (do a task on a site)</option><option value="read">📄 Read pages (any link, JS sites too)</option></select></div><input id="twU" placeholder="Website link" style="width:100%;box-sizing:border-box;margin-top:6px"><textarea id="twQ" rows="3" placeholder="" style="width:100%;box-sizing:border-box;margin-top:6px"></textarea><div class="row"><button class="pb" id="twGo">Go</button></div><div id="twS" class="tnote"></div><pre id="twO" style="white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow:auto"></pre>';
+   const upd=()=>{const m=$('twM').value;$('twU').style.display=m==='research'?'none':'block';$('twU').placeholder=m==='read'?'Link(s), separated by spaces (up to 5)':'Website link (https://…)';$('twQ').style.display=m==='read'?'none':'block';$('twQ').placeholder=m==='research'?'What do you want researched?':'What should the agent do on that site? e.g. find the price of the first product'};
+   $('twM').onchange=upd;upd();
+   $('twGo').onclick=async()=>{const m=$('twM').value;$('twO').textContent='';$('twS').textContent='⏳ Starting…';$('twGo').disabled=true;
+    try{
+     if(m==='read'){const urls=$('twU').value.trim().split(/\s+/).filter(Boolean);const r=await call('/api/tinyfish/fetch',{urls});$('twS').textContent='✅ Done';$('twO').textContent=r.pages.map(p=>'# '+(p.title||p.url)+'\n'+(p.error?'(error: '+p.error+')':p.text)).join('\n\n---\n\n')}
+     else if(m==='agent'){const j=await call('/api/tinyfish/agent',{url:$('twU').value.trim(),goal:$('twQ').value.trim()});const r=await waitJob(j.id,$('twS'));$('twS').textContent='✅ Done';$('twO').textContent=fmt(r.result)}
+     else{const j=await call('/api/tinyfish/research',{query:$('twQ').value.trim()});$('twS').textContent='⏳ Researching (this can take a few minutes)…';const r=await waitJob(j.id,$('twS'));$('twS').textContent='✅ Done';$('twO').textContent=fmt(r.report)+(r.citations&&r.citations.length?'\n\nSources:\n'+r.citations.map(c=>'- '+(typeof c==='string'?c:(c.title?c.title+' — ':'')+(c.url||''))).join('\n'):'')}
+    }catch(e){$('twS').textContent='⚠️ '+e.message}finally{$('twGo').disabled=false}};
+  })},500);setTimeout(()=>clearInterval(wait),30000);
+})();
+</script>
 </body></html>
