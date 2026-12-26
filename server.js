@@ -808,8 +808,15 @@ async function wikipediaSearch(query) {
   const pages = Object.values((data.query && data.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
   return normalizeResults(pages.map(p => ({ title: p.title, url: p.fullurl, snippet: p.extract })));
 }
+const TINYFISH_KEY = String(process.env.TINYFISH_API_KEY || '').trim();
+async function tinyFishSearch(query) { // TinyFish Search API: free up to 12,000 requests/day
+  const r = await fetch('https://api.search.tinyfish.ai?query=' + encodeURIComponent(query), { headers: { 'X-API-Key': TINYFISH_KEY, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`TinyFish returned ${r.status}.`);
+  const j = await r.json();
+  return normalizeResults((j.results || []).map(x => ({ title: x.title, url: x.url, snippet: x.snippet })));
+}
 async function freeWebSearch(query) {
-  const providers = [['Google', googleSearch], ['DuckDuckGo', duckDuckGoSearch], ['Wikipedia', wikipediaSearch]];
+  const providers = [...(TINYFISH_KEY ? [['TinyFish', tinyFishSearch]] : []), ['Google', googleSearch], ['DuckDuckGo', duckDuckGoSearch], ['Wikipedia', wikipediaSearch]];
   const problems = [];
   for (const [name, run] of providers) {
     try {
