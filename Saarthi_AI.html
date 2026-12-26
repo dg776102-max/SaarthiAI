@@ -1548,6 +1548,7 @@ async function send(){
  const ready=atts.filter(a=>a.status==='ready');
  if((!text&&!ready.length&&!carry)||busy||!cur)return;
  if(atts.some(a=>a.status==='loading')){flashTray('Still reading your files…');return}
+	 if(!ready.length&&window.__videoIntent&&window.__videoIntent(text)){q.value='';window.__videoMaker(text);return}
 	 if(!text)text=ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
 	 const musicText=ready.some(a=>a.kind==='image')?'':musicTextFromRequest(text);if(musicText&&!voiceTextFromRequest(text)){return sendVoice(text,text.slice(0,500),'music')}
 	 const spokenText=ready.some(a=>a.kind==='image')?'':voiceTextFromRequest(text);if(spokenText){if(spokenText.length>5000){flashTray('Voice text is limited to 5,000 characters per clip.');return}return sendVoice(text,spokenText)}
@@ -2376,5 +2377,48 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
   if(Array.from(sel.options).some(o=>o.value===cur))sel.value=cur}
  sel.onchange=()=>{try{localStorage.setItem('sa_bvoice',sel.value)}catch(_){}try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Hello, this is Saarthi.');const v=speechSynthesis.getVoices().find(x=>x.voiceURI===sel.value);if(v){u.voice=v;u.lang=v.lang}speechSynthesis.speak(u)}catch(_){}};
  fill();speechSynthesis.onvoiceschanged=fill})();
+</script>
+
+<script>
+// ---- AI video maker: asks format / resolution / length, then makes scenes, matches frames and joins them automatically ----
+(function(){
+ const $=id=>document.getElementById(id);
+ window.__videoIntent=t=>/^\s*(?:please\s+|can you\s+|could you\s+)?(?:make|create|generate|produce|render|banao|bana do)\b[^\n]{0,60}\b(?:video|reel|short|clip|movie|film)\b/i.test(t)&&!/\b(?:code|script|html|css|javascript|python|canvas|animation|website|game|app|program|function|download|youtube|summar|transcri)\b/i.test(t);
+ const css=document.createElement('style');css.textContent='#vmOv{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px}#vmOv .vm{background:var(--card,#fff);color:var(--tx,#111);border:1px solid var(--bd,#ddd);border-radius:18px;width:min(520px,100%);max-height:92vh;overflow:auto;padding:18px}#vmOv h3{margin:0 0 4px}#vmOv label{display:block;font-size:13px;margin:10px 0 4px;opacity:.8}#vmOv textarea,#vmOv select{width:100%;box-sizing:border-box;border:1px solid var(--bd,#ccc);background:var(--bg,#fff);color:inherit;border-radius:10px;padding:9px;font:inherit}#vmOv .vmr{display:flex;gap:8px;margin-top:14px}#vmOv button{flex:1;border:1px solid var(--bd,#ccc);background:var(--card,#fff);color:inherit;border-radius:10px;padding:10px;font:inherit;cursor:pointer}#vmOv button.pri{background:var(--ac,#e8871e);color:#fff;border:0}#vmOv .vmb{height:8px;background:var(--bd,#ddd);border-radius:6px;overflow:hidden;margin:12px 0 6px}#vmOv .vmb i{display:block;height:100%;width:0;background:var(--ac,#e8871e);transition:width .4s}#vmOv video{width:100%;border-radius:12px;margin-top:10px;background:#000}';document.head.appendChild(css);
+ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ window.__videoMaker=function(prompt){
+  if($('vmOv'))$('vmOv').remove();
+  const ov=document.createElement('div');ov.id='vmOv';
+  ov.innerHTML='<div class="vm"><h3>🎬 Make a video</h3><div style="font-size:13px;opacity:.7">Tell me how you want it. Long videos are made scene by scene and joined automatically.</div>'+
+  '<div id="vmForm"><label>What should happen in the video?</label><textarea id="vmP" rows="3" maxlength="1500"></textarea>'+
+  '<label>Which format?</label><select id="vmA"><option value="16:9">16:9 · Landscape (YouTube)</option><option value="9:16">9:16 · Vertical (Shorts / Reels / TikTok)</option><option value="1:1">1:1 · Square (Instagram post)</option><option value="4:3">4:3 · Classic</option><option value="3:4">3:4 · Portrait</option><option value="21:9">21:9 · Cinema wide</option></select>'+
+  '<label>Which resolution?</label><select id="vmR"><option value="360p">360p · fastest</option><option value="480p">480p</option><option value="720p" selected>720p · HD</option><option value="1080p">1080p · Full HD (slowest)</option></select>'+
+  '<label>How long?</label><select id="vmL"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="90">1 minute 30</option><option value="120">2 minutes (longest)</option></select>'+
+  '<div class="vmr"><button id="vmX">Cancel</button><button class="pri" id="vmGo">Make video</button></div></div>'+
+  '<div id="vmRun" style="display:none"><div id="vmS" style="margin-top:12px">Starting…</div><div class="vmb"><i id="vmBar"></i></div><div id="vmN" style="font-size:12px;opacity:.7">This can take several minutes for long videos. You can keep this window open.</div><div id="vmV"></div><div class="vmr" id="vmEnd" style="display:none"><button id="vmC">Close</button><a id="vmD" style="flex:1;text-align:center;text-decoration:none"><button class="pri" style="width:100%">Download MP4</button></a></div></div></div>';
+  document.body.appendChild(ov);$('vmP').value=prompt||'';
+  $('vmX').onclick=()=>ov.remove();
+  fetch('/api/video/config').then(r=>r.json()).then(c=>{if(!c.ready){$('vmGo').disabled=true;$('vmGo').textContent='Video is not set up yet'}}).catch(()=>{});
+  $('vmGo').onclick=async()=>{
+   const p=$('vmP').value.trim();if(!p){$('vmP').focus();return}
+   $('vmForm').style.display='none';$('vmRun').style.display='block';
+   try{
+    const tok=(typeof token!=='undefined'&&token)||'';
+    const r=await fetch('/api/video/start',{method:'POST',headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:JSON.stringify({prompt:p,aspect:$('vmA').value,resolution:$('vmR').value,seconds:+$('vmL').value})});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'Could not start the video.');
+    const id=j.id;$('vmN').textContent='Making '+j.total+' scene'+(j.total>1?'s':'')+' (about '+j.seconds+' s, '+j.width+'×'+j.height+'). Each scene starts where the last one ended.';
+    for(;;){
+     await new Promise(ok=>setTimeout(ok,4000));if(!document.body.contains(ov))return;
+     const s=await (await fetch('/api/video/status?id='+id)).json();
+     $('vmS').textContent=s.step||'Working…';$('vmBar').style.width=Math.round(((s.done||0)/(s.total||1))*92+(s.status==='done'?8:0))+'%';
+     if(s.status==='error')throw new Error(s.error||'Video failed.');
+     if(s.status==='done'){$('vmBar').style.width='100%';$('vmS').textContent='✅ Your video is ready.';$('vmN').textContent='';
+      $('vmV').innerHTML='<video controls playsinline src="/api/video/file?id='+id+'"></video>';$('vmD').href='/api/video/file?id='+id+'&dl=1';$('vmD').setAttribute('download','saarthi-video.mp4');$('vmEnd').style.display='flex';$('vmC').onclick=()=>ov.remove();return}
+    }
+   }catch(e){$('vmS').innerHTML='⚠️ '+esc(e.message);$('vmN').textContent='';$('vmEnd').style.display='flex';$('vmD').style.display='none';$('vmC').onclick=()=>ov.remove()}
+  };
+ };
+ const wait=setInterval(()=>{if(window.__hubTool){clearInterval(wait);window.__hubTool('🎬','Video maker','Up to 2 minutes, any format',box=>{box.innerHTML='<div class="tnote">Describe a video; Saarthi asks format, resolution and length, then makes it scene by scene and joins it.</div><div class="row"><button class="pb" id="vmOpen">Open video maker</button></div>';$('vmOpen').onclick=()=>window.__videoMaker('')})}},500);setTimeout(()=>clearInterval(wait),30000);
+})();
 </script>
 </body></html>

@@ -2432,6 +2432,46 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ready, voices: available && available.length ? available : KOKORO_VOICES, defaultVoice: 'af_heart', provider: 'Kokoro-FastAPI' });
     }
 
+    // ---- Long AI video (Agnes Video): scenes are made one after another, matched frame-to-frame, and joined automatically ----
+    if (route === 'GET /api/video/config') {
+      return json(res, 200, { ready: require('./agnes-video').enabled(), aspects: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], resolutions: ['360p', '480p', '720p', '1080p'], maxSeconds: 120 });
+    }
+    if (route === 'POST /api/video/start') {
+      const av = require('./agnes-video');
+      if (!av.enabled()) return json(res, 503, { error: 'Video generation is not set up on this server yet (AGNES_API_KEY).' });
+      const email = authEmail(req, body);
+      if (!email) return json(res, 401, { error: 'Please sign in to make videos.' });
+      if (rateLimited(`video:${email}`, 3, 3600000)) return json(res, 429, { error: 'You can start 3 videos per hour. Please try again later.' });
+      const idea = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1500) : '';
+      if (!idea) return json(res, 400, { error: 'Describe the video you want.' });
+      const aspect = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'].includes(body.aspect) ? body.aspect : '16:9';
+      const resolution = ['360p', '480p', '720p', '1080p'].includes(body.resolution) ? body.resolution : '720p';
+      const seconds = Math.max(4, Math.min(120, Math.round(Number(body.seconds) || 10)));
+      const job = av.start({ idea: redactSecrets(idea), seconds, aspect, resolution, nvidia: NVIDIA_API_KEY ? { url: NVIDIA_API_BASE_URL, key: NVIDIA_API_KEY } : null });
+      job.owner = email;
+      return json(res, 202, av.publicJob(job));
+    }
+    if (route === 'GET /api/video/status') {
+      const job = require('./agnes-video').jobs.get(String(url.searchParams.get('id') || ''));
+      if (!job) return json(res, 404, { error: 'That video was not found (it may have expired).' });
+      return json(res, 200, require('./agnes-video').publicJob(job));
+    }
+    if (route === 'GET /api/video/file') {
+      const job = require('./agnes-video').jobs.get(String(url.searchParams.get('id') || ''));
+      if (!job || job.status !== 'done' || !job.file || !fs.existsSync(job.file)) return json(res, 404, { error: 'Video not ready.' });
+      const size = fs.statSync(job.file).size;
+      const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+      const hdr = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': (url.searchParams.get('dl') ? 'attachment' : 'inline') + '; filename="saarthi-video.mp4"' };
+      if (range && (range[1] || range[2])) {
+        const a = range[1] ? +range[1] : Math.max(0, size - +range[2]), b = range[1] && range[2] ? Math.min(+range[2], size - 1) : size - 1;
+        if (a > b || a >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+        res.writeHead(206, { ...hdr, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
+        return fs.createReadStream(job.file, { start: a, end: b }).pipe(res);
+      }
+      res.writeHead(200, { ...hdr, 'Content-Length': size });
+      return fs.createReadStream(job.file).pipe(res);
+    }
+
     if (route === 'POST /api/tts') {
       if (rateLimited(`tts:${clientIp(req)}`, 5, 60000)) return json(res, 429, { error: 'Voice generation is limited to 5 clips per minute. Please wait a moment.' });
       const text = typeof body.text === 'string' ? body.text.trim() : '';
