@@ -2438,6 +2438,13 @@ const server = http.createServer(async (req, res) => {
       const voice = typeof body.voice === 'string' ? body.voice.trim() : 'af_heart';
       if (!text) return json(res, 400, { error: 'Enter the words you want spoken.' });
       if (text.length > 5000) return json(res, 413, { error: 'Speech text is limited to 5,000 characters per clip.' });
+      const vexyl = require('./vexyl');
+      if (vexyl.enabled()) { // preferred voice engine when configured; Kokoro below is the fallback
+        try {
+          const wav = await vexyl.synth(text, { lang: body.lang, style: body.style });
+          if (wav.length && wav.length < 40 * 1024 * 1024) { res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Content-Disposition': 'attachment; filename="saarthi-voice.wav"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end(wav); }
+        } catch (err) { console.warn('[VEXYL]', String(err.message).slice(0, 100)); }
+      }
       if (!KOKORO_VOICES.some(v => v.id === voice)) return json(res, 400, { error: 'Choose a voice from the available voice list.' });
       try {
         const headers = { 'Content-Type': 'application/json', ...(KOKORO_API_KEY ? { Authorization: `Bearer ${KOKORO_API_KEY}` } : {}) };
