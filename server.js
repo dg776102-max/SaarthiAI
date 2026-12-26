@@ -3303,6 +3303,12 @@ server.listen(PORT, () => {
     for (let i = 0; i < 100 && !['done', 'error'].includes(j.status); i++) await new Promise(r => setTimeout(r, 6000));
     console.log('[AGNES_PROBE] ' + j.status + ' ' + (j.error || j.step));
   }, 20000);
+  if (APINEX_API_KEY && process.env.MODEL_PROBE !== 'false') setTimeout(async () => { // is DeepSeek V4 Pro (APInex) answering, and how fast?
+    const t0 = Date.now();
+    try { const r = await fetch(APINEX_BASE_URL + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(40000), headers: { Authorization: 'Bearer ' + APINEX_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: APINEX_MODEL, messages: [{ role: 'user', content: 'Say OK' }], max_tokens: 16, stream: true }) });
+      const rd = r.body.getReader(); const first = await rd.read(); console.log('[APX_PROBE] HTTP ' + r.status + ' first chunk ' + (Date.now() - t0) + 'ms ' + redactSecrets(Buffer.from(first.value || '').toString().replace(/\s+/g, ' ').slice(0, 160))); try { rd.cancel(); } catch (_) {}
+    } catch (e) { console.log('[APX_PROBE] ' + String(e.message).slice(0, 100)); }
+  }, 24000);
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
