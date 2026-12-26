@@ -332,6 +332,8 @@ const KOKORO_VOICES = [
 const AGENT_RUN = String(process.env.AGENT_RUN || '').toLowerCase() === 'true';
 const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCase() === 'users' ? 'users' : 'local';
 // With AGENT_RUN_ALLOW=users every signed-in account may run code on the server (guests may not). Optionally list emails in AGENT_RUN_USERS to limit it to them.
+// Owner accounts whose terminal agent may also use the internet and install pip / npm packages.
+const AGENT_POWER_USERS = String(process.env.AGENT_POWER_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_TIMEOUT = Math.min(300, Math.max(5, Number(process.env.AGENT_RUN_TIMEOUT) || 60));
 function isLocalRequest(req) {
@@ -2431,7 +2433,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   let body = {};
   try {
-    body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : MAX_BODY_BYTES);
+    body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' ? 6 * 1024 * 1024 : MAX_BODY_BYTES);
     const route = `${req.method} ${url.pathname}`;
     // Rate limits per visitor (generous for real people, stops bots and password guessing).
     if (req.method === 'POST' && url.pathname.startsWith('/api/auth/') && rateLimited(`auth:${clientIp(req)}`, 60, 60000)) {
@@ -3053,16 +3055,18 @@ const server = http.createServer(async (req, res) => {
     // ---- Smarter coding: write tests for the code, run them, and repair the code if a test fails ----
     if (route === 'POST /api/agent/terminal') {
       if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
+      let power = false;
       if (AGENT_RUN_ALLOW === 'local') {
         if (!isLocalRequest(req)) return json(res, 403, { error: 'The terminal agent only works from the computer that hosts Saarthi.' });
       } else {
         const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
         if (!who) return json(res, 403, { error: 'Please sign in to use the terminal agent.' });
         if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'The terminal agent is limited to certain accounts.' });
-        if (rateLimited(`tagent:${who}`, 6, 3600000)) return json(res, 429, { error: 'You have used your 6 terminal-agent runs for this hour.' });
+        if (rateLimited(`tagent:${who}`, 30, 3600000)) return json(res, 429, { error: 'You have used your 30 terminal-agent runs for this hour.' });
+        power = AGENT_POWER_USERS.includes(who);
       }
       if (rateLimited(`tagentip:${clientIp(req)}`, 3, 60000)) return json(res, 429, { error: 'Please wait a moment before starting again.' });
-      const task = String(body.task || '').trim().slice(0, 1500);
+      const task = String(body.task || '').trim().slice(0, 4000);
       if (task.length < 5) return json(res, 400, { error: 'Describe the task first.' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
       const emit = o => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch (_) {} };
@@ -3078,7 +3082,7 @@ const server = http.createServer(async (req, res) => {
             const isG = url === GEMINI_BASE_URL;
             let msgs = messages;
             if (isG) { const sys = messages[0].content; msgs = messages.slice(1).map(m => ({ ...m })); msgs[0].content = sys + '\n\n---\n\n' + msgs[0].content; }
-            const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.any([gone.signal, AbortSignal.timeout(40000)]), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name, messages: msgs, max_tokens: 1800, stream: false }) });
+            const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.any([gone.signal, AbortSignal.timeout(90000)]), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name, messages: msgs, max_tokens: 6000, stream: false }) });
             if (!r.ok) { lastErr = 'HTTP ' + r.status; continue; }
             const j = await r.json();
             const t = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<(thought|think)>[\s\S]*?<\/\1>/g, '').trim();
@@ -3087,32 +3091,60 @@ const server = http.createServer(async (req, res) => {
         }
         throw new Error('The coding model did not answer (' + lastErr + ').');
       };
+      // One folder per task, so files (and installed packages) stay between steps. Removed when the task ends.
+      const workdir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'saarthi-agent-'));
+      const uploaded = [];
+      let total = 0;
+      for (const f of (Array.isArray(body.files) ? body.files : []).slice(0, 5)) {
+        const name = path.basename(String(f && f.name || '')).replace(/[^\w. -]/g, '_').slice(0, 100);
+        if (!name || name.startsWith('.') || typeof f.b64 !== 'string') continue;
+        const data = Buffer.from(f.b64, 'base64'); total += data.length;
+        if (total > 4 * 1024 * 1024) break;
+        fs.writeFileSync(path.join(workdir, name), data); uploaded.push(name);
+      }
       let files = [];
-      const convo = [{ role: 'system', content: tagent.SYSTEM }, { role: 'user', content: 'TASK: ' + task }];
-      const MAX_STEPS = 8;
+      const note = (uploaded.length ? '\nUploaded files in the working directory: ' + uploaded.join(', ') : '') + (power ? '\nThe shell has internet access and you may use pip (pip install --user) and npm install.' : '\nThe shell has NO internet access and you cannot install packages: use the standard library, and the search/read blocks for web information.');
+      const convo = [{ role: 'system', content: tagent.SYSTEM }, { role: 'user', content: 'TASK: ' + task + note }];
+      const MAX_STEPS = 25, DEADLINE = Date.now() + 12 * 60000;
+      const sendFiles = () => files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 }));
       try {
-        for (let step = 1; step <= MAX_STEPS && !gone.signal.aborted; step++) {
+        let step = 1;
+        for (; step <= MAX_STEPS && !gone.signal.aborted && Date.now() < DEADLINE; step++) {
           emit({ step, status: 'thinking' });
           const reply = await ask(convo);
           if (!reply) break;
           const act = tagent.parseStep(reply);
-          if (act.type === 'final') { emit({ final: true, summary: act.summary, steps: step, files: files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 })) }); return res.end(); }
-          emit({ step, thought: act.thought, command: act.command });
+          if (act.type === 'final') { emit({ final: true, summary: act.summary, steps: step, files: sendFiles() }); return res.end(); }
+          emit({ step, thought: act.thought, command: act.type === 'bash' || act.type === 'run' ? act.command : act.type + ': ' + act.command });
           convo.push({ role: 'assistant', content: reply });
-          const bad = tagent.blocked(act.command);
-          let observation;
-          if (bad) { observation = 'BLOCKED: ' + bad; emit({ step, output: observation, ok: false }); }
-          else {
-            const r = await runner.run({ language: 'bash', code: tagent.restoreScript(files, act.command), timeoutSec: 40 });
-            files = tagent.mergeFiles(files, r.files);
-            const text = redactSecrets(String(r.error && r.exitCode === undefined ? 'Could not run: ' + r.error : (r.stdout || '') + (r.stderr ? '\n[stderr]\n' + r.stderr : '')).trim()).slice(-2500);
-            observation = (r.timedOut ? '[timed out after 40 s]\n' : '') + (text || '(no output)') + '\n[exit code ' + (r.exitCode === undefined ? 'n/a' : r.exitCode) + ']';
-            emit({ step, output: observation, ok: r.exitCode === 0, files: files.map(f => ({ name: f.name, size: f.size })) });
-          }
+          let observation, ok = false;
+          try {
+            if (act.type === 'search') {
+              const rows = await webSearch(act.command.split('\n')[0].slice(0, 300));
+              observation = (rows || []).slice(0, 5).map(x => `${x.title}\n${x.url}\n${x.snippet}`).join('\n\n') || 'No results.'; ok = true;
+            } else if (act.type === 'read') {
+              const pages = await require('./tinyfish').fetchPages(act.command.split(/\s+/).slice(0, 3));
+              observation = pages.map(p => `## ${p.title || p.url}\n${p.error || p.text.slice(0, 2500)}`).join('\n\n'); ok = true;
+            } else {
+              const bad = tagent.blocked(act.command);
+              if (bad) observation = 'BLOCKED: ' + bad;
+              else {
+                const r = await runner.run({ language: 'bash', code: act.command, timeoutSec: 120, workdir, allowNetwork: power });
+                files = tagent.mergeFiles(files, r.files);
+                const text = String(r.error && r.exitCode === undefined ? 'Could not run: ' + r.error : (r.stdout || '') + (r.stderr ? '\n[stderr]\n' + r.stderr : '')).trim();
+                observation = (r.timedOut ? '[timed out after 120 s]\n' : '') + (text || '(no output)') + '\n[exit code ' + (r.exitCode === undefined ? 'n/a' : r.exitCode) + ']';
+                ok = r.exitCode === 0;
+              }
+            }
+          } catch (e) { observation = 'Tool failed: ' + String(e && e.message || e).slice(0, 200); }
+          observation = redactSecrets(observation).slice(-6000);
+          emit({ step, output: observation.slice(-2500), ok, files: files.map(f => ({ name: f.name, size: f.size })) });
           convo.push({ role: 'user', content: 'OUTPUT:\n' + observation + '\n\nContinue with the next step, or reply FINAL: if the task is done and verified.' });
+          if (convo.length > 22) convo.splice(2, 2); // keep the task and the recent steps
         }
-        emit({ final: true, summary: 'Stopped after ' + MAX_STEPS + ' steps. Check the log above for what was done and what is left.', steps: MAX_STEPS, files: files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 })) });
+        emit({ final: true, summary: 'Stopped after ' + (step - 1) + ' steps. Check the log above for what was done and what is left.', steps: step - 1, files: sendFiles() });
       } catch (e) { emit({ error: String(e && e.message || e).slice(0, 200) }); }
+      finally { try { fs.rmSync(workdir, { recursive: true, force: true }); } catch (_) {} }
       return res.end();
     }
 

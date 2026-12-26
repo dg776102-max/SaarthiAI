@@ -2346,14 +2346,16 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
   const $=id=>document.getElementById(id);
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   window.__hubTool('💻','Terminal agent','AI runs commands and builds it for you',box=>{
-    box.innerHTML='<p class="hint" style="margin:0 0 8px">Describe a small job. The AI writes commands, runs them on the server, reads the results and fixes problems, for up to 8 steps. You get the files at the end.</p><label>Task</label><textarea id="taT" placeholder="e.g. Make a Python script that counts words in a text file, test it with sample data"></textarea><div class="row"><button class="pb" id="taGo">Start</button><button id="taStop" disabled>Stop</button></div><div id="taLog" style="margin-top:10px;font-size:12.5px"></div><div id="taFiles"></div>';
+    box.innerHTML='<p class="hint" style="margin:0 0 8px">Describe a job. The AI writes commands, runs them on the server, reads the results and fixes problems, for up to 25 steps. It can also search and read the web. You get the files at the end.</p><label>Task</label><textarea id="taT" placeholder="e.g. Make a Python script that counts words in a text file, test it with sample data"></textarea><label>Files to work on (optional, up to 5, 4 MB total)</label><input type="file" id="taIn" multiple><div class="row"><button class="pb" id="taGo">Start</button><button id="taStop" disabled>Stop</button></div><div id="taLog" style="margin-top:10px;font-size:12.5px"></div><div id="taFiles"></div>';
     let ctl=null;const log=$('taLog');
     const add=(html,css)=>{const d=document.createElement('div');d.style.cssText='margin:6px 0;'+(css||'');d.innerHTML=html;log.append(d);d.scrollIntoView({block:'nearest'});return d};
     $('taStop').onclick=()=>{if(ctl)ctl.abort()};
     $('taGo').onclick=async()=>{const task=$('taT').value.trim();if(task.length<5){$('taT').focus();return}
+      const picked=[...$('taIn').files].slice(0,5);if(picked.reduce((n,f)=>n+f.size,0)>4*1024*1024){log.textContent='⚠️ Files are larger than 4 MB in total.';return}
       log.innerHTML='';$('taFiles').innerHTML='';$('taGo').disabled=true;$('taStop').disabled=false;ctl=new AbortController();
       try{
-        const r=await fetch('/api/agent/terminal',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',...(typeof token!=='undefined'&&token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({task,isGuest:typeof isGuest!=='undefined'?isGuest:true})});
+        const files=await Promise.all(picked.map(f=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok({name:f.name,b64:String(fr.result).split(',')[1]||''});fr.onerror=no;fr.readAsDataURL(f)})));
+        const r=await fetch('/api/agent/terminal',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',...(typeof token!=='undefined'&&token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({task,files,isGuest:typeof isGuest!=='undefined'?isGuest:true})});
         if(!r.ok){let m='Could not start.';try{m=(await r.json()).error||m}catch(_){}throw new Error(m)}
         const rd=r.body.getReader(),dec=new TextDecoder();let buf='',wait=null;
         for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const parts=buf.split('\n');buf=parts.pop();

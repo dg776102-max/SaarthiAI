@@ -21,7 +21,7 @@ const crypto = require('crypto');
 
 const BUILTIN = new Set(require('module').builtinModules.map(m => m.replace(/^node:/, '').split('/')[0]));
 const MAX_OUTPUT = 200 * 1024;
-const MAX_FILES = 8;
+const MAX_FILES = 20;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_TOTAL_FILE_BYTES = 12 * 1024 * 1024;
 const ALLOW_NETWORK = /^(1|true|yes)$/i.test(String(process.env.SAARTHI_RUNNER_ALLOW_NETWORK || ''));
@@ -135,7 +135,8 @@ function collectFiles(dir) {
 }
 
 // language: 'node' | 'python' | 'bash'
-async function run({ language, code, timeoutSec = 60, installTimeoutSec = 120, log = () => {} }) {
+// workdir: keep files between calls (terminal agent). allowNetwork: owner accounts only.
+async function run({ language, code, timeoutSec = 60, installTimeoutSec = 120, workdir = '', allowNetwork = false, log = () => {} }) {
   const caps = capabilities();
   if (busy >= MAX_PARALLEL) return { ok: false, busy: true, error: 'The runner is busy with other programs. Try again in a moment.' };
   code = String(code || '');
@@ -144,9 +145,9 @@ async function run({ language, code, timeoutSec = 60, installTimeoutSec = 120, l
   if (language === 'python' && !caps.python) return { ok: false, error: 'Python is not installed on this server.' };
   if (language === 'bash' && !caps.bash) return { ok: false, error: 'bash is not available on this server.' };
   if (!['node', 'python', 'bash'].includes(language)) return { ok: false, error: 'Unsupported language.' };
-  if (!ALLOW_NETWORK && networkUse(language, code)) return { ok: false, error: 'Network access is disabled in the Saarthi runner.' };
+  if (!ALLOW_NETWORK && !allowNetwork && networkUse(language, code)) return { ok: false, error: 'Network access is disabled in the Saarthi runner.' };
   busy++;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saarthi-run-'));
+  const dir = workdir || fs.mkdtempSync(path.join(os.tmpdir(), 'saarthi-run-'));
   const notes = [];
   try {
     let result;
@@ -188,7 +189,7 @@ async function run({ language, code, timeoutSec = 60, installTimeoutSec = 120, l
     return { ok: false, error: 'The program could not be started: ' + String(e && e.message || e).slice(0, 200) };
   } finally {
     busy--;
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
+    if (!workdir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
   }
 }
 
