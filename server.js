@@ -861,9 +861,9 @@ async function youtubeWebSearch(query) {
 // Normal tool selection is delegated to the selected assistant model, not a fixed task-mode list.
 function wantsSearch(text) {
   if (!FREE_SEARCH) return false;
-  const t = String(text || '').replace(/<attached_file\\b[\\s\\S]*?<\\/attached_file>/gi, ' ').trim();
+  const t = String(text || '').replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, ' ').trim();
   if (t.length < 3) return false;
-  return /\\b(?:search(?:\\s+the\\s+web)?|look\\s+up|research|find\\s+(?:sources|references|evidence)|source(?:s|d)?|citations?|fact[- ]?check|verify\\s+(?:this|that|whether)|check\\s+online|on\\s+the\\s+web|web\\s+search|google|latest|current|today|tonight|this\\s+week|recent|breaking|news|price|pricing|cost|availability|open\\s+now|weather|forecast|exchange\\s+rate|stock\\s+price|release\\s+date|newest|updated\\s+(?:version|information)|as\\s+of\\s+202[5-9])\\b/i.test(t);
+  return /\b(?:search(?:\s+the\s+web)?|look\s+up|research|find\s+(?:sources|references|evidence)|citations?|fact[- ]?check|verify\s+(?:this|that|whether)|check\s+online|on\s+the\s+web|web\s+search|google|latest|current|today|tonight|this\s+week|recent|breaking|news|price|pricing|cost|availability|open\s+now|weather|forecast|exchange\s+rate|stock\s+price|release\s+date|newest|updated\s+(?:version|information)|as\s+of\s+202[5-9])\b/i.test(t);
 }
 
 async function webSearch(query) { return FREE_SEARCH ? freeWebSearch(query) : []; }
@@ -910,11 +910,13 @@ async function planResearchTools(text, signal, recentContext = '', selectedModel
   let raw = '';
   try {
     if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
-      const plannerModels = selectedModel && Array.isArray(selectedModel.apiModels) && selectedModel.apiModels.length ? selectedModel.apiModels : NVIDIA_DEFAULTS.fast;\n      const model = (await nvidiaPick(plannerModels)).find(Boolean) || plannerModels[0];
+      const plannerModels = selectedModel && Array.isArray(selectedModel.apiModels) && selectedModel.apiModels.length ? selectedModel.apiModels : NVIDIA_DEFAULTS.fast;
+      const model = (await nvidiaPick(plannerModels)).find(Boolean) || plannerModels[0];
       const r = await fetch(`${AI_BASE_URL}/chat/completions`, { method:'POST', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(9000)]) : AbortSignal.timeout(9000), headers:{Authorization:`Bearer ${AI_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:context}],max_tokens:220,temperature:0}) });
       if (r.ok) { const j=await r.json(); raw=String(j.choices?.[0]?.message?.content||''); }
     } else if (AI_STYLE === 'ollama') {
-      const plannerModels = selectedModel && Array.isArray(selectedModel.apiModels) && selectedModel.apiModels.length ? selectedModel.apiModels : (MODELS.find(m=>m.id==='swift')||{}).apiModels||[];\n      const r=await ollamaClient.chatOnce({models:plannerModels,messages:[{role:'system',content:system},{role:'user',content:context}],think:selectedModel && selectedModel.think || '',signal,timeoutMs:12000,options:{num_predict:320,temperature:0}});
+      const plannerModels = selectedModel && Array.isArray(selectedModel.apiModels) && selectedModel.apiModels.length ? selectedModel.apiModels : (MODELS.find(m=>m.id==='swift')||{}).apiModels||[];
+      const r=await ollamaClient.chatOnce({models:plannerModels,messages:[{role:'system',content:system},{role:'user',content:context}],think:selectedModel && selectedModel.think || '',signal,timeoutMs:12000,options:{num_predict:320,temperature:0}});
       raw=String(r.text||'');
     }
     const match=raw.match(/\{[\s\S]*\}/); if(!match) return fallback;
