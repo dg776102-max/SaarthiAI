@@ -2465,7 +2465,13 @@ const server = http.createServer(async (req, res) => {
 
     // ---- Long AI video (Agnes Video): scenes are made one after another, matched frame-to-frame, and joined automatically ----
     if (route === 'GET /api/video/config') {
-      return json(res, 200, { ready: require('./agnes-video').enabled(), aspects: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], resolutions: ['360p', '480p', '720p', '1080p'], maxSeconds: 120 });
+      return json(res, 200, { ready: require('./agnes-video').enabled(), aspects: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], resolutions: require('./agnes-video').flash ? ['360p', '480p', '720p'] : ['360p', '480p', '720p', '1080p'], maxSeconds: 120 });
+    }
+    if (route === 'GET /api/video/frame') { // last frame of a scene, fetched by the video service (random, short-lived token)
+      const img = require('./agnes-video').frames.get(String(url.searchParams.get('t') || ''));
+      if (!img) return json(res, 404, { error: 'Not found.' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': img.length, 'Cache-Control': 'no-store' });
+      return res.end(img);
     }
     if (route === 'POST /api/video/start') {
       const av = require('./agnes-video');
@@ -3141,6 +3147,19 @@ const server = http.createServer(async (req, res) => {
             } else if (act.type === 'read') {
               const pages = await require('./tinyfish').fetchPages(act.command.split(/\s+/).slice(0, 3));
               observation = pages.map(p => `## ${p.title || p.url}\n${p.error || p.text.slice(0, 2500)}`).join('\n\n'); ok = true;
+            } else if (act.type === 'doc' || act.type === 'see') {
+              const [name, ...q] = act.command.split('\n');
+              let file = '';
+              try { const real = fs.realpathSync(path.resolve(workdir, name.trim())); if (real.startsWith(fs.realpathSync(workdir) + path.sep) && fs.statSync(real).isFile()) file = real; } catch (_) {}
+              if (!file) observation = 'No such file in the working directory: ' + name.trim().slice(0, 120);
+              else if (fs.statSync(file).size > 4 * 1024 * 1024) observation = 'That file is larger than 4 MB.';
+              else if (act.type === 'doc') { const r = await extractFile(path.basename(file), '', fs.readFileSync(file)); observation = r.ok ? String(r.text || '').slice(0, 6000) || '(no text found)' : r.error; ok = !!r.ok; }
+              else {
+                const buf = fs.readFileSync(file);
+                const mime = buf[0] === 0x89 && buf[1] === 0x50 ? 'image/png' : buf[0] === 0xff && buf[1] === 0xd8 ? 'image/jpeg' : buf.toString('ascii', 0, 3) === 'GIF' ? 'image/gif' : buf.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp' : '';
+                if (!mime) observation = 'That is not a PNG, JPEG, GIF or WEBP image.';
+                else { const t = await describeImagesForCoder([{ dataUrl: `data:${mime};base64,${buf.toString('base64')}` }], q.join(' ').trim() || task, gone.signal); observation = t || 'No vision model could read this image right now.'; ok = !!t; }
+              }
             } else if (act.type === 'browse') {
               const [link, ...rest] = act.command.split('\n'); const goal = rest.join(' ').trim();
               const tf = require('./tinyfish');
