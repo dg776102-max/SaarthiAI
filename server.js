@@ -857,12 +857,13 @@ async function youtubeWebSearch(query) {
   }
   return out;
 }
-// Web search is always on: every message is searched, except small talk that cannot benefit from it.
+// Conservative fallback used only when the model-driven tool planner is unavailable.
+// Normal tool selection is delegated to the selected assistant model, not a fixed task-mode list.
 function wantsSearch(text) {
   if (!FREE_SEARCH) return false;
-  const t = String(text || '').trim();
+  const t = String(text || '').replace(/<attached_file\\b[\\s\\S]*?<\\/attached_file>/gi, ' ').trim();
   if (t.length < 3) return false;
-  return !/^(hi+|hello+|hey+|yo|namaste|thanks?( you)?|thank u|ok(ay)?|cool|bye|good (morning|afternoon|evening|night)|how are you|who are you|what is your name)[\s!.?]*$/i.test(t);
+  return /\\b(?:search(?:\\s+the\\s+web)?|look\\s+up|research|find\\s+(?:sources|references|evidence)|source(?:s|d)?|citations?|fact[- ]?check|verify\\s+(?:this|that|whether)|check\\s+online|on\\s+the\\s+web|web\\s+search|google|latest|current|today|tonight|this\\s+week|recent|breaking|news|price|pricing|cost|availability|open\\s+now|weather|forecast|exchange\\s+rate|stock\\s+price|release\\s+date|newest|updated\\s+(?:version|information)|as\\s+of\\s+202[5-9])\\b/i.test(t);
 }
 
 async function webSearch(query) { return FREE_SEARCH ? freeWebSearch(query) : []; }
@@ -901,24 +902,24 @@ async function runResearchWebSearch(queries, signal, onBroaden = () => {}) {
 }
 // Ask the currently selected AI for a small, validated research plan. The planner only selects
 // bounded search queries/platforms; all retrieval remains in the existing SSRF-safe helpers.
-async function planResearchTools(text, signal, recentContext = '') {
+async function planResearchTools(text, signal, recentContext = '', selectedModel = null) {
   const fallback = { selected:false, webQueries: wantsSearch(text) ? [String(text).replace(/\s+/g, ' ').trim().slice(0, 220)] : [], social: youtube.wantsYoutube(text) };
   if (!AI_READY || !FREE_SEARCH || String(text || '').length < 3) return fallback;
-  const system = 'You are Saarthi AI tool planner. Decide what public research tools are useful for this user request. Return ONLY JSON: {"webQueries":[string],"social":{"want":boolean,"platforms":["youtube"|"instagram"|"facebook"],"query":string,"shorts":boolean,"posts":boolean}}. Use 0-2 short webQueries for Google-like general web search. Select social only when user asks about finding/researching videos/posts or explicitly names social platforms. Platforms must be from the allowed list. For follow-ups such as “search more” use the conversation context. Do not invent URLs. For greetings, writing/code tasks, image creation, or uploaded-file-only requests, choose no tools.';
+  const system = 'You are Saarthi AI’s autonomous research decision-maker. Decide from the actual user intent and recent conversation whether external research would materially improve the answer. You are not following a fixed task mode or keyword checklist. Search when facts are time-sensitive, obscure, highly specific, disputed, require sources, or the user asks you to investigate; do not search for stable common knowledge, ordinary explanations, calculations, drafting, coding that can be solved from the supplied context, or greetings unless external documentation is genuinely needed. If research is useful, return 1-3 focused search queries that retrieve evidence, not generic paraphrases. Use follow-up context to resolve references such as “that”, “more”, or “compare them”. Select social tools only when videos/posts or a social platform are relevant. Return ONLY JSON: {"webQueries":[string],"social":{"want":boolean,"platforms":["youtube"|"instagram"|"facebook"],"query":string,"shorts":boolean,"posts":boolean}}. Use an empty webQueries array when no web research is needed. Platforms must be from the allowed list. Never invent URLs.';
   const context = `Recent turns (context only):\n${String(recentContext || '').slice(-1400)}\n\nLatest user request: ${String(text || '').slice(0, 700)}`;
   let raw = '';
   try {
     if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
-      const model = (await nvidiaPick(NVIDIA_DEFAULTS.fast)).find(Boolean) || NVIDIA_DEFAULTS.fast[0];
+      const plannerModels = selectedModel && Array.isArray(selectedModel.apiModels) && selectedModel.apiModels.length ? selectedModel.apiModels : NVIDIA_DEFAULTS.fast;\n      const model = (await nvidiaPick(plannerModels)).find(Boolean) || plannerModels[0];
       const r = await fetch(`${AI_BASE_URL}/chat/completions`, { method:'POST', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(9000)]) : AbortSignal.timeout(9000), headers:{Authorization:`Bearer ${AI_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:context}],max_tokens:220,temperature:0}) });
       if (r.ok) { const j=await r.json(); raw=String(j.choices?.[0]?.message?.content||''); }
     } else if (AI_STYLE === 'ollama') {
-      const r=await ollamaClient.chatOnce({models:(MODELS.find(m=>m.id==='swift')||{}).apiModels||[],messages:[{role:'system',content:system},{role:'user',content:context}],think:'',signal,timeoutMs:9000,options:{num_predict:240,temperature:0}});
+      const plannerModels = selectedModel && Array.isArray(selectedModel.apiModels) && selectedModel.apiModels.length ? selectedModel.apiModels : (MODELS.find(m=>m.id==='swift')||{}).apiModels||[];\n      const r=await ollamaClient.chatOnce({models:plannerModels,messages:[{role:'system',content:system},{role:'user',content:context}],think:selectedModel && selectedModel.think || '',signal,timeoutMs:12000,options:{num_predict:320,temperature:0}});
       raw=String(r.text||'');
     }
     const match=raw.match(/\{[\s\S]*\}/); if(!match) return fallback;
     const plan=JSON.parse(match[0]);
-    const webQueries=Array.isArray(plan.webQueries)?plan.webQueries.filter(q=>typeof q==='string').map(q=>q.replace(/\s+/g,' ').trim().slice(0,180)).filter(q=>q.length>=3).slice(0,2):[];
+    const webQueries=Array.isArray(plan.webQueries)?plan.webQueries.filter(q=>typeof q==='string').map(q=>q.replace(/\s+/g,' ').trim().slice(0,180)).filter(q=>q.length>=3).slice(0,3):[];
     const allowed=['youtube','instagram','facebook','tiktok']; const soc=plan.social&&typeof plan.social==='object'?plan.social:{};
     const platforms=Array.isArray(soc.platforms)?[...new Set(soc.platforms.filter(x=>allowed.includes(x)))].slice(0,3):[];
     const social={want:soc.want===true&&platforms.length>0,platforms,query:typeof soc.query==='string'?soc.query.replace(/\s+/g,' ').trim().slice(0,120):'',shorts:soc.shorts===true,posts:soc.posts===true};
@@ -1813,7 +1814,7 @@ async function handleChat(req, res, body) {
     }
     // ---- plan: which steps this answer needs (shown live in the page) ----
     const userMsgText = String(last.display !== undefined ? last.display : last.content).replace(/<attached_file\b[\s\S]*?<\/attached_file>/gi, '');
-    const researchPlan = body.noSearch === true || images.length ? { webQueries:[], social:{want:false} } : await planResearchTools(userMsgText, upstreamAbort.signal, messages.slice(-6).map(m=>`${m.role}: ${String(m.display !== undefined ? m.display : m.content || '').slice(0,240)}`).join('\n'));
+    const researchPlan = body.noSearch === true || images.length ? { webQueries:[], social:{want:false} } : await planResearchTools(userMsgText, upstreamAbort.signal, messages.slice(-6).map(m=>`${m.role}: ${String(m.display !== undefined ? m.display : m.content || '').slice(0,240)}`).join('\n'), model);
     const heurSocial = youtube.wantsYoutube(userMsgText);
     const dualMediaSearch = /\b(?:lyrics?|songs?|music|tracks?|albums?|music videos?)\b/i.test(userMsgText);
     const socialRequested = body.noSearch !== true && !images.length && Boolean(heurSocial.want || (researchPlan.social && researchPlan.social.want) || dualMediaSearch);
