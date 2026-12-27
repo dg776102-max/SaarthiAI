@@ -33,3 +33,6 @@ Mark done with the commit id. Never commit secrets.
 
 - [x] 💻 Terminal agent (POST /api/agent/terminal, terminal-agent.js; Laguna writes bash steps, runner executes, max 8 steps, dangerous commands blocked) — Claude
 - [x] Coder = Laguna XS 2.1 (+Gemini Flash-Lite fallback); vision model describes images for Laguna — Claude
+
+## UI v4 (Claude, 2026-12-27)
+The new look is the last `<style id="ux4">` + `<script id="ux4js">` block in Saarthi_AI.html. Change the design there, keep element ids, and add no scripts after it. Fonts: static/display.woff2, static/ui.woff2.

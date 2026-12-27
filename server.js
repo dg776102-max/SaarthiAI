@@ -2676,10 +2676,10 @@ const server = http.createServer(async (req, res) => {
       return res.end(pdf);
     }
 
-    if (req.method === 'GET' && /^\/(icon-192\.png|icon-512\.png|sw\.js|offline\.html|qrcode\.js)$/.test(url.pathname)) {
+    if (req.method === 'GET' && /^\/(icon-192\.png|icon-512\.png|sw\.js|offline\.html|qrcode\.js|display\.woff2|ui\.woff2)$/.test(url.pathname)) {
       const file = path.join(__dirname, 'static', url.pathname.slice(1));
       if (!fs.existsSync(file)) return json(res, 404, { error: 'Not found.' });
-      const types = { '.png': 'image/png', '.js': 'application/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8' };
+      const types = { '.png': 'image/png', '.js': 'application/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8', '.woff2': 'font/woff2' };
       const bytes = fs.readFileSync(file);
       res.writeHead(200, { 'Content-Type': types[path.extname(file)], 'Content-Length': bytes.length, 'Cache-Control': url.pathname === '/sw.js' ? 'no-cache' : 'public, max-age=86400', ...(url.pathname === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}) });
       return res.end(bytes);
