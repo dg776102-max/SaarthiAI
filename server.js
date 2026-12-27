@@ -1225,6 +1225,10 @@ async function tinyFishImages(query, max = 4) {
     const page = fetched.find(p => p.url === pages[i].url) || fetched[i] || {};
     const html = String(page.text || '');
     const title = page.title || pages[i].title || query;
+    for (const link of (Array.isArray(page.image_links) ? page.image_links : [])) {
+      const raw = typeof link === 'string' ? link : (link.url || link.src || '');
+      add(raw, page.final_url || pages[i].url, title, credit);
+    }
     const credit = (() => { try { return new URL(pages[i].url).hostname; } catch (_) { return ''; } })();
     // Open Graph / Twitter preview image.
     for (const match of html.matchAll(/<meta\b[^>]*(?:property|name)=[\"'](?:og:image|twitter:image)[\"'][^>]*content=[\"']([^\"']+)[\"'][^>]*>/gi)) add(match[1], pages[i].url, title, credit);
