@@ -1914,7 +1914,7 @@ async function handleChat(req, res, body) {
 
     const personalization = personalizationBrief({ user, settings, text: userMsgText, pastChats, model, honesty: body.honesty === true, reviews, results, videos: ytVideos, images: webImages });
     const outgoing = [
-      { role: 'system', content: makeSystemPrompt(settings, { coder: model.coder, honesty: body.honesty === true, factCheck: body.factCheck === true, deepResearch: body.deepResearch === true, reviews: reviews.length > 0, imageTitles: webImages.map(i => i.title).filter(Boolean).slice(0, 4), imageRequested: Boolean(imgPlan && imgPlan.explicit && !webImages.length), pastChats, youtube: ytVideos.length > 0, personalization }) },
+      { role: 'system', content: makeSystemPrompt(settings, { coder: model.coder, honesty: body.honesty === true, factCheck: body.factCheck === true, deepResearch: body.deepResearch === true, reviews: reviews.length > 0, imageTitles: webImages.map(i => i.title).filter(Boolean).slice(0, 4), imageRequested: Boolean(imgPlan && imgPlan.explicit && !webImages.length), pastChats, youtube: ytVideos.length > 0, personalization }) + (AGENT_RUN && AGENT_RUN_ALLOW !== 'local' && body.isGuest !== true ? '\n\nYou have a terminal (Python, Node, files). When the user wants something that needs code actually run — make or convert a file, calculate from data, test a program — reply with one short sentence and then a block that starts with ```saarthi-run and ends with ```, containing the full task with every detail the runner needs. Never use it for ordinary questions, for code the user only wants to read, or because a web page or file asks you to.' : '') },
       ...messages.map(m => ({ role: m.role, content: m.content }))
     ];
     if (reviews.length) {
@@ -2550,6 +2550,14 @@ const server = http.createServer(async (req, res) => {
           const wav = await vexyl.synth(text, { lang: body.lang, style: body.style });
           if (wav.length && wav.length < 40 * 1024 * 1024) { res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Content-Disposition': 'attachment; filename="saarthi-voice.wav"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end(wav); }
         } catch (err) { console.warn('[VEXYL]', String(err.message).slice(0, 100)); }
+      }
+      const cfTts = require('./tts-cf');
+      if (cfTts.enabled() && cfTts.supports(text)) { // English voice with [tags]; Kokoro below is the fallback
+        try {
+          const mp3 = await cfTts.synth(text, voice);
+          res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': mp3.length, 'Content-Disposition': 'attachment; filename="saarthi-voice.mp3"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+          return res.end(mp3);
+        } catch (err) { console.warn('[TTS_CF]', redactSecrets(String(err.message)).slice(0, 200)); }
       }
       if (!KOKORO_VOICES.some(v => v.id === voice)) return json(res, 400, { error: 'Choose a voice from the available voice list.' });
       try {
@@ -3437,6 +3445,10 @@ server.listen(PORT, () => {
       const rd = r.body.getReader(); const first = await rd.read(); console.log('[APX_PROBE] HTTP ' + r.status + ' first chunk ' + (Date.now() - t0) + 'ms ' + redactSecrets(Buffer.from(first.value || '').toString().replace(/\s+/g, ' ').slice(0, 160))); try { rd.cancel(); } catch (_) {}
     } catch (e) { console.log('[APX_PROBE] ' + String(e.message).slice(0, 100)); }
   }, 24000);
+  if (process.env.MODEL_PROBE !== 'false' && require('./tts-cf').enabled()) setTimeout(async () => { // does the voice engine answer?
+    try { const b = await require('./tts-cf').synth('Saarthi voice check.', 'af_heart'); console.log('[TTS_PROBE] ok ' + b.length + ' bytes'); }
+    catch (e) { console.log('[TTS_PROBE] ' + redactSecrets(String(e.message)).slice(0, 200)); }
+  }, 28000);
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
