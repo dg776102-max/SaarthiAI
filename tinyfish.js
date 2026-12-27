@@ -20,7 +20,14 @@ async function fetchPages(urls, format = 'markdown') {
   const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_) {}
   if (!r.ok) throw new Error(`TinyFish Fetch HTTP ${r.status} ${clean(t).slice(0, 160)}`);
   const arr = Array.isArray(j) ? j : (j && (j.results || j.pages || j.data)) || [];
-  return arr.map((p, i) => ({ url: p.url || p.final_url || list[i] || '', title: p.title || (p.metadata && p.metadata.title) || '', text: clean(pickText(p) || pickText(p.result) || pickText(p.document)).slice(0, 20000), error: p.error ? (p.error.message || String(p.error.code || p.error)) : '' }));
+  return arr.map((p, i) => ({
+    url: p.url || p.final_url || list[i] || '',
+    final_url: p.final_url || p.url || list[i] || '',
+    title: p.title || (p.metadata && p.metadata.title) || '',
+    text: clean(pickText(p) || pickText(p.result) || pickText(p.document)).slice(0, 20000),
+    image_links: Array.isArray(p.image_links) ? p.image_links.slice(0, 30).map(x => typeof x === 'string' ? x : (x.url || x.src || '')).filter(Boolean) : [],
+    error: p.error ? (p.error.message || String(p.error.code || p.error)) : ''
+  }));
 }
 async function runAgent({ url, goal }, onStep) {
   const r = await fetch(((process.env.TINYFISH_AGENT_URL || 'https://agent.tinyfish.ai') + '/v1/automation/run-sse'), { method: 'POST', headers: { ...H(), Accept: 'text/event-stream' }, signal: AbortSignal.timeout(10 * 60000), body: JSON.stringify({ url, goal }) });
