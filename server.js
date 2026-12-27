@@ -1187,22 +1187,80 @@ async function openverseImages(query) {
   const data = await r.json();
   return (data.results || []).map(x => ({ url: x.url, thumb: x.thumbnail || x.url, title: plainText(x.title).slice(0, 140), page: x.foreign_landing_url, credit: plainText(x.creator).slice(0, 80), license: x.license ? `CC ${String(x.license).toUpperCase()}${x.license_version ? ' ' + x.license_version : ''}` : '', source: 'Openverse' }));
 }
+// TinyFish is a web-search + page-extraction API, not a dedicated image index.
+// Search for image pages, then use TinyFetch HTML to extract their actual image URLs.
+async function tinyFishImages(query, max = 4) {
+  if (!TINYFISH_KEY) return [];
+  const endpoint = process.env.TINYFISH_SEARCH_URL || 'https://api.search.tinyfish.ai';
+  const searchUrl = new URL(endpoint);
+  searchUrl.searchParams.set('query', `${query} photos images`.slice(0, 220));
+  const response = await fetch(searchUrl, {
+    headers: { 'X-API-Key': TINYFISH_KEY, Accept: 'application/json' },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error(`TinyFish Search HTTP ${response.status}`);
+  const payload = await response.json();
+  const pages = (Array.isArray(payload.results) ? payload.results : [])
+    .filter(x => x && isHttpUrl(x.url))
+    .slice(0, 6);
+  if (!pages.length) return [];
+
+  const tinyfish = require('./tinyfish');
+  const fetched = await tinyfish.fetchPages(pages.map(x => x.url), 'html');
+  const out = [];
+  const seen = new Set();
+  const add = (raw, page, title, credit) => {
+    if (!raw || out.length >= max) return;
+    let imageUrl;
+    try { imageUrl = new URL(raw.replace(/&amp;/g, '&'), page).href; } catch (_) { return; }
+    if (!isHttpUrl(imageUrl) || /^(?:data|blob):/i.test(imageUrl) || /\.svg(?:[?#]|$)/i.test(imageUrl) || seen.has(imageUrl)) return;
+    // Accept normal image file URLs and common image-CDN URLs that omit file extensions.
+    if (!/\.(?:png|jpe?g|webp|gif|avif)(?:[?#]|$)/i.test(imageUrl) &&
+        !/(?:images\.unsplash\.com|images\.pexels\.com|cdn\.pixabay\.com|upload\.wikimedia\.org|images\. istockphoto\.com)/i.test(imageUrl)) return;
+    seen.add(imageUrl);
+    out.push({ url: imageUrl, thumb: imageUrl, title: plainText(title || query).slice(0, 140), page, credit: plainText(credit || '').slice(0, 80), license: '', source: 'TinyFish' });
+  };
+
+  for (let i = 0; i < pages.length && out.length < max; i++) {
+    const page = fetched.find(p => p.url === pages[i].url) || fetched[i] || {};
+    const html = String(page.text || '');
+    const title = page.title || pages[i].title || query;
+    const credit = (() => { try { return new URL(pages[i].url).hostname; } catch (_) { return ''; } })();
+    // Open Graph / Twitter preview image.
+    for (const match of html.matchAll(/<meta\b[^>]*(?:property|name)=[\"'](?:og:image|twitter:image)[\"'][^>]*content=[\"']([^\"']+)[\"'][^>]*>/gi)) add(match[1], pages[i].url, title, credit);
+    // Images embedded in fetched HTML.
+    for (const match of html.matchAll(/<img\b[^>]*\b(?:src|data-src)=[\"']([^\"']+)[\"'][^>]*>/gi)) add(match[1], pages[i].url, title, credit);
+    // Markdown image syntax, in case the provider returns Markdown despite the HTML request.
+    for (const match of html.matchAll(/!\[[^\]]*\]\((https?:\/\/[^\s)]+)(?:\s+[^)]*)?\)/gi)) add(match[1], pages[i].url, title, credit);
+  }
+  console.log(`[image search] TinyFish: ${pages.length} pages, ${out.length} image URLs for "${String(query).slice(0, 70)}"`);
+  return out;
+}
+
 async function findImages(query, max = 4) {
   const seen = new Set();
   const out = [];
-  for (const finder of [commonsImages, openverseImages]) {
-    try {
-      for (const img of await finder(query)) {
-        if (!isHttpUrl(img.url) || !isHttpUrl(img.thumb) || seen.has(img.url)) continue;
-        if (img.page && !isHttpUrl(img.page)) img.page = '';
-        seen.add(img.url);
-        out.push(img);
-        if (out.length >= max) return out;
-      }
-    } catch (err) { console.warn('[image search]', err.message); }
-    if (out.length >= 3) break;
+  const addResults = images => {
+    for (const img of images || []) {
+      if (!img || !isHttpUrl(img.url) || !isHttpUrl(img.thumb) || seen.has(img.url)) continue;
+      if (img.page && !isHttpUrl(img.page)) img.page = '';
+      seen.add(img.url);
+      out.push(img);
+      if (out.length >= max) break;
+    }
+  };
+  // TinyFish first, then the existing open image catalogues if extraction finds too few.
+  if (TINYFISH_KEY) {
+    try { addResults(await tinyFishImages(query, max)); }
+    catch (err) { console.warn('[image search] TinyFish:', String(err && err.message || err).slice(0, 180)); }
   }
-  return out;
+  for (const finder of [commonsImages, openverseImages]) {
+    if (out.length >= max) break;
+    try { addResults(await finder(query)); }
+    catch (err) { console.warn('[image search]', finder.name, String(err && err.message || err).slice(0, 180)); }
+  }
+  console.log(`[image search] total ${out.length}/${max} results for "${String(query).slice(0, 70)}"`);
+  return out.slice(0, max);
 }
 // Decide whether pictures would help, and what to search for. Explicit asks always get pictures; explanations of
 // things that can be pictured ("explain the brain", "what is a volcano") get them automatically. Coding gets none.
