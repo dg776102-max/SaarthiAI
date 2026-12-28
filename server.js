@@ -2917,7 +2917,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET') return json(res, 200, { workspace: user.workspace || {} });
       const incoming = body && body.workspace;
       if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return json(res, 400, { error: 'Workspace data must be an object.' });
-      const allowed = ['faqs','bookings','reminders','leads','quotes','orders','invoices','campaigns','reviews'];
+      const allowed = ['faqs','bookings','reminders','leads','handoffs','quotes','orders','invoices','campaigns','reviews'];
       const clean = {};
       for (const key of allowed) {
         const rows = Array.isArray(incoming[key]) ? incoming[key].slice(-500) : [];
