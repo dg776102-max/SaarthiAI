@@ -1658,7 +1658,7 @@ async function send(){
     if(hist[k].role==='user'&&hist[k].sentImages&&hist[k].sentImages.length){sendImages=hist[k].sentImages;break}
    }
   }
-  const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,team:(window.__teamOn?window.__teamOn():false),factCheck:factCheck,deepResearch:deepResearch,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:(window.__withPersona?window.__withPersona(settings.memory):settings.memory),saveHistory:settings.saveHistory}};
+  const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,factCheck:factCheck,deepResearch:deepResearch,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:(window.__withPersona?window.__withPersona(settings.memory):settings.memory),saveHistory:settings.saveHistory}};
   const response=await fetch('/api/chat',{method:'POST',signal:activeCtrl.signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(payload)});
   if(!response.ok){let message='AI request failed.';try{const data=await response.json();message=data.error||message;if(user&&Number.isFinite(data.pointsRemaining)){user.pointsRemaining=data.pointsRemaining;user.pointsUsed=data.pointsUsed;user.pointsTotal=data.pointsTotal||800000;updateLimit()}}catch(_){}throw new Error(message)}
   if(!response.body)throw new Error('Streaming is not supported by this connection.');
@@ -2899,7 +2899,7 @@ const signedIn=()=>typeof token!=='undefined'&&token&&!isGuest;
 const RUN_RE=/```saarthi-run[ \t]*\n([\s\S]*?)(?:```|$)/;
 window.__hideRun=t=>t.replace(RUN_RE,'').trim();
 window.__takeRun=msg=>{const m=RUN_RE.exec(msg.text);if(!m)return'';const task=m[1].trim().slice(0,4000);msg.text=window.__hideRun(msg.text)||'This needs the terminal.';return task};
-window.__agentIntent=t=>signedIn()&&!busy&&(/\b(?:use|using|open|in|with)\s+(?:the\s+|your\s+|a\s+)?terminal\b/i.test(t)||/^\s*(?:please\s+)?(?:run|execute)\s+(?:this|the|a|my|some)\b[^\n]{0,40}\b(?:code|script|command|program)\b/i.test(t));
+window.__agentIntent=t=>signedIn()&&!busy&&(/^\s*\$\s+\S/.test(t)||/^\s*(?:terminal|shell|bash)\s*:/i.test(t)||/^\s*(?:please\s+)?run\s+`[^`]+`/i.test(t)||/\b(?:use|using|open|in|on|with)\s+(?:the\s+|your\s+|a\s+)?terminal\b/i.test(t)||/\bterminal\s+(?:me|mein|se|par)\b/i.test(t)||/^\s*(?:please\s+)?(?:run|execute)\s+(?:this|the|a|my|some)\b[^\n]{0,40}\b(?:code|script|command|program)\b/i.test(t))&&!/^\s*(?:how|what|why|explain|kya|kaise)\b/i.test(t);
 window.__planNote=m=>{if(mode==='plan'&&!/^go ahead with that plan/i.test(m.text))m.apiText=(m.apiText||m.text)+'\n\n(Plan mode: reply only with a short numbered plan of what you would do. Do not do it yet and do not run anything.)'};
 const button=(text,cls,fn)=>{const b=el('button',cls);b.type='button';b.textContent=text;b.onclick=fn;return b};
 window.__afterReply=(box,msg,info)=>{const body=box.querySelector('.body');
@@ -2913,7 +2913,7 @@ window.__agentRun=(text,ready)=>{const files=filesFrom(ready);q.value='';q.style
 const hello=chat.querySelector('.hello');if(hello)hello.remove();
 if(!cur.msgs.length){cur.title=text.slice(0,55);if(!chats.some(c=>c.id===cur.id))chats.unshift(cur)}
 cur.msgs.push({role:'user',text});bubble('user',text,undefined,{idx:cur.msgs.length-1,files:ready.map(a=>({name:a.name,kind:a.kind,thumb:a.thumb}))});
-const msg={role:'assistant',text:'',model:'Saarthi'};cur.msgs.push(msg);const box=bubble('assistant','','Saarthi',{pending:true});box._msg=msg;const body=box.querySelector('.body');body.textContent='';
+const msg={role:'assistant',text:'',model:'Saarthi'};cur.msgs.push(msg);const box=bubble('assistant','','Saarthi',{pending:true});box._msg=msg;const body=box.querySelector('.body');body.textContent='';const el0=box.querySelector('.elapsed');if(el0)el0.textContent='';
 if(mode==='auto'){runTask(text,files,body,msg,true)}else{msg.text='Waiting for your go-ahead to use the terminal.';body.textContent=msg.text;finishBubble(box);offer(text,files,body,msg)}scroll()};
 async function runTask(task,files,anchor,msg,inBody){
 if(busy)return offer(task,files,anchor,msg);

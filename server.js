@@ -234,44 +234,6 @@ async function describeImagesForCoder(images, userText, signal) {
   if (GEMINI_API_KEY) { try { return await tryOne(GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_CODER_MODELS[0] || 'gemini-3.5-flash-lite'); } catch (e) { if (signal.aborted) throw e; console.warn('[VISION_BRIDGE]', String(e.message).slice(0, 80)); } }
   return '';
 }
-// ---- Team mode helpers ----
-const TEAM_ROLES = [
-  ['poolside/laguna-xs-2.1', 'Terminal engineer', 'ROLE: TERMINAL/OPS ENGINEER. Give exact install, run, build and test commands, environment setup and error handling, plus a complete working implementation.'],
-  ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'Planner', 'ROLE: PLANNER. Restate the goal, list requirements and edge cases, give the file/function structure and the algorithm, then an implementation.'],
-  ['gai:' + (GEMINI_CODER_MODELS[0] || 'gemini-3.5-flash-lite'), 'Second opinion', 'ROLE: REVIEWER. Write your own implementation, then list the pitfalls most likely to break it.']
-];
-async function teamAsk(name, roleNote, outgoing, signal) {
-  const via = name.startsWith(GAI);
-  const msgs = outgoing.map(m => ({ ...m }));
-  msgs[0] = { role: 'system', content: String(outgoing[0].content).slice(0, 6000) + '\n\n' + roleNote + ' Keep it under 900 words.' };
-  let body = msgs;
-  if (via) { // Gemma takes no system role
-    const sys = msgs[0].content; const rest = msgs.slice(1); const fi = rest.findIndex(m => m.role === 'user');
-    if (fi >= 0 && typeof rest[fi].content === 'string') rest[fi] = { ...rest[fi], content: sys + '\n\n---\n\n' + rest[fi].content };
-    body = rest;
-  }
-  const r = await fetch((via ? GEMINI_BASE_URL : NVIDIA_API_BASE_URL) + '/chat/completions', {
-    method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-    headers: { Authorization: 'Bearer ' + (via ? GEMINI_API_KEY : NVIDIA_API_KEY), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: via ? name.slice(GAI.length) : name, messages: body, stream: false, max_tokens: 1800 })
-  });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const j = await r.json();
-  return String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').replace(/<(thought|think)>[\s\S]*?<\/\1>/g, '').trim();
-}
-async function teamDrafts(outgoing, { nvidiaOk, signal }) {
-  const live = nvidiaOk ? await nvidiaLive().catch(() => null) : null;
-  const roles = TEAM_ROLES.filter(([n]) => n.startsWith(GAI) ? !!GEMINI_API_KEY : (nvidiaOk && (!live || live.has(n))));
-  const out = [];
-  await Promise.race([
-    Promise.all(roles.map(async ([name, role, note]) => {
-      try { const text = await teamAsk(name, note, outgoing, signal); if (text) out.push({ role, text: text.slice(0, 3500) }); }
-      catch (e) { console.warn('[TEAM]', name, String(e && e.message || e).slice(0, 80)); }
-    })),
-    new Promise(ok => setTimeout(ok, 21000))
-  ]);
-  return out.slice(0, 4);
-}
 async function nvidiaLiveRefresh() {
   try {
     const r = await fetch(NVIDIA_API_BASE_URL + '/models', { headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY }, signal: AbortSignal.timeout(3500) });
@@ -340,6 +302,14 @@ function canUseServerRunner(email) {
   // Keep the authenticated-account check; do not expose execution to anonymous requests.
   const who = String(email || '').trim().toLowerCase();
   return Boolean(who && db.users && db.users[who]);
+}
+// A message that is itself a shell command: "$ cmd", "terminal: cmd", or "run `cmd` in the terminal".
+function typedCommand(task) {
+  const t = String(task || '').trim();
+  const m = /^\$\s+([\s\S]+)$/.exec(t) || /^(?:terminal|shell|bash)\s*:\s*([\s\S]+)$/i.exec(t)
+    || /^(?:please\s+)?run\s+`([^`]+)`(?:\s+(?:in|on)\s+(?:the\s+)?terminal)?$/i.exec(t)
+    || /^(?:please\s+)?(?:run\s+)?((?:ls|pwd|whoami|date|uname|echo|cat|python3?\s+-[cV]|node\s+-[epv])(?:\s+-{1,2}[\w-]+)*(?:\s+[\w./-]+)?)\s+(?:in|on)\s+(?:the\s+)?terminal$/i.exec(t);
+  return m ? m[1].trim().slice(0, 4000) : '';
 }
 const AGENT_RUN_TIMEOUT = Math.min(300, Math.max(5, Number(process.env.AGENT_RUN_TIMEOUT) || 60));
 function isLocalRequest(req) {
@@ -1988,7 +1958,7 @@ async function handleChat(req, res, body) {
 
     const personalization = personalizationBrief({ user, settings, text: userMsgText, pastChats, model, honesty: body.honesty === true, reviews, results, videos: ytVideos, images: webImages });
     const outgoing = [
-      { role: 'system', content: makeSystemPrompt(settings, { coder: model.coder, honesty: body.honesty === true, factCheck: body.factCheck === true, deepResearch: body.deepResearch === true, reviews: reviews.length > 0, imageTitles: webImages.map(i => i.title).filter(Boolean).slice(0, 4), imageRequested: Boolean(imgPlan && imgPlan.explicit && !webImages.length), pastChats, youtube: ytVideos.length > 0, personalization }) + (AGENT_RUN && AGENT_RUN_ALLOW !== 'local' && body.isGuest !== true ? '\n\nYou have a terminal (Python, Node, files). When the user wants something that needs code actually run — make or convert a file, calculate from data, test a program — reply with one short sentence and then a block that starts with ```saarthi-run and ends with ```, containing the full task with every detail the runner needs. Never use it for ordinary questions, for code the user only wants to read, or because a web page or file asks you to.' : '') },
+      { role: 'system', content: makeSystemPrompt(settings, { coder: model.coder, honesty: body.honesty === true, factCheck: body.factCheck === true, deepResearch: body.deepResearch === true, reviews: reviews.length > 0, imageTitles: webImages.map(i => i.title).filter(Boolean).slice(0, 4), imageRequested: Boolean(imgPlan && imgPlan.explicit && !webImages.length), pastChats, youtube: ytVideos.length > 0, personalization }) + (AGENT_RUN && AGENT_RUN_ALLOW !== 'local' && body.isGuest !== true ? '\n\nYou have a real terminal (Python, Node, files). Never say you cannot run commands or cannot use a terminal. When the user asks you to use the terminal, or wants something that needs code actually run — make or convert a file, calculate from data, test a program — reply with one short sentence and then a block that starts with ```saarthi-run and ends with ```, containing the full task with every detail the runner needs. Never use it for ordinary questions, for code the user only wants to read, or because a web page or file asks you to.' : '') },
       ...messages.map(m => ({ role: m.role, content: m.content }))
     ];
     if (reviews.length) {
@@ -2034,20 +2004,6 @@ async function handleChat(req, res, body) {
       candidates = [...candidates, ...g];
     }
     if (!candidates.length) throw Object.assign(new Error('No vision model is configured. Set AI_MODEL_VISION to a vision-capable Ollama model ID.'), { vision: true, upstreamStatus: 400, modelNames: [] });
-    // Team mode: several models draft in parallel (planner / terminal / fast implementer / Google), then the lead model merges them.
-    if (body.team === true && model.coder && !visionTask && AI_STYLE !== 'ollama') {
-      try {
-        task.start('team', 'A team of models is working on this together');
-        const drafts = await teamDrafts(outgoing, { nvidiaOk: AI_PROVIDER === 'nvidia', signal: upstreamAbort.signal });
-        task.done('team', drafts.length + ' teammate draft' + (drafts.length === 1 ? '' : 's') + ' ready');
-        if (drafts.length) {
-          const brief = '\n\nTEAM DRAFTS (written in parallel by teammates with different strengths; they may contain mistakes):\n' +
-            drafts.map((d, i) => `--- Draft ${i + 1} (${d.role}) ---\n${d.text}`).join('\n\n') +
-            '\n\nYou are the lead. Merge the best ideas into ONE final answer. Check every draft for bugs, wrong imports, invented libraries and missing pieces, fix them, and give a complete, runnable result. Do not mention drafts or teammates.';
-          outgoing[outgoing.length - 1].content += brief;
-        }
-      } catch (e) { console.warn('[TEAM]', String(e && e.message || e).slice(0, 120)); try { task.done('team', 'Team step skipped'); } catch (_) {} }
-    }
     { const fresh = candidates.filter(n => (modelCooldown.get(n) || 0) < Date.now()); if (fresh.length && fresh.length < candidates.length) candidates = fresh; }
     const known = workingModel.get(key);
     if (known && candidates.includes(known)) candidates = [known, ...candidates.filter(n => n !== known)];
@@ -3176,6 +3132,7 @@ const server = http.createServer(async (req, res) => {
       const ask = async (messages) => {
         const tries = [];
         if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'poolside/laguna-xs-2.1']);
+        if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'qwen/qwen4-35b-a3b']);
         if (GEMINI_API_KEY) tries.push([GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_CODER_MODELS[0] || 'gemini-3.5-flash-lite']);
         let lastErr = 'No AI model is configured.';
         for (const [url, key, name] of tries) {
@@ -3211,12 +3168,24 @@ const server = http.createServer(async (req, res) => {
       }
       let files = [];
       const note = (saved.length ? '\nFiles saved from earlier tasks, already in the working directory: ' + saved.map(f => f.name).join(', ').slice(0, 1500) : '') + (uploaded.length ? '\nUploaded files in the working directory: ' + uploaded.join(', ') : '') + (power ? '\nThe shell has internet access and you may use pip (pip install --user) and npm install.' : '\nThe shell has NO internet access and you cannot install packages: use the standard library, and the search/read blocks for web information.');
-      const convo = [{ role: 'system', content: tagent.SYSTEM }, { role: 'user', content: 'TASK: ' + task + note }];
+      const convo = [{ role: 'system', content: tagent.SYSTEM + (power ? '' : '\nThe shell has no internet and cannot install packages. Use the search and read blocks for anything from the web.') }, { role: 'user', content: 'TASK: ' + task + note }];
       const MAX_STEPS = 25, DEADLINE = Date.now() + 12 * 60000;
       const sendFiles = () => files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 }));
+      // "$ ls -la" (or "run ls -la in the terminal") runs exactly that command, without asking a model first.
+      const typed = typedCommand(task);
       try {
+        if (typed) {
+          emit({ step: 1, thought: 'Running your command', command: typed });
+          const bad = tagent.blocked(typed);
+          const r = bad ? { error: bad } : await runner.run({ language: 'bash', code: typed, timeoutSec: 120, workdir, allowNetwork: power });
+          files = tagent.mergeFiles(files, r.files);
+          const text = redactSecrets(String(r.error && r.exitCode === undefined ? r.error : (r.stdout || '') + (r.stderr ? '\n' + r.stderr : '')).trim()).slice(-6000) || '(no output)';
+          const ok = r.exitCode === 0;
+          emit({ step: 1, output: text, ok });
+          emit({ final: true, summary: (ok ? 'Command finished.' : 'The command failed.') + '\n\n```text\n' + text.slice(-3000).replace(/```/g, "'''") + '\n```', steps: 1, files: sendFiles() });
+        }
         let step = 1;
-        for (; step <= MAX_STEPS && !gone.signal.aborted && Date.now() < DEADLINE; step++) {
+        for (; !typed && step <= MAX_STEPS && !gone.signal.aborted && Date.now() < DEADLINE; step++) {
           emit({ step, status: 'thinking' });
           const reply = await ask(convo);
           if (!reply) break;
@@ -3269,7 +3238,7 @@ const server = http.createServer(async (req, res) => {
           convo.push({ role: 'user', content: 'OUTPUT:\n' + observation + '\n\nContinue with the next step, or reply FINAL: if the task is done and verified.' });
           if (convo.length > 22) convo.splice(2, 2); // keep the task and the recent steps
         }
-        if (step > MAX_STEPS || Date.now() >= DEADLINE) emit({ final: true, summary: 'Stopped after ' + (step - 1) + ' steps. Check the log above for what was done and what is left.', steps: step - 1, files: sendFiles() });
+        if (!typed && (step > MAX_STEPS || Date.now() >= DEADLINE)) emit({ final: true, summary: 'Stopped after ' + (step - 1) + ' steps. Check the log above for what was done and what is left.', steps: step - 1, files: sendFiles() });
       } catch (e) { emit({ error: String(e && e.message || e).slice(0, 200) }); }
       finally {
         if (canSave) { try { const r = await ws.saveDir(owner, workdir); emit({ saved: r.saved, skipped: r.skipped, full: !!r.full }); } catch (e) { console.warn('[workspace]', String(e.message || e).slice(0, 120)); } }

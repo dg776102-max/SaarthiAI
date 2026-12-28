@@ -21,6 +21,12 @@ RULES:
 
 function parseStep(text) {
   text = String(text || '').trim();
+  // A reply with a Python or JavaScript block is a program to run, not a final answer.
+  const prog = /```(python|py|javascript|js|node)[ \t]*\n([\s\S]*?)```/i.exec(text);
+  if (prog && prog[2].trim() && !/```(?:bash|sh|shell)[ \t]*\n/.test(text) && !/^\s*FINAL:/m.test(text)) {
+    const py = /^py/i.test(prog[1]), file = py ? 'step.py' : 'step.js';
+    return { type: 'run', thought: text.slice(0, prog.index).trim().slice(0, 300), command: `cat > ${file} <<'SAARTHI_EOF'\n${prog[2].replace(/\n$/, '')}\nSAARTHI_EOF\n${py ? 'python3' : 'node'} ${file}` };
+  }
   const web = /```(search|read|browse|doc|see)[ \t]*\n([\s\S]*?)```/.exec(text);
   const first = /```(?:bash|sh|shell)?(?:[ \t]+[^\n]*)?\n/.exec(text);
   if (web && web[2].trim() && (!first || web.index <= first.index)) return { type: web[1], thought: text.slice(0, web.index).trim().slice(0, 300), command: web[2].trim().slice(0, 1000) };
