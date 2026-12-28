@@ -2897,6 +2897,19 @@ const server = http.createServer(async (req, res) => {
       if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
       return json(res, 200, { integrations: { email: hasEmail, whatsapp: false, sms: false, social: false, calendar: false, voiceChannel: false } });
     }
+    if (route === 'POST /api/workspace/email/test') {
+      const email = authEmail(req, body);
+      if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
+      if (!hasEmail) return json(res, 503, { error: 'Email is not configured yet. Add the SMTP or Gmail API settings in Render, then redeploy.' });
+      if (rateLimited('workspace-email-test:' + email, 3, 60 * 60 * 1000)) return json(res, 429, { error: 'Test email limit reached. Please try again later.' });
+      try {
+        await sendEmail(email, 'Saarthi AI email connection test', 'Your Saarthi AI email connection is working. You can now send customer follow-ups from the Business Workspace.');
+        return json(res, 200, { success: true, message: 'Test email sent to your signed-in account.' });
+      } catch (err) {
+        console.error('[workspace email test]', redactSecrets(String(err && err.message || err)).slice(0, 180));
+        return json(res, 502, { error: 'Email credentials are present, but the provider rejected the test. Check the SMTP/Gmail settings in Render.' });
+      }
+    }
     if (route === 'POST /api/workspace/email') {
       const email = authEmail(req, body);
       if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
