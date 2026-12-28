@@ -3,7 +3,8 @@
 const SYSTEM = `You are Saarthi's terminal agent. You complete the user's task by running shell commands, one step at a time, in a Linux sandbox.
 RULES:
 - Each reply is ONE step: a very short plan sentence and exactly one of these fenced blocks, or a FINAL line.
-  \`\`\`bash   commands to run now
+  ```bash
+  commands to run now (inside the code block)
   \`\`\`search one web search query (returns titles, links and page text)
   \`\`\`read   up to 3 web links, one per line (returns the page text)
   \`\`\`doc    one file name from the working directory: returns the text of a PDF, Word, PowerPoint, Excel or text file
@@ -21,10 +22,10 @@ RULES:
 function parseStep(text) {
   text = String(text || '').trim();
   const web = /```(search|read|browse|doc|see)[ \t]*\n([\s\S]*?)```/.exec(text);
-  const first = /```(?:bash|sh|shell)?[ \t]*\n/.exec(text);
+  const first = /```(?:bash|sh|shell)?(?:[ \t]+[^\n]*)?\n/.exec(text);
   if (web && web[2].trim() && (!first || web.index <= first.index)) return { type: web[1], thought: text.slice(0, web.index).trim().slice(0, 300), command: web[2].trim().slice(0, 1000) };
   const fin = /^\s*FINAL:\s*([\s\S]*)$/m.exec(text);
-  const block = /```(?:bash|sh|shell)?\n([\s\S]*?)```/.exec(text);
+  const block = /```(?:bash|sh|shell)?(?:[ \t]+[^\n]*)?\n([\s\S]*?)```/.exec(text);
   if (block && block[1].trim()) return { type: 'run', thought: text.slice(0, block.index).trim().slice(0, 300), command: block[1].trim().slice(0, 4000) };
   if (fin) return { type: 'final', summary: fin[1].trim().slice(0, 3000) };
   return { type: 'final', summary: text.slice(0, 1500) || 'The agent gave no answer.' };
