@@ -3465,6 +3465,11 @@ const server = http.createServer(async (req, res) => {
       return req.method === 'HEAD' ? res.end() : res.end(bytes);
     }
 
+    // Search engines and older browsers ask for /favicon.ico by name
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/favicon.ico') {
+      res.writeHead(301, { Location: '/icon-192.png', 'Cache-Control': 'public, max-age=86400' });
+      return res.end();
+    }
     // Google Search Console ownership check
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/google589b4e0af5a88a81.html') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
