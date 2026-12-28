@@ -2892,6 +2892,19 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { success: true });
     }
 
+    if (route === 'POST /api/workspace/email') {
+      const email = authEmail(req, body);
+      if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
+      if (rateLimited('workspace-email:' + email, 20, 60 * 60 * 1000)) return json(res, 429, { error: 'Email sending limit reached. Please try again later.' });
+      const to = typeof body.to === 'string' ? body.to.trim().toLowerCase() : '';
+      const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 180) : '';
+      const message = typeof body.message === 'string' ? body.message.trim().slice(0, 8000) : '';
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) return json(res, 400, { error: 'Enter a valid customer email address.' });
+      if (!subject || !message) return json(res, 400, { error: 'A subject and message are required.' });
+      if (!hasEmail) return json(res, 503, { error: 'Email is not configured on this Saarthi server yet. Your draft has not been sent.' });
+      try { await sendEmail(to, subject, message); return json(res, 200, { success: true }); }
+      catch (err) { console.error('[workspace email]', redactSecrets(String(err && err.message || err)).slice(0, 180)); return json(res, 502, { error: 'The email service could not send this message. Please try again later.' }); }
+    }
     if (route === 'GET /api/workspace' || route === 'POST /api/workspace') {
       const email = authEmail(req, body);
       if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
