@@ -336,15 +336,10 @@ const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCa
 const AGENT_POWER_USERS = String(process.env.AGENT_POWER_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 function canUseServerRunner(email) {
+  // Every authenticated Saarthi account can use the terminal agent for now.
+  // Keep the authenticated-account check; do not expose execution to anonymous requests.
   const who = String(email || '').trim().toLowerCase();
-  if (!who || !db.users || !db.users[who]) return false;
-  if (AGENT_RUN_USERS.length) return AGENT_RUN_USERS.includes(who);
-  // Safe single-owner default: only the oldest registered account may execute commands
-  // unless the deployment owner explicitly supplies AGENT_RUN_USERS.
-  const first = Object.entries(db.users)
-    .filter(([, user]) => user && Number.isFinite(Number(user.createdAt)))
-    .sort((a, b) => Number(a[1].createdAt) - Number(b[1].createdAt))[0];
-  return Boolean(first && first[0].toLowerCase() === who);
+  return Boolean(who && db.users && db.users[who]);
 }
 const AGENT_RUN_TIMEOUT = Math.min(300, Math.max(5, Number(process.env.AGENT_RUN_TIMEOUT) || 60));
 function isLocalRequest(req) {
