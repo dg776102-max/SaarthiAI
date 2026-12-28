@@ -2700,11 +2700,11 @@ html body.ux #ad .adskip{position:absolute;top:calc(14px + env(safe-area-inset-t
 html body.ux.calm *,html body.ux.calm *::before,html body.ux.calm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01ms!important}
 html body.ux.calm :is(#sea,#fx){display:none}
 /* Chat | Coding, centred at the top of the chat box */
-.ux .cc{position:relative;align-self:center;display:grid;grid-template-columns:1fr 1fr;background:color-mix(in srgb,var(--ac) 8%,var(--card));border-radius:12px;padding:3px;margin:0 auto 2px}
-html body.ux .bar .cc button{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:7px;background:none;border:0;border-radius:9px;color:var(--mu);font-weight:600;font-size:13.5px;padding:6px 16px;min-width:100px}
+.ux .cc{position:relative;align-self:center;display:grid;grid-template-columns:1fr 1fr;background:color-mix(in srgb,var(--ac) 8%,var(--card));border-radius:10px;padding:2px;margin:-2px auto 0}
+html body.ux .bar .cc button{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:7px;background:none;border:0;border-radius:8px;color:var(--mu);font-weight:600;font-size:12px;line-height:1.3;padding:3px 10px;min-width:74px;gap:5px}
 html body.ux .bar .cc button[aria-selected="true"]{color:var(--tx)}
-.ux .cc .ic{width:15px;height:15px}
-.ux .cc .thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:9px;background:var(--card);box-shadow:0 1px 4px rgba(20,60,130,.16);transition:transform .3s var(--out)}
+.ux .cc .ic{width:12px;height:12px}
+.ux .cc .thumb{position:absolute;top:2px;bottom:2px;left:2px;width:calc(50% - 2px);border-radius:8px;background:var(--card);box-shadow:0 1px 4px rgba(20,60,130,.16);transition:transform .3s var(--out)}
 html body.ux.coding .cc .thumb{transform:translateX(100%);background:var(--ac)}
 html body.ux.coding .bar .cc button[aria-selected="true"]{color:#fff}
 /* Coding: a deeper, more serious blue */
@@ -2720,7 +2720,8 @@ html body.ux #pickMenu{overflow-y:auto}
 .ux .myvid a{display:inline-block;margin-top:8px;color:var(--ac);font-weight:600}
 .ux .clarify .answered{color:var(--mu);font-size:14px}
 html body.ux .chiprow button:nth-child(6){order:9}
-html body.ux .me #who{overflow:hidden;text-overflow:ellipsis}
+html body.ux .me #who{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html body.ux .me button{flex:none}
 </style>
 <script id="ux4js">
 /* Interface v4: rearranges the existing screen. Every original control keeps its id, so features work as before. */
@@ -2777,7 +2778,7 @@ const choose=(sel,v)=>{sel.value=v;sel.dispatchEvent(new Event('change',{bubbles
 const show=which=>{if(openFor===which)return close();openFor=which;pop.textContent='';pop.dataset.side=which;
 if(which==='perm')Object.entries(MODES).forEach(([k,[ic,t,s]])=>pop.appendChild(row(t,s,k===mode,()=>{mode=k;try{localStorage.setItem('sa_mode',k)}catch(_){}},ic)));
 else{const c=coding();pop.appendChild(el('div','sep first',(c?'Coding':'Chat')+' models · Saarthi Productions'));
-[...model.options].filter(o=>c?o.value==='coder':(o.value!=='coder'&&o.value!=='photo')).forEach(o=>pop.appendChild(row('Saarthi '+(short[o.value]||o.textContent),engineText(o.value)||about[o.value]||'',o.value===model.value,()=>choose(model,o.value))));
+[...model.options].filter(o=>c?o.value==='coder':(o.value!=='coder'&&o.value!=='photo')).forEach(o=>pop.appendChild(row('Saarthi '+(short[o.value]||o.textContent),about[o.value]||'',o.value===model.value,()=>choose(model,o.value))));
 if(effort){pop.appendChild(el('div','sep','Thinking'));[...effort.options].forEach(o=>pop.appendChild(row(short[o.value]||o.textContent,about[o.value]||'',o.value===effort.value,()=>choose(effort,o.value))))}
 pop.appendChild(el('div','sep','Section'));pop.appendChild(row(c?'Switch to Chat':'Switch to Coding',c?'Questions, pictures, voice and video':'Code only, with the coding model',false,()=>section(!c),c?'chat':'code'))}
 pop.classList.remove('hide')};
@@ -2787,8 +2788,6 @@ const section=c=>{if(model.disabled||c===coding())return;if(c){lastChat=model.va
 const tabs=el('div','cc');tabs.setAttribute('role','tablist');tabs.innerHTML='<i class="thumb"></i>';
 [['Chat',false],['Coding',true]].forEach(([t,c])=>{const b=el('button');b.type='button';b.setAttribute('role','tab');label(b,c?'code':'chat',t);b.onclick=()=>section(c);tabs.appendChild(b)});
 bar.prepend(tabs);
-let engines={};fetch('/api/models').then(r=>r.json()).then(d=>(d.models||[]).forEach(m=>{engines[m.id]=m.engines})).catch(()=>{});
-const engineText=id=>{const e=engines[id];return e&&e.length?'Runs on '+e[0]+(e[1]?'. Backup: '+e[1]:''):''};
 const CODE_ONLY=/\b(?:code|script|html|css|svg|javascript|python|canvas|website|web page|game|app|program|function|component|api|bot)\b/i;
 window.__blockedInCoding=t=>/^\s*\/(?:music|upgradify)\b/i.test(t)||(!CODE_ONLY.test(t)&&/^\s*(?:please\s+|can you\s+|could you\s+)?(?:make|create|generate|draw|paint|record|compose|sing|render|produce|banao)\b[^\n]{0,60}\b(?:image|picture|photo|illustration|drawing|logo|poster|wallpaper|video|reel|song|music|voice|voice-?over|audio)s?\b/i.test(t));
 window.__codingNote=text=>{const hello=chat.querySelector('.hello');if(hello)hello.remove();q.value='';q.style.height='auto';

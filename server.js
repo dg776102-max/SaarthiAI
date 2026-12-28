@@ -667,19 +667,10 @@ function bearerToken(req, body = {}) {
 function authEmail(req, body = {}) {
   return sessionEmail(bearerToken(req, body));
 }
-// Real names of the models behind each Saarthi model, primary first then backup, so the menu never mislabels them.
-const ENGINE_NAMES = { 'nvidia/nemotron-3.5-super-vl-120b-a12b': 'NVIDIA Nemotron 3.5 Super VL', 'nvidia/nemotron-3.5-lightning-30b-a3b': 'NVIDIA Nemotron 3.5 Lightning', 'qwen/qwen4-35b-a3b': 'Qwen4 35B', 'poolside/laguna-xs-2.1': 'Poolside Laguna XS 2.1', 'gemini-3.5-flash-lite': 'Google Gemini 3.5 Flash-Lite' };
-const engineName = id => ENGINE_NAMES[id] || (/deepseek-v4-pro/i.test(id) ? 'DeepSeek V4 Pro' : String(id));
 let apxDownUntil = 0; // APInex said it needs a top-up: skip it for a while instead of waiting on every message
 const apxUsable = () => Boolean(APINEX_API_KEY) && Date.now() > apxDownUntil;
-function engineChain(model) {
-  const list = [...(model.coder ? NVIDIA_DEFAULTS.coder : model.apiModels)];
-  if (model.id !== 'swift' && apxUsable()) list.unshift(APINEX_MODEL);
-  if (model.coder && GEMINI_API_KEY) list.push(GEMINI_CODER_MODELS[0]);
-  return AI_PROVIDER === 'nvidia' ? list.slice(0, 2).map(engineName) : [];
-}
 function publicModels() {
-  return MODELS.filter(model => !model.cfImage && !model.imageCreator).map(model => ({ id: model.id, name: model.name, description: model.description, engines: engineChain(model) }));
+  return MODELS.filter(model => !model.cfImage && !model.imageCreator).map(({ id, name, description }) => ({ id, name, description }));
 }
 function streamEvent(res, value) {
   res.write(`data: ${JSON.stringify(value)}\n\n`);
@@ -2399,6 +2390,8 @@ async function handleChat(req, res, body) {
     else if (!upstreamStatus && error.providerMessage) friendly = `Ollama returned a streaming error that did not include an HTTP status: ${error.providerMessage}. If this happened with a picture, check AI_MODEL_VISION; if it happened with a text question, check AI_MODEL_FAST / AI_MODEL_SMART and their fallback model IDs.`;
     else if (!upstreamStatus && requestContext.vision) friendly = 'The picture request failed before a standard HTTP status could be identified. Check that AI_MODEL_VISION points to a vision-capable model and review the matching server log entry.' + providerNote;
     if (AI_KEYS.length > 1 && [401, 402, 403, 429].includes(upstreamStatus)) friendly += ` All ${AI_KEYS.length} configured API keys were tried.`;
+    // people see Saarthi model names only, never the names of the services underneath
+    for (const id of new Set([...VISION_MODELS, ...MODELS.flatMap(m => m.apiModels || []), ...GEMINI_CODER_MODELS, APINEX_MODEL].filter(Boolean))) friendly = friendly.split(id).join(model.name);
     friendly += `\n\nReference ID: ${requestId}\nTime (UTC): ${requestTime}\nFind this ID in server logs under [AI_REQUEST_FAILURE].`;
     streamEvent(res, { error: friendly, requestId, requestTime, detail: process.env.NODE_ENV === 'development' ? safeError : undefined });
     streamEvent(res, { done: true, elapsedMs: Date.now() - startedAt });
