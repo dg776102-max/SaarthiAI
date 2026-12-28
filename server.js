@@ -2886,6 +2886,33 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { success: true });
     }
 
+    if (route === 'GET /api/workspace' || route === 'POST /api/workspace') {
+      const email = authEmail(req, body);
+      if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
+      const user = db.users[email];
+      if (req.method === 'GET') return json(res, 200, { workspace: user.workspace || {} });
+      const incoming = body && body.workspace;
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return json(res, 400, { error: 'Workspace data must be an object.' });
+      const allowed = ['faqs','bookings','reminders','leads','quotes','orders','invoices','campaigns','reviews'];
+      const clean = {};
+      for (const key of allowed) {
+        const rows = Array.isArray(incoming[key]) ? incoming[key].slice(-500) : [];
+        clean[key] = rows.map(row => {
+          if (!row || typeof row !== 'object' || Array.isArray(row)) return {};
+          const safe = {};
+          for (const [field, value] of Object.entries(row)) {
+            if (typeof value === 'string') safe[String(field).slice(0,40)] = value.slice(0,5000);
+            else if (typeof value === 'number' || typeof value === 'boolean') safe[String(field).slice(0,40)] = value;
+          }
+          return safe;
+        });
+      }
+      if (Buffer.byteLength(JSON.stringify(clean), 'utf8') > 900000) return json(res, 413, { error: 'Workspace is too large. Remove some old records and try again.' });
+      user.workspace = clean;
+      saveDb();
+      return json(res, 200, { success: true, updatedAt: Date.now() });
+    }
+
     if (route === 'GET /api/auth/me') {
       const email = authEmail(req, body);
       if (!email) return json(res, 401, { error: 'Not signed in.' });
@@ -3452,6 +3479,13 @@ const server = http.createServer(async (req, res) => {
         '</urlset>';
       res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
       return req.method === 'HEAD' ? res.end() : res.end(body);
+    }
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/workspace') {
+      const workspacePath = path.join(__dirname, 'workspace.html');
+      if (!fs.existsSync(workspacePath)) return json(res, 404, { error: 'Workspace UI is not available.' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      if (req.method === 'HEAD') return res.end();
+      return res.end(fs.readFileSync(workspacePath));
     }
     if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === '/' || url.pathname === '/Saarthi_AI.html')) {
       const htmlPath = path.join(__dirname, 'Saarthi_AI.html');
