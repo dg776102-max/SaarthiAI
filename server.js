@@ -2892,6 +2892,11 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { success: true });
     }
 
+    if (route === 'GET /api/workspace/status') {
+      const email = authEmail(req, body);
+      if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
+      return json(res, 200, { integrations: { email: hasEmail, whatsapp: false, sms: false, social: false, calendar: false, voiceChannel: false } });
+    }
     if (route === 'POST /api/workspace/email') {
       const email = authEmail(req, body);
       if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
