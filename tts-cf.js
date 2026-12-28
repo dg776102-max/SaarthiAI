@@ -5,7 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), { execFile
 const { config } = require('./cloudflare');
 const FFMPEG = process.env.FFMPEG_PATH || require('ffmpeg-static');
 const MODEL = '@cf/deepgram/aura-2-en';
-const SPEAKERS = { af_heart: 'asteria', af_bella: 'luna', am_michael: 'orion', am_adam: 'arcas', bf_emma: 'pandora', bm_george: 'draco' };
+const SPEAKERS = { af_bella: 'asteria', am_michael: 'orion', am_adam: 'arcas', bf_emma: 'pandora', bm_george: 'draco' };
 const shape = (speed, pitch, volume, extra) => [`asetrate=${Math.round(24000 * pitch)}`, 'aresample=24000', `atempo=${(speed / pitch).toFixed(3)}`, `volume=${volume}`, extra].filter(Boolean).join(',');
 const TAGS = {
   excited: shape(1.12, 1.06, 1.25), happy: shape(1.05, 1.04, 1.1), sad: shape(0.86, 0.95, 0.8), angry: shape(1.08, 0.97, 1.6),

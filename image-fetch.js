@@ -12,7 +12,8 @@ function imageLinkFrom(text) {
   if (!m) return null;
   const url = m[0].replace(/[.,!?;:]+$/, '');
   const rest = t.replace(m[0], ' ').trim();
-  if (ASK.test(rest) || (!rest && DIRECT.test(url))) return url;
+  // A link pasted on its own also counts: show its picture (the caller carries on as normal if the page has none).
+  if (ASK.test(rest) || !rest) return url;
   return null;
 }
 
