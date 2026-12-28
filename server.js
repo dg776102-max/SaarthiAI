@@ -335,6 +335,17 @@ const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCa
 // Owner accounts whose terminal agent may also use the internet and install pip / npm packages.
 const AGENT_POWER_USERS = String(process.env.AGENT_POWER_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+function canUseServerRunner(email) {
+  const who = String(email || '').trim().toLowerCase();
+  if (!who || !db.users || !db.users[who]) return false;
+  if (AGENT_RUN_USERS.length) return AGENT_RUN_USERS.includes(who);
+  // Safe single-owner default: only the oldest registered account may execute commands
+  // unless the deployment owner explicitly supplies AGENT_RUN_USERS.
+  const first = Object.entries(db.users)
+    .filter(([, user]) => user && Number.isFinite(Number(user.createdAt)))
+    .sort((a, b) => Number(a[1].createdAt) - Number(b[1].createdAt))[0];
+  return Boolean(first && first[0].toLowerCase() === who);
+}
 const AGENT_RUN_TIMEOUT = Math.min(300, Math.max(5, Number(process.env.AGENT_RUN_TIMEOUT) || 60));
 function isLocalRequest(req) {
   const remote = req.socket.remoteAddress || '';
@@ -3065,7 +3076,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
         if (!who) return json(res, 403, { error: 'Please sign in to run code on the server.' });
-        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: `Running code on the server is limited to certain accounts. Your account (${who}) is not on the list.` });
+        if (!canUseServerRunner(who)) return json(res, 403, { error: 'Server-side command execution is restricted to the primary account or configured allowlisted accounts.' });
         if (rateLimited(`runuser:${who}`, 40, 3600000)) return json(res, 429, { error: 'You have used your 40 server runs for this hour. Try again later.' });
       }
       if (rateLimited(`run:${clientIp(req)}`, 12, 60000)) return json(res, 429, { error: 'Too many runs. Please wait a moment.' });
@@ -3082,7 +3093,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
         if (!who) return json(res, 403, { error: 'Please sign in to check and fix code on the server.' });
-        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'Running code on the server is limited to certain accounts.' });
+        if (!canUseServerRunner(who)) return json(res, 403, { error: 'Server-side command execution is restricted to the primary account or configured allowlisted accounts.' });
         if (rateLimited(`chkuser:${who}`, 12, 3600000)) return json(res, 429, { error: 'You have used your 12 check-and-fix runs for this hour. Try again later.' });
       }
       if (rateLimited(`chk:${clientIp(req)}`, 4, 60000)) return json(res, 429, { error: 'Please wait a moment before checking again.' });
@@ -3157,7 +3168,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
         if (!who) return json(res, 403, { error: 'Please sign in to use the terminal agent.' });
-        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'The terminal agent is limited to certain accounts.' });
+        if (!canUseServerRunner(who)) return json(res, 403, { error: 'Server-side command execution is restricted to the primary account or configured allowlisted accounts.' });
         if (rateLimited(`tagent:${who}`, 30, 3600000)) return json(res, 429, { error: 'You have used your 30 terminal-agent runs for this hour.' });
         power = AGENT_POWER_USERS.includes(who);
       }
@@ -3279,7 +3290,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
         if (!who) return json(res, 403, { error: 'Please sign in to audit code on the server.' });
-        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'Running code on the server is limited to certain accounts.' });
+        if (!canUseServerRunner(who)) return json(res, 403, { error: 'Server-side command execution is restricted to the primary account or configured allowlisted accounts.' });
         if (rateLimited(`chkuser:${who}`, 12, 3600000)) return json(res, 429, { error: 'You have used your 12 check runs for this hour. Try again later.' });
       }
       if (rateLimited(`chk:${clientIp(req)}`, 4, 60000)) return json(res, 429, { error: 'Please wait a moment before auditing again.' });
@@ -3318,7 +3329,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
         if (!who) return json(res, 403, { error: 'Please sign in to test code on the server.' });
-        if (AGENT_RUN_USERS.length && !AGENT_RUN_USERS.includes(who)) return json(res, 403, { error: 'Running code on the server is limited to certain accounts.' });
+        if (!canUseServerRunner(who)) return json(res, 403, { error: 'Server-side command execution is restricted to the primary account or configured allowlisted accounts.' });
         if (rateLimited(`chkuser:${who}`, 12, 3600000)) return json(res, 429, { error: 'You have used your 12 check runs for this hour. Try again later.' });
       }
       if (rateLimited(`chk:${clientIp(req)}`, 4, 60000)) return json(res, 429, { error: 'Please wait a moment before testing again.' });
