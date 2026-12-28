@@ -3467,12 +3467,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/robots.txt') {
-      const body = 'User-agent: *\\nAllow: /\\nSitemap: https://saarthi-ai-aa0w.onrender.com/sitemap.xml\\n';
+      const body = 'User-agent: *\nAllow: /\nSitemap: https://saarthi-ai-aa0w.onrender.com/sitemap.xml\n';
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
       return req.method === 'HEAD' ? res.end() : res.end(body);
     }
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/sitemap.xml') {
-      const body = '<?xml version="1.0" encoding="UTF-8"?>\\n' +
+      const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
         '<url><loc>https://saarthi-ai-aa0w.onrender.com/</loc></url>' +
         '</urlset>';
