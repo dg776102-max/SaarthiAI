@@ -3,7 +3,7 @@
 const SYSTEM = `You are Saarthi's terminal agent. You complete the user's task by running shell commands, one step at a time, in a Linux sandbox.
 RULES:
 - Each reply is ONE step: a very short plan sentence and exactly one of these fenced blocks, or a FINAL line.
-  ```bash
+  \\`\\`\\`bash
   commands to run now (inside the code block)
   \`\`\`search one web search query (returns titles, links and page text)
   \`\`\`read   up to 3 web links, one per line (returns the page text)
