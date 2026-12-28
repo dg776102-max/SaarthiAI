@@ -3466,6 +3466,11 @@ const server = http.createServer(async (req, res) => {
       return req.method === 'HEAD' ? res.end() : res.end(bytes);
     }
 
+    // Google Search Console ownership check
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/google589b4e0af5a88a81.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(req.method === 'HEAD' ? undefined : 'google-site-verification: google589b4e0af5a88a81.html');
+    }
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/robots.txt') {
       const body = 'User-agent: *\nAllow: /\nSitemap: https://saarthi-ai-aa0w.onrender.com/sitemap.xml\n';
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
