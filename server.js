@@ -2904,8 +2904,9 @@ const server = http.createServer(async (req, res) => {
       const to = typeof body.to === 'string' ? body.to.trim().toLowerCase() : '';
       const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 180) : '';
       const message = typeof body.message === 'string' ? body.message.trim().slice(0, 8000) : '';
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) return json(res, 400, { error: 'Enter a valid customer email address.' });
+      if (to.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) return json(res, 400, { error: 'Enter a valid customer email address.' });
       if (!subject || !message) return json(res, 400, { error: 'A subject and message are required.' });
+      if (hasEmail && rateLimited('workspace-email:all', 100, 24 * 60 * 60 * 1000)) return json(res, 429, { error: 'The daily email limit for this server is used up. Please try tomorrow.' });
       if (!hasEmail) return json(res, 503, { error: 'Email is not configured on this Saarthi server yet. Your draft has not been sent.' });
       try { await sendEmail(to, subject, message); return json(res, 200, { success: true }); }
       catch (err) { console.error('[workspace email]', redactSecrets(String(err && err.message || err)).slice(0, 180)); return json(res, 502, { error: 'The email service could not send this message. Please try again later.' }); }
