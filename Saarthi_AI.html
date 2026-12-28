@@ -618,7 +618,7 @@ header{min-height:0}
 
 .video-recorder{width:min(720px,94vw);max-height:92vh;overflow:auto;padding:20px 22px}.video-recorder h2{margin:0 0 6px}.video-recorder .hint{margin:0 0 14px}.video-screen{width:100%;aspect-ratio:16/9;max-height:52vh;object-fit:contain;background:#090b10;border-radius:18px;border:1px solid var(--bd)}.video-statusrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 2px;color:var(--mu);font-size:13px}.video-live{display:inline-flex;align-items:center;gap:7px}.video-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#8d99ad}.video-recorder.is-recording .video-live{color:#c52b31}.video-recorder.is-recording .video-live::before{background:#e5484d;animation:recordpulse 1s infinite}.video-timer{font-variant-numeric:tabular-nums;font-weight:700;color:var(--tx)}@keyframes recordpulse{50%{opacity:.3;transform:scale(.8)}}.video-controls{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}.video-controls button{min-height:44px;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:10px 16px;border-radius:999px;font:inherit;font-weight:600;cursor:pointer}.video-controls button:disabled{opacity:.45;cursor:default}.video-controls .record-start{background:#d93b45;color:white;border-color:#d93b45;min-width:148px}.video-controls .record-start::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-right:8px}.video-controls .record-stop{background:#292d38;color:#fff;border-color:#292d38}.video-controls .record-stop::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:white;margin-right:8px}.video-controls .analyze{background:var(--ac);color:var(--acx);border-color:var(--ac)}.video-disclosure{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--ac) 7%,var(--card));font-size:12.5px;color:var(--mu);line-height:1.5}.video-output{display:none}.video-output.on{display:block}.video-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.video-foot button{border-radius:10px;padding:9px 12px;font-weight:600}
 @media(max-width:560px){.video-recorder{padding:16px 13px}.video-controls{gap:7px}.video-controls button{padding:9px 12px;font-size:13px}}
-</style><link rel="icon" type="image/png" href="data:image/png;base64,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"></head><body>
+</style><link rel="icon" type="image/png" href="data:image/png;base64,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"><link rel="preload" href="/display.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ui.woff2" as="font" type="font/woff2" crossorigin><style>html:not(.ux-ready) body{visibility:hidden}</style><script>setTimeout(function(){document.documentElement.classList.add("ux-ready")},4000)</script></head><body>
 <div id="auth">
  <div class="box">
   <img class="logoimg" id="authLogo" alt="Saarthi AI - Made by Indians, made for Indians" width="180" height="180">
@@ -925,7 +925,7 @@ function applySettings(){
 }
 function updateComposerModelHint(){
  $('effort').disabled=busy;
- $('q').placeholder='Ask Saarthi anything… Try “Make an image of…” or type / for commands';
+ $('q').placeholder=$('model').value==='coder'?'Describe the code you need':'Ask Saarthi anything';
  $('q').setAttribute('aria-label','Message Saarthi');
 }
 $('model').onchange=()=>{store.set('sa_model_'+(isGuest?'guest':user.email),$('model').value);updateLimit();updateComposerModelHint()};
@@ -995,7 +995,7 @@ function md(t){return String(t||'').split(/```/).map((part,i)=>{if(i%2){const nl
 
 /* Saarthi clarification blocks are protocol, not markdown: validate JSON and build controls only with DOM APIs. */
 function extractClarifications(text,streaming=false){let clean=String(text||''),cards=[];const re=/```saarthi-question\s*\n([\s\S]*?)```/gi;clean=clean.replace(re,(_,raw)=>{try{const v=JSON.parse(raw);const prompt=String(v.question||v.prompt||'').trim(),type=String(v.type||v.mode||'single').toLowerCase();const options=Array.isArray(v.options)?v.options.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()).slice(0,12):[];if(prompt.length>500||!prompt||!['single','multiple','text','free-text','free_text'].includes(type)||(type!=='text'&&type!=='free-text'&&type!=='free_text'&&(!options.length||options.some(x=>x.length>300))))return '';cards.push({prompt,options,type});}catch(_){}return ''});if(streaming){clean=clean.replace(/```saarthi-question\b[\s\S]*$/i,'')}return{clean,cards}}
-function renderClarifications(body,text,opts={}){const x=extractClarifications(text,!!opts.streaming);body.innerHTML=md(x.clean);for(const card of x.cards){const root=document.createElement('section');root.className='clarify';const need=document.createElement('div');need.className='cneed';need.textContent='Needs your input';const heading=document.createElement('h4');heading.textContent=card.prompt;root.append(need,heading);const disabled=!!opts.submitted;const submit=(answer)=>{if(disabled||busy||!String(answer).trim())return;root.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=true);$('q').value=String(answer).trim();send()};const free=['text','free-text','free_text'].includes(card.type);if(free){const area=document.createElement('textarea');area.maxLength=4000;area.placeholder='Type your answer…';area.setAttribute('aria-label',card.prompt);const go=document.createElement('button');go.type='button';go.className='csubmit';go.textContent='Send answer';go.disabled=disabled;go.onclick=()=>submit(area.value);area.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();submit(area.value)}};root.append(area,go)}else{const opts=document.createElement('div');opts.className='copts';const isMulti=card.type==='multiple';const chosen=new Set();card.options.forEach(label=>{const b=document.createElement('button');b.type='button';b.className='copt';b.textContent=label;b.disabled=disabled;b.setAttribute('aria-pressed','false');b.onclick=()=>{if(isMulti){if(chosen.has(label)){chosen.delete(label);b.setAttribute('aria-pressed','false')}else{chosen.add(label);b.setAttribute('aria-pressed','true')}}else submit(label)};opts.append(b)});root.append(opts);if(isMulti){const go=document.createElement('button');go.type='button';go.className='csubmit';go.textContent='Send selection';go.disabled=disabled;go.onclick=()=>submit(Array.from(chosen).join(', '));root.append(go)}}if(!opts.submitted&&!opts.streaming){const w=document.createElement('div');w.className='cwait';w.textContent='Saarthi will continue after your reply';root.append(w)}body.append(root)}}
+function renderClarifications(body,text,opts={}){const x=extractClarifications(text,!!opts.streaming);body.innerHTML=md(x.clean);for(const card of x.cards){const root=document.createElement('section');root.className='clarify';const need=document.createElement('div');need.className='cneed';need.textContent='Needs your answer';const heading=document.createElement('h4');heading.textContent=card.prompt;root.append(need,heading);const disabled=!!opts.submitted;const submit=(answer)=>{if(disabled||busy||!String(answer).trim())return;root.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=true);$('q').value=String(answer).trim();send()};const free=['text','free-text','free_text'].includes(card.type);if(free){const area=document.createElement('textarea');area.maxLength=4000;area.placeholder='Type your answer…';area.setAttribute('aria-label',card.prompt);const go=document.createElement('button');go.type='button';go.className='csubmit';go.textContent='Send answer';go.disabled=disabled;go.onclick=()=>submit(area.value);area.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();submit(area.value)}};root.append(area,go)}else{const opts=document.createElement('div');opts.className='copts';const isMulti=card.type==='multiple';const chosen=new Set();card.options.forEach(label=>{const b=document.createElement('button');b.type='button';b.className='copt';b.textContent=label;b.disabled=disabled;b.setAttribute('aria-pressed','false');b.onclick=()=>{if(isMulti){if(chosen.has(label)){chosen.delete(label);b.setAttribute('aria-pressed','false')}else{chosen.add(label);b.setAttribute('aria-pressed','true')}}else submit(label)};opts.append(b)});root.append(opts);if(isMulti){const go=document.createElement('button');go.type='button';go.className='csubmit';go.textContent='Send selection';go.disabled=disabled;go.onclick=()=>submit(Array.from(chosen).join(', '));root.append(go)}}if(!opts.submitted&&!opts.streaming){const w=document.createElement('div');w.className='cwait';w.textContent='Saarthi will continue after your reply';root.append(w)}body.append(root)}}
 
 /* answer footer: like / dislike + "how long ago" timer */
 function ago(t){const s=Math.max(0,Math.round((Date.now()-t)/1000));if(s<10)return'just now';if(s<60)return s+' seconds ago';const m=Math.round(s/60);if(m<60)return m+(m===1?' minute ago':' minutes ago');const h=Math.round(m/60);if(h<24)return h+(h===1?' hour ago':' hours ago');const d=Math.round(h/24);if(d<30)return d+(d===1?' day ago':' days ago');const mo=Math.round(d/30);if(mo<12)return mo+(mo===1?' month ago':' months ago');const y=Math.round(d/365);return y+(y===1?' year ago':' years ago')}
@@ -1209,9 +1209,9 @@ const STOP_ICON='<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" 
 function setSendMode(generating){const b=$('send');b.innerHTML=generating?STOP_ICON:SEND_ICON;b.title=generating?'Stop':'Send';b.setAttribute('aria-label',generating?'Stop generating':'Send message')}
 setSendMode(false);
 let activeCtrl=null;
-/* ---- run status card (Working / Task completed / Needs your input) and follow-up chips ---- */
+/* ---- run status card (Working / Task completed / Needs your answer) and follow-up chips ---- */
 let runHadReply=false;
-function setRunStat(state){const el=$('runstat');if(!el)return;if(!state){el.classList.remove('on');el.dataset.s='';return}el.dataset.s=state;el.querySelector('.rstext').textContent=state==='working'?'Working':state==='done'?'Task completed':'Needs your input';el.classList.add('on')}
+function setRunStat(state){const el=$('runstat');if(!el)return;if(!state){el.classList.remove('on');el.dataset.s='';return}el.dataset.s=state;el.querySelector('.rstext').textContent=state==='working'?'Working':state==='done'?'Task completed':'Needs your answer';el.classList.add('on')}
 const _ssm=setSendMode;
 setSendMode=function(g){_ssm(g);const b=$('send');if(b)b.classList.toggle('stopmode',!!g);
  if(g){runHadReply=true;setRunStat('working');document.querySelectorAll('.fups').forEach(x=>x.remove())}
@@ -1291,18 +1291,18 @@ function renderReviews(slot,cards){
 function fileIcon(n){const e=(String(n).split('.').pop()||'').toLowerCase();return({pdf:'📕',doc:'📘',docx:'📘',ppt:'📙',pptx:'📙',xls:'📗',xlsx:'📗',csv:'📗',png:'🖼',jpg:'🖼',jpeg:'🖼',webp:'🖼',gif:'🖼',zip:'🗜'})[e]||'📄'}
 
 /* "Creating image" placeholder: an animated field of dots with truthful elapsed-time text. */
-function showImagePending(slot,shape){
+function showImagePending(slot,shape,opts={}){
  slot.innerHTML='';const wrap=document.createElement('div');wrap.className='imgpend '+(shape||'square');
- const lab=document.createElement('div');lab.className='ipl';lab.textContent='Saarthi is creating your picture';
- const cv=document.createElement('canvas');cv.className='ipc';const pct=document.createElement('div');pct.className='ipp';pct.textContent='0s elapsed';pct.title='Elapsed time; the image service does not provide a completion percentage.';
+ const lab=document.createElement('div');lab.className='ipl';lab.textContent=opts.label||'Creating image';
+ const cv=document.createElement('canvas');cv.className='ipc';const pct=document.createElement('div');pct.className='ipp';pct.textContent=opts.real?'0%':'≈0%';pct.title=opts.real?'Scenes finished':'Estimate: the picture service does not report exact progress';
  wrap.append(lab,cv,pct);slot.append(wrap);
- const ctx=cv.getContext('2d');let raf=0,t0=performance.now(),stopped=false,finish=false,done=0,lastSeconds=-1;
+ const ctx=cv.getContext('2d');let raf=0,t0=performance.now(),stopped=false,finish=false,done=0,lastPct=-1;
  const color=()=>getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()||'#2f7cf6';
  const size=()=>{const r=cv.getBoundingClientRect();const d=Math.min(2,window.devicePixelRatio||1);cv.width=Math.max(10,r.width*d);cv.height=Math.max(10,r.height*d);return{w:cv.width,h:cv.height,d}};
  let S=size();
  const frame=now=>{
   if(stopped)return;const t=(now-t0)/1000;
-  const seconds=Math.floor(t);if(seconds!==lastSeconds){lastSeconds=seconds;pct.textContent=seconds+'s elapsed'}
+  if(!opts.real){const e=Math.min(95,Math.round(100*(1-Math.exp(-t/9))));if(e!==lastPct){lastPct=e;pct.textContent='≈'+e+'%'}}
   const cols=26,rows=Math.max(8,Math.round(cols*S.h/S.w));const gx=S.w/cols,gy=S.h/rows;const c=color();
   ctx.clearRect(0,0,S.w,S.h);
   const bx=(0.5+0.38*Math.sin(t*0.9))*S.w,by=(0.5+0.34*Math.sin(t*0.63+1.2))*S.h,bx2=(0.5+0.4*Math.cos(t*0.55+2))*S.w,by2=(0.5+0.36*Math.cos(t*0.8))*S.h;
@@ -1318,7 +1318,7 @@ function showImagePending(slot,shape){
   raf=requestAnimationFrame(frame)};
  raf=requestAnimationFrame(frame);
  const ro=window.ResizeObserver?new ResizeObserver(()=>{S=size()}):null;if(ro)ro.observe(cv);
- return{stop(failed){if(failed){stopped=true;cancelAnimationFrame(raf);wrap.remove();return}finish=true}}
+ return{set(n){pct.textContent=n+'%'},label(s){lab.textContent=s},stop(failed){if(failed){stopped=true;cancelAnimationFrame(raf);wrap.remove();return}finish=true}}
 }
 function renderGallery(slot,imgs){
  slot.innerHTML='';const safeGalleryUrl=u=>/^https?:\/\//i.test(String(u||''))||/^\/generated\/[0-9a-f-]{36}\.(?:svg|png|jpe?g|webp)$/i.test(String(u||''));const ok=(imgs||[]).filter(i=>i&&safeGalleryUrl(i.thumb)&&safeGalleryUrl(i.url));if(!ok.length)return;
@@ -1514,7 +1514,7 @@ async function sendVoice(text,spokenText,kind){
   const link=document.createElement('a');link.className='audio-download';link.href=audioUrl;link.download=(kind==='music'?'saarthi-music.':'saarthi-voice.')+ext;link.textContent='Download '+ext.toUpperCase();card.append(title,player,link);box.querySelector('.dlslot').append(card);
   const elapsed=box.querySelector('.elapsed');if(elapsed)elapsed.textContent='Processed '+(assistant.elapsedMs/1000).toFixed(1)+'s';ensureFoot(box);if(!isGuest&&settings.saveHistory)await persistChat();
  }catch(e){assistant.text=e.message||'Voice generation failed.';assistant.elapsedMs=performance.now()-started;assistant.at=Date.now();box.dataset.copyText=assistant.text;body.textContent=assistant.text;finishBubble(box);const elapsed=box.querySelector('.elapsed');if(elapsed)elapsed.textContent='Failed after '+(assistant.elapsedMs/1000).toFixed(1)+'s';ensureFoot(box)}
- finally{busy=false;setSendMode(false);$('model').disabled=false;$('effort').disabled=false;$('voiceSelect').disabled=false;updateComposerModelHint();scroll();q.focus()}
+ finally{busy=false;setSendMode(false);$('model').disabled=false;$('effort').disabled=false;$('voiceSelect').disabled=false;updateComposerModelHint();scroll();if(matchMedia('(pointer:fine)').matches)q.focus()}
 }
 function inferImageTarget(text){
  const t=String(text||'').toLowerCase();
@@ -1550,13 +1550,15 @@ async function send(){
  const ready=atts.filter(a=>a.status==='ready');
  if((!text&&!ready.length&&!carry)||busy||!cur)return;
  if(atts.some(a=>a.status==='loading')){flashTray('Still reading your files…');return}
-	 if(!ready.length&&window.__videoIntent&&window.__videoIntent(text)){q.value='';window.__videoMaker(text);return}
+	 const coding=$('model').value==='coder';
+	 if(coding&&window.__blockedInCoding&&window.__blockedInCoding(text))return window.__codingNote(text);
+	 if(!coding&&!ready.length&&window.__videoIntent&&window.__videoIntent(text)){q.value='';window.__videoMaker(text);return}
 	 if(!ready.length&&window.__webIntent){const wi=window.__webIntent(text);if(wi){q.value='';window.__webTools(wi.mode,wi.query,wi.url);return}}
-	 if(!ready.length&&window.__voiceIntent){const v=window.__voiceIntent(text);if(v){if(v.say)return sendVoice(text,v.say.slice(0,5000));q.value='';window.__voiceStudio();return}}
+	 if(!coding&&!ready.length&&window.__voiceIntent){const v=window.__voiceIntent(text);if(v){if(v.say)return sendVoice(text,v.say.slice(0,5000));q.value='';window.__voiceStudio();return}}
 	 if(window.__agentIntent&&window.__agentIntent(text,ready))return window.__agentRun(text,ready);
 	 if(!text)text=ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
-	 const musicText=ready.some(a=>a.kind==='image')?'':musicTextFromRequest(text);if(musicText&&!voiceTextFromRequest(text)){return sendVoice(text,text.slice(0,500),'music')}
-	 const spokenText=ready.some(a=>a.kind==='image')?'':voiceTextFromRequest(text);if(spokenText){if(spokenText.length>5000){flashTray('Voice text is limited to 5,000 characters per clip.');return}return sendVoice(text,spokenText)}
+	 const musicText=coding||ready.some(a=>a.kind==='image')?'':musicTextFromRequest(text);if(musicText&&!voiceTextFromRequest(text)){return sendVoice(text,text.slice(0,500),'music')}
+	 const spokenText=coding||ready.some(a=>a.kind==='image')?'':voiceTextFromRequest(text);if(spokenText){if(spokenText.length>5000){flashTray('Voice text is limited to 5,000 characters per clip.');return}return sendVoice(text,spokenText)}
 	 /* /simplify: ask Saarthi to explain its newest answer again in much simpler words */
  let apiText=null;const isSimplify=/^\/simplify\b/i.test(text);
  if(isSimplify){
@@ -1588,7 +1590,7 @@ async function send(){
  const lastAssistant=[...cur.msgs].reverse().find(m=>m.role==='assistant');
  const imageEdit=Boolean(lastAssistant&&lastAssistant.images&&lastAssistant.images.length&&/^(?:make|add|remove|change|now|and|but|with|without|more|less|bigger|smaller|darker|brighter|in |use |turn |put )/i.test(text));
  const hasImageAttachment=ready.some(a=>a.kind==='image');
- const createImage=(imageIntent||imageEdit)&&!hasImageAttachment;
+ const createImage=!coding&&(imageIntent||imageEdit)&&!hasImageAttachment;
  const imageTargetKey=createImage?inferImageTarget(text):null;
  const modelId=createImage?'photo':$('model').value,model=createImage?{id:'photo',name:'Saarthi'}:(MODELS.find(m=>m.id===modelId)||MODELS[0]);
  busy=true;setSendMode(true);$('model').disabled=true;$('effort').disabled=true;q.value='';q.style.height='auto';$('cmds').classList.add('hide');
@@ -1647,7 +1649,7 @@ async function send(){
   const stopped=Boolean(e&&e.name==='AbortError');
   const networkFailure=!stopped&&/failed to fetch|networkerror|load failed|connection reset|connection was lost/i.test(String(e&&e.message||''));const failureText=networkFailure?'The connection to Saarthi was interrupted. Check your internet connection and try again; the server may still be processing the request.':('Saarthi could not complete the request. '+(e.message||'Check that the server and AI provider are configured.'));assistantMessage.text=responseText?(networkFailure?responseText+'\n\n'+failureText:responseText):(stopped?'(Stopped before Saarthi answered.)':failureText);box.dataset.copyText=assistantMessage.text;renderClarifications(body,assistantMessage.text,{streaming:true});finishBubble(box);assistantMessage.elapsedMs=performance.now()-started;if(elapsed)elapsed.textContent=(stopped?'Stopped after ':'Failed after ')+(assistantMessage.elapsedMs/1000).toFixed(1)+'s';if(panel){panel.finish(true);assistantMessage.task=panel.snapshot()}
   if(stopped&&responseText&&!isGuest&&settings.saveHistory)persistChat();
- }finally{clearInterval(timer);busy=false;activeCtrl=null;setSendMode(false);$('model').disabled=false;updateComposerModelHint();scroll();q.focus()}
+ }finally{clearInterval(timer);busy=false;activeCtrl=null;setSendMode(false);$('model').disabled=false;updateComposerModelHint();scroll();if(matchMedia('(pointer:fine)').matches)q.focus()}
 }
 
 /* Settings */
@@ -1714,23 +1716,12 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
   };
  }
 
- /* --- 2. plus-menu extras: prompt library, export, import, copy as Markdown --- */
+ /* --- 2. plus-menu extras: export, import, copy as Markdown --- */
  const menu=$('plusMenu');
  const addItem=(icon,title,sub,fn)=>{if(!menu)return;const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML='<span class="mi">'+icon+'</span><span><b>'+title+'</b><small>'+sub+'</small></span>';b.onclick=()=>{try{$('plusBtn').click()}catch(_){}fn()};menu.appendChild(b)};
- const PROMPTS={'Study':['Explain this like I am 10 years old: ','Make a 7-day study plan for: ','Quiz me with 10 questions on: ','Summarize this in 5 bullet points: '],
-  'Work':['Write a polite professional email about: ','Improve this text and fix grammar: ','Make a clear to-do list and priorities for: ','Give me interview questions and model answers for: '],
-  'Code':['Find and fix the bug in this code: ','Explain this code line by line: ','Write a complete working app for: ','Convert this code to Python: '],
-  'Create':['Write a short story about: ','Give me 10 catchy Instagram caption ideas for: ','Generate an image of: ','Plan a YouTube video about: '],
-  'India':['Explain the latest news in India about: ','Make a budget plan in rupees for: ','Plan a 3-day trip in India to: ','Translate to Hindi and explain: ']};
- const sheet=document.createElement('div');sheet.id='promptSheet';sheet.className='hide';
- sheet.innerHTML='<div class="ps"><h3>💡 Prompt library</h3></div>';document.body.appendChild(sheet);
- const ps=sheet.firstChild;
- Object.keys(PROMPTS).forEach(g=>{const h=document.createElement('div');h.className='pg';h.textContent=g;ps.appendChild(h);PROMPTS[g].forEach(p=>{const b=document.createElement('button');b.className='pi';b.type='button';b.textContent=p.replace(/: $/,'…');b.onclick=()=>{q.value=p;q.dispatchEvent(new Event('input',{bubbles:true}));sheet.classList.add('hide');q.focus()};ps.appendChild(b)})});
- sheet.onclick=e=>{if(e.target===sheet)sheet.classList.add('hide')};
  const saveText=(name,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
  const toast=m=>{try{flashTray(m)}catch(_){alert(m)}};
  const mdOf=c=>'# '+(c.title||'Chat')+'\n\n'+(c.msgs||[]).map(m=>'**'+(m.role==='user'?'You':'Saarthi')+':**\n\n'+(m.text||'')).join('\n\n---\n\n')+'\n';
- addItem('💡','Prompt library','Ready-made prompts for study, work, code',()=>sheet.classList.remove('hide'));
  addItem('📋','Copy chat as Markdown','Paste this chat anywhere',async()=>{try{if(!cur||!cur.msgs.length)return toast('Nothing to copy yet.');await navigator.clipboard.writeText(mdOf(cur));toast('Chat copied.')}catch(_){toast('Could not copy on this browser.')}});
  addItem('💾','Back up all chats','Download everything as one file',()=>{try{const list=(typeof chats!=='undefined'?chats:[]).slice();if(cur&&cur.msgs&&cur.msgs.length&&!list.some(c=>c.id===cur.id))list.unshift(cur);if(!list.length)return toast('No chats to back up yet.');saveText('saarthi-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({app:'saarthi',version:1,chats:list},null,1),'application/json');toast('Backup downloaded.')}catch(e){toast('Backup failed.')}});
  const imp=document.createElement('input');imp.type='file';imp.accept='application/json,.json';imp.className='hide';document.body.appendChild(imp);
@@ -1888,7 +1879,7 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
  addEventListener('touchend',e=>{if(sx==null)return;const t=e.changedTouches[0];if(t.clientX-sx>70&&Math.abs(t.clientY-sy)<50){if(innerWidth<=760&&!$('side').classList.contains('open')&&typeof toggleSide==='function')toggleSide()}sx=null},{passive:true});
 
  /* ----- keyboard shortcuts ----- */
- addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='/'){e.preventDefault();const m=$('plusBtn');if(m)m.click();setTimeout(()=>{const b=[...document.querySelectorAll('#plusMenu button')].find(x=>/Prompt library/.test(x.textContent));b&&b.click()},60)}
+ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='/'){e.preventDefault();const m=$('plusBtn');if(m)m.click()}
   if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='c'){const a=[...chat.querySelectorAll('.m.a')].pop();if(a){e.preventDefault();navigator.clipboard.writeText(a.dataset.copyText||'').then(()=>toast('Last answer copied.'))}}});
 
  /* ----- time-based greeting ----- */
@@ -2331,19 +2322,6 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
   });
 })();
 </script>
-<script>
-/* Team mode: Coder asks several models at once, then merges the best answer */
-(function(){
-  if(!window.__hubTool)return;
-  const g=()=>{try{return localStorage.getItem('sa_team')==='1'}catch(_){return false}};
-  window.__teamOn=()=>g();
-  window.__hubTool('👥','Team mode (Coder)','Several AI models work together',box=>{
-    const draw=()=>{box.innerHTML='<p class="hint" style="margin:0 0 10px">When on, <b>Saarthi Coder</b> asks a planner, a terminal engineer, a fast implementer and a second opinion at the same time, then a lead model merges the best parts and fixes their mistakes. Answers are better but take about 10–25 seconds longer.</p><button class="pb" id="tmT" style="width:100%">'+(g()?'✅ Team mode is ON — tap to turn off':'Turn Team mode ON')+'</button><p class="hint" style="margin-top:10px">Only used with Saarthi Coder. Other models answer as usual.</p>';
-      document.getElementById('tmT').onclick=()=>{try{localStorage.setItem('sa_team',g()?'0':'1')}catch(_){}draw();if(typeof flashTray==='function')flashTray(g()?'Team mode on (Coder)':'Team mode off')}};
-    draw();
-  });
-})();
-</script>
 
 
 <script>
@@ -2361,41 +2339,66 @@ window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)act
 (function(){
  const $=id=>document.getElementById(id);
  window.__videoIntent=t=>/^\s*(?:please\s+|can you\s+|could you\s+)?(?:make|create|generate|produce|render|banao|bana do)\b[^\n]{0,60}\b(?:video|reel|short|clip|movie|film)\b/i.test(t)&&!/\b(?:code|script|html|css|javascript|python|canvas|animation|website|game|app|program|function|download|youtube|summar|transcri)\b/i.test(t);
- const css=document.createElement('style');css.textContent='#vmOv{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px}#vmOv .vm{background:var(--card,#fff);color:var(--tx,#111);border:1px solid var(--bd,#ddd);border-radius:18px;width:min(520px,100%);max-height:92vh;overflow:auto;padding:18px}#vmOv h3{margin:0 0 4px}#vmOv label{display:block;font-size:13px;margin:10px 0 4px;opacity:.8}#vmOv textarea,#vmOv select{width:100%;box-sizing:border-box;border:1px solid var(--bd,#ccc);background:var(--bg,#fff);color:inherit;border-radius:10px;padding:9px;font:inherit}#vmOv .vmr{display:flex;gap:8px;margin-top:14px}#vmOv button{flex:1;border:1px solid var(--bd,#ccc);background:var(--card,#fff);color:inherit;border-radius:10px;padding:10px;font:inherit;cursor:pointer}#vmOv button.pri{background:var(--ac,#e8871e);color:#fff;border:0}#vmOv .vmb{height:8px;background:var(--bd,#ddd);border-radius:6px;overflow:hidden;margin:12px 0 6px}#vmOv .vmb i{display:block;height:100%;width:0;background:var(--ac,#e8871e);transition:width .4s}#vmOv video{width:100%;border-radius:12px;margin-top:10px;background:#000}';document.head.appendChild(css);
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
- window.__videoMaker=function(prompt){
-  if($('vmOv'))$('vmOv').remove();
-  const ov=document.createElement('div');ov.id='vmOv';
-  ov.innerHTML='<div class="vm"><h3>🎬 Make a video</h3><div style="font-size:13px;opacity:.7">Tell me how you want it. Long videos are made scene by scene and joined automatically.</div>'+
-  '<div id="vmForm"><label>What should happen in the video?</label><textarea id="vmP" rows="3" maxlength="1500"></textarea>'+
-  '<label>Which format?</label><select id="vmA"><option value="16:9">16:9 · Landscape (YouTube)</option><option value="9:16">9:16 · Vertical (Shorts / Reels / TikTok)</option><option value="1:1">1:1 · Square (Instagram post)</option><option value="4:3">4:3 · Classic</option><option value="3:4">3:4 · Portrait</option><option value="21:9">21:9 · Cinema wide</option></select>'+
-  '<label>Which resolution?</label><select id="vmR"><option value="360p">360p · fastest</option><option value="480p">480p</option><option value="720p" selected>720p · HD</option><option value="1080p">1080p · Full HD (slowest)</option></select>'+
-  '<label>How long?</label><select id="vmL"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="90">1 minute 30</option><option value="120">2 minutes (longest)</option></select>'+
-  '<div class="vmr"><button id="vmX">Cancel</button><button class="pri" id="vmGo">Make video</button></div></div>'+
-  '<div id="vmRun" style="display:none"><div id="vmS" style="margin-top:12px">Starting…</div><div class="vmb"><i id="vmBar"></i></div><div id="vmN" style="font-size:12px;opacity:.7">This can take several minutes for long videos. You can keep this window open.</div><div id="vmV"></div><div class="vmr" id="vmEnd" style="display:none"><button id="vmC">Close</button><a id="vmD" style="flex:1;text-align:center;text-decoration:none"><button class="pri" style="width:100%">Download MP4</button></a></div></div></div>';
-  document.body.appendChild(ov);$('vmP').value=prompt||'';
-  $('vmX').onclick=()=>ov.remove();
-  fetch('/api/video/config').then(r=>r.json()).then(c=>{if(!c.ready){$('vmGo').disabled=true;$('vmGo').textContent='Video is not set up yet'}}).catch(()=>{});
-  $('vmGo').onclick=async()=>{
-   const p=$('vmP').value.trim();if(!p){$('vmP').focus();return}
-   $('vmForm').style.display='none';$('vmRun').style.display='block';
-   try{
-    const tok=(typeof token!=='undefined'&&token)||'';
-    const r=await fetch('/api/video/start',{method:'POST',headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:JSON.stringify({prompt:p,aspect:$('vmA').value,resolution:$('vmR').value,seconds:+$('vmL').value})});
-    const j=await r.json();if(!r.ok)throw new Error(j.error||'Could not start the video.');
-    const id=j.id;$('vmN').textContent='Making '+j.total+' scene'+(j.total>1?'s':'')+' (about '+j.seconds+' s, '+j.width+'×'+j.height+'). Each scene starts where the last one ended.';
-    for(;;){
-     await new Promise(ok=>setTimeout(ok,4000));if(!document.body.contains(ov))return;
-     const s=await (await fetch('/api/video/status?id='+id)).json();
-     $('vmS').textContent=s.step||'Working…';$('vmBar').style.width=Math.round(((s.done||0)/(s.total||1))*92+(s.status==='done'?8:0))+'%';
-     if(s.status==='error')throw new Error(s.error||'Video failed.');
-     if(s.status==='done'){$('vmBar').style.width='100%';$('vmS').textContent='✅ Your video is ready.';$('vmN').textContent='';
-      $('vmV').innerHTML='<video controls playsinline src="/api/video/file?id='+id+'"></video>';$('vmD').href='/api/video/file?id='+id+'&dl=1';$('vmD').setAttribute('download','saarthi-video.mp4');$('vmEnd').style.display='flex';$('vmC').onclick=()=>ov.remove();return}
-    }
-   }catch(e){$('vmS').innerHTML='⚠️ '+esc(e.message);$('vmN').textContent='';$('vmEnd').style.display='flex';$('vmD').style.display='none';$('vmC').onclick=()=>ov.remove()}
-  };
+ /* the whole video flow happens in the chat: yellow question cards, a percentage, then the player */
+ window.__videoMaker=async function(prompt){
+  if(typeof cur==='undefined'||!cur)return;
+  const chatEl=$('chat'),hello=chatEl.querySelector('.hello');if(hello)hello.remove();
+  const asked=String(prompt||'').trim()||'Make a video';
+  const mine=cur;
+  if(!mine.msgs.length){mine.title=asked.slice(0,55);if(!chats.some(c=>c.id===mine.id))chats.unshift(mine)}
+  mine.msgs.push({role:'user',text:asked});bubble('user',asked,undefined,{idx:mine.msgs.length-1});
+  const msg={role:'assistant',text:'',model:'Saarthi'};mine.msgs.push(msg);
+  const box=bubble('assistant','','Saarthi');box._msg=msg;const body=box.querySelector('.body');body.textContent='';box.querySelector('.elapsed').textContent='';
+  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+  const status=s=>{if(cur===mine&&typeof setRunStat==='function')setRunStat(s)};
+  const question=(title,options)=>new Promise(done=>{
+   const card=el('section','clarify');card.append(el('div','cneed','Needs your answer'),el('h4','',title));
+   const answer=(v,label)=>{card.replaceChildren(el('div','answered',title+'  '+label));done(v)};
+   if(options){const o=el('div','copts');options.forEach(([label,v])=>{const b=el('button','copt',label);b.type='button';b.onclick=()=>answer(v,label);o.append(b)});card.append(o)}
+   else{const t=el('textarea');t.maxLength=1500;t.placeholder='Type your answer…';t.setAttribute('aria-label',title);const go=el('button','csubmit','Send answer');go.type='button';go.onclick=()=>{const v=t.value.trim();if(v)answer(v,v);else t.focus()};card.append(t,go)}
+   const x=el('button','copt','Cancel');x.type='button';x.onclick=()=>{card.replaceChildren(el('div','answered','Video cancelled.'));done(null)};(card.querySelector('.copts')||card).append(x);
+   body.append(card);status('input');card.scrollIntoView({block:'nearest'})});
+  const stop=(text)=>{msg.text=text;finishBubble(box);status('');persistChat()};
+  let idea=asked.replace(/^\s*(?:please\s+|can you\s+|could you\s+)?(?:make|create|generate|produce|render|banao|bana do)\s+(?:me\s+)?(?:a|an|the)?\s*/i,'').replace(/\b(?:video|reel|short|clip|movie|film)\b\s*(?:of|about|on|showing)?/i,'').trim();
+  if(idea.replace(/[^\p{L}\p{N}]/gu,'').length<4){idea=await question('What should happen in the video?');if(idea===null)return stop('Video cancelled.')}
+  else idea=asked;
+  const low=asked.toLowerCase();
+  let aspect=/9\s*:\s*16|vertical|\breel\b|tiktok|\bshorts\b/.test(low)?'9:16':/1\s*:\s*1|square/.test(low)?'1:1':/16\s*:\s*9|landscape|youtube/.test(low)?'16:9':'';
+  let resolution=(/\b(360p|480p|720p|1080p)\b/.exec(low)||[])[1]||'';
+  const sm=/(\d+)\s*(seconds?|secs?|s\b|minutes?|mins?)/.exec(low);let seconds=sm?Math.min(120,+sm[1]*(sm[2][0]==='m'?60:1)):0;
+  if(!aspect)aspect=await question('Which shape?',[['16:9 wide','16:9'],['9:16 vertical','9:16'],['1:1 square','1:1'],['4:3 classic','4:3'],['3:4 portrait','3:4'],['21:9 cinema','21:9']]);
+  if(!aspect)return stop('Video cancelled.');
+  if(!resolution)resolution=await question('Which quality?',[['360p fastest','360p'],['480p','480p'],['720p HD','720p'],['1080p slowest','1080p']]);
+  if(!resolution)return stop('Video cancelled.');
+  if(!seconds)seconds=await question('How long?',[['5 seconds',5],['10 seconds',10],['30 seconds',30],['1 minute',60],['2 minutes',120]]);
+  if(!seconds)return stop('Video cancelled.');
+  const slot=el('div','myvid');body.append(slot);
+  const pend=showImagePending(slot,aspect==='16:9'||aspect==='21:9'?'wide':aspect==='1:1'?'square':'portrait',{label:'Creating video',real:true});
+  status('working');
+  try{
+   const tok=(typeof token!=='undefined'&&token)||'';
+   const r=await fetch('/api/video/start',{method:'POST',headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:JSON.stringify({prompt:idea.slice(0,1500),aspect,resolution,seconds})});
+   const j=await r.json();if(!r.ok)throw new Error(j.error||'Could not start the video.');
+   let misses=0;
+   for(;;){
+    await new Promise(ok=>setTimeout(ok,4000));
+    const res=await fetch('/api/video/status?id='+j.id).catch(()=>null);
+    if(!res||!res.ok){if(++misses>8||(res&&res.status===404))throw new Error('Lost track of the video. Please try again.');continue}
+    misses=0;const s=await res.json();
+    if(s.status==='error')throw new Error(s.error||'Video failed.');
+    if(s.status==='done')break;
+    pend.set(Math.min(99,Math.floor((s.done||0)/(s.total||1)*100)));pend.label(s.step||'Creating video');
+   }
+   pend.stop(true);
+   const v=el('video');v.controls=true;v.playsInline=true;v.src='/api/video/file?id='+j.id;
+   const d=el('a','','Download MP4');d.href='/api/video/file?id='+j.id+'&dl=1';d.setAttribute('download','saarthi-video.mp4');
+   slot.replaceChildren(v,d);
+   msg.text='Your video is ready. [Download MP4](/api/video/file?id='+j.id+'&dl=1) (the link works for about an hour).';
+   finishBubble(box);status('done');persistChat();
+  }catch(e){pend.stop(true);slot.innerHTML='<p>⚠️ '+esc(e.message)+'</p>';msg.text='The video could not be made: '+e.message;finishBubble(box);status('');persistChat()}
  };
- const wait=setInterval(()=>{if(window.__hubTool){clearInterval(wait);window.__hubTool('🎬','Video maker','Up to 2 minutes, any format',box=>{box.innerHTML='<div class="tnote">Describe a video; Saarthi asks format, resolution and length, then makes it scene by scene and joins it.</div><div class="row"><button class="pb" id="vmOpen">Open video maker</button></div>';$('vmOpen').onclick=()=>window.__videoMaker('')})}},500);setTimeout(()=>clearInterval(wait),30000);
+ const wait=setInterval(()=>{if(window.__hubTool){clearInterval(wait);window.__hubTool('🎬','Video maker','Up to 2 minutes, any format',box=>{box.innerHTML='<div class="tnote">Saarthi asks you a few questions in the chat, then makes the video there.</div><div class="row"><button class="pb" id="vmOpen">Make a video in chat</button></div>';$('vmOpen').onclick=()=>{['toolOv','hubSheet'].forEach(i=>{const e=$(i);if(e)e.classList.add('hide')});window.__videoMaker('')}})}},500);setTimeout(()=>clearInterval(wait),30000);
 })();
 </script>
 
@@ -2496,7 +2499,8 @@ html body.ux .fine{font-size:11px;opacity:.8}
 
 /* empty screen: greeting, composer in the middle, tools, then things to try */
 html body.ux #main.empty{overflow-y:auto}
-html body.ux #main.empty #msgs{flex:0 0 auto;overflow:visible;margin-top:auto}
+html body.ux #main.empty>#inp,html body.ux #main.empty>#under{flex:none}
+html body.ux #main.empty #msgs{flex:0 0 auto;overflow:visible;margin-top:clamp(8px,5vh,72px)}
 html body.ux #main.empty #inp{background:none}
 html body.ux #main.empty .fine{display:none}
 html body.ux #main.empty header{flex:none}
@@ -2633,8 +2637,6 @@ html body.ux #main>header{z-index:5}html body.ux #main>#inp{z-index:4}
 @keyframes bubble{0%{transform:translate(0,0) scale(.6);opacity:0}12%{opacity:.85}50%{transform:translate(26px,-55vh) scale(1)}100%{transform:translate(-18px,-115vh) scale(1.15);opacity:0}}
 .ux .wave,#ad .wave{position:absolute;left:-50%;width:200%;height:200px;bottom:-150px;border-radius:44%;background:color-mix(in srgb,var(--sky) 11%,transparent);animation:spin 17s linear infinite}
 .ux .wave.w1,#ad .wave.w1{bottom:-162px;animation-duration:23s;animation-direction:reverse}.ux .wave.w2,#ad .wave.w2{bottom:-172px;animation-duration:31s}
-.ux .passer{position:absolute;top:13%;left:-90px;width:52px;opacity:.3;animation:pass 17s ease-in-out 3s infinite}
-@keyframes pass{0%{transform:translate(0,0) rotate(0)}20%{transform:translate(30vw,-18px) rotate(-8deg)}40%{transform:translate(55vw,14px) rotate(9deg)}60%{transform:translate(85vw,-10px) rotate(-6deg)}75%,100%{transform:translate(130vw,0)}}
 .ux #fx{position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden}
 .ux #fx .pop{position:absolute;width:8px;height:8px;margin:-4px;border-radius:50%;background:var(--sky);animation:popout .7s var(--out) forwards}
 .ux #fx .pop.star{background:var(--ac);border-radius:0;clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);width:14px;height:14px;margin:-7px}
@@ -2650,7 +2652,7 @@ html body.ux .chiprow button .ic{animation:wiggle 4.5s ease-in-out infinite;anim
 @keyframes wiggle{0%,80%,100%{transform:none}84%{transform:rotate(-16deg) scale(1.2)}88%{transform:rotate(14deg)}92%{transform:rotate(-8deg)}96%{transform:rotate(4deg)}}
 html body.ux .try button .go{animation:nudge 2.2s ease-in-out infinite;animation-delay:var(--d)}@keyframes nudge{50%{transform:translateX(6px)}}
 html body.ux .bar .sendbtn:not(:disabled){animation:beat 2.6s ease-in-out infinite}@keyframes beat{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ac) 55%,transparent)}60%{box-shadow:0 0 0 10px transparent}}
-html body.ux .bar:focus-within{animation:ringTurn 2.4s linear infinite,lift .5s var(--spring)}@keyframes lift{40%{transform:translateY(-4px) scale(1.012)}}
+html body.ux .bar:focus-within{animation:ringTurn 2.4s linear infinite}
 html body.ux .m.u{animation:fromRight .55s var(--spring) both}html body.ux .m.a{animation:fromLeft .55s var(--spring) both}
 @keyframes fromRight{from{opacity:0;transform:translateX(70px) scale(.85)}to{opacity:1;transform:none}}
 @keyframes fromLeft{from{opacity:0;transform:translateX(-50px) scale(.92)}to{opacity:1;transform:none}}
@@ -2697,6 +2699,28 @@ html body.ux #ad .adskip{position:absolute;top:calc(14px + env(safe-area-inset-t
 /* calm setting and the system's reduced-motion choice switch the extra movement off */
 html body.ux.calm *,html body.ux.calm *::before,html body.ux.calm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01ms!important}
 html body.ux.calm :is(#sea,#fx){display:none}
+/* Chat | Coding, centred at the top of the chat box */
+.ux .cc{position:relative;align-self:center;display:grid;grid-template-columns:1fr 1fr;background:color-mix(in srgb,var(--ac) 8%,var(--card));border-radius:12px;padding:3px;margin:0 auto 2px}
+html body.ux .bar .cc button{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:7px;background:none;border:0;border-radius:9px;color:var(--mu);font-weight:600;font-size:13.5px;padding:6px 16px;min-width:100px}
+html body.ux .bar .cc button[aria-selected="true"]{color:var(--tx)}
+.ux .cc .ic{width:15px;height:15px}
+.ux .cc .thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:9px;background:var(--card);box-shadow:0 1px 4px rgba(20,60,130,.16);transition:transform .3s var(--out)}
+html body.ux.coding .cc .thumb{transform:translateX(100%);background:var(--ac)}
+html body.ux.coding .bar .cc button[aria-selected="true"]{color:#fff}
+/* Coding: a deeper, more serious blue */
+html body.ux.coding,html body.ux.coding #app{--ac:#1d46c8!important;--acx:#fff!important;--sky:#3f7dff;--bg:#eef2fc;--card:#fff;--tx:#0c1b45;--mu:#51629a;--bd:#c9d5f3;--side:#e3eafb;--ub:#d9e3fd}
+:root[data-theme="dark"] body.ux.coding,:root[data-theme="dark"] body.ux.coding #app{--ac:#4f7dff!important;--bg:#08102a;--card:#0f1b42;--tx:#e6ecff;--mu:#8fa0d6;--bd:#243468;--side:#060c20;--ub:#172a63}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) body.ux.coding,:root:not([data-theme="light"]) body.ux.coding #app{--ac:#4f7dff!important;--bg:#08102a;--card:#0f1b42;--tx:#e6ecff;--mu:#8fa0d6;--bd:#243468;--side:#060c20;--ub:#172a63}}
+html body.ux.coding{background:var(--bg);color:var(--tx)}
+html body.ux.coding .only-chat,html body.ux:not(.coding) .only-code,html body.ux.coding #sea{display:none!important}
+.ux #pickMenu .sep.first{border-top:0;margin-top:0}
+html body.ux #pickMenu{overflow-y:auto}
+/* video progress and result in the chat */
+.ux .myvid video{width:100%;max-height:60vh;border-radius:16px;background:#000;display:block}
+.ux .myvid a{display:inline-block;margin-top:8px;color:var(--ac);font-weight:600}
+.ux .clarify .answered{color:var(--mu);font-size:14px}
+html body.ux .chiprow button:nth-child(6){order:9}
+html body.ux .me #who{overflow:hidden;text-overflow:ellipsis}
 </style>
 <script id="ux4js">
 /* Interface v4: rearranges the existing screen. Every original control keeps its id, so features work as before. */
@@ -2717,10 +2741,12 @@ document.body.style.setProperty('--mark','url("'+mark+'")');
 const openTool=name=>{side.classList.remove('open');if(!window.__hubShow)return;window.__hubShow();if(!name)return;const t=[...document.querySelectorAll('#hubTiles .tile')].find(x=>x.textContent.includes(name));if(t)t.click()};
 const prefill=text=>{q.value=text;q.dispatchEvent(new Event('input',{bubbles:true}));q.focus()};
 
+const videoChat=()=>{side.classList.remove('open');window.__videoMaker&&window.__videoMaker('')};
+
 /* sidebar */
 label($('new'),'pen','New chat');label($('settingsBtn'),'gear','Settings');
 const nav=el('nav','nav');nav.setAttribute('aria-label','Tools');
-[['grid','All tools',''],['mic','Voice studio','Voice studio'],['film','Video maker','Video maker'],['globe','Web research','Web tools']].forEach(([ic,t,name])=>{const b=el('button');b.type='button';label(b,ic,t);b.onclick=()=>openTool(name);nav.appendChild(b)});
+[['grid','All tools',''],['mic','Voice studio','Voice studio'],['film','Video maker','Video maker'],['globe','Web research','Web tools']].forEach(([ic,t,name])=>{const b=el('button');b.type='button';label(b,ic,t);if(ic==='mic'||ic==='film')b.classList.add('only-chat');b.onclick=()=>ic==='film'?videoChat():openTool(name);nav.appendChild(b)});
 $('list').before(nav,el('div','recents','Recent chats'));
 const me=side.querySelector('.me'),who=$('who');
 if(me&&who){const av=el('span','av');me.prepend(av);const paint=()=>{av.textContent=(who.textContent.trim()[0]||'S').toUpperCase()};paint();new MutationObserver(paint).observe(who,{childList:true,subtree:true,characterData:true})}
@@ -2750,10 +2776,26 @@ const row=(title,sub,on,fn,ic)=>{const b=el('button','',(ic?'<span class="mi">'+
 const choose=(sel,v)=>{sel.value=v;sel.dispatchEvent(new Event('change',{bubbles:true}))};
 const show=which=>{if(openFor===which)return close();openFor=which;pop.textContent='';pop.dataset.side=which;
 if(which==='perm')Object.entries(MODES).forEach(([k,[ic,t,s]])=>pop.appendChild(row(t,s,k===mode,()=>{mode=k;try{localStorage.setItem('sa_mode',k)}catch(_){}},ic)));
-else{[...model.options].forEach(o=>pop.appendChild(row('Saarthi '+(short[o.value]||o.textContent),about[o.value]||'',o.value===model.value,()=>choose(model,o.value))));
-if(effort){pop.appendChild(el('div','sep','Thinking'));[...effort.options].forEach(o=>pop.appendChild(row(short[o.value]||o.textContent,about[o.value]||'',o.value===effort.value,()=>choose(effort,o.value))))}}
+else{const c=coding();pop.appendChild(el('div','sep first',(c?'Coding':'Chat')+' models · Saarthi Productions'));
+[...model.options].filter(o=>c?o.value==='coder':(o.value!=='coder'&&o.value!=='photo')).forEach(o=>pop.appendChild(row('Saarthi '+(short[o.value]||o.textContent),engineText(o.value)||about[o.value]||'',o.value===model.value,()=>choose(model,o.value))));
+if(effort){pop.appendChild(el('div','sep','Thinking'));[...effort.options].forEach(o=>pop.appendChild(row(short[o.value]||o.textContent,about[o.value]||'',o.value===effort.value,()=>choose(effort,o.value))))}
+pop.appendChild(el('div','sep','Section'));pop.appendChild(row(c?'Switch to Chat':'Switch to Coding',c?'Questions, pictures, voice and video':'Code only, with the coding model',false,()=>section(!c),c?'chat':'code'))}
 pop.classList.remove('hide')};
-const paint=()=>{const [ic,t]=MODES[mode];const a=icon(ic)+'<span>'+t+'</span>'+chev;if(permB.dataset.h!==a){permB.dataset.h=a;permB.innerHTML=a}
+const coding=()=>model.value==='coder';
+let lastChat='swift';try{lastChat=localStorage.getItem('sa_chatmodel')||'swift'}catch(_){}
+const section=c=>{if(model.disabled||c===coding())return;if(c){lastChat=model.value;try{localStorage.setItem('sa_chatmodel',lastChat)}catch(_){}choose(model,'coder')}else choose(model,[...model.options].some(o=>o.value===lastChat&&o.value!=='coder')?lastChat:'swift');paint()};
+const tabs=el('div','cc');tabs.setAttribute('role','tablist');tabs.innerHTML='<i class="thumb"></i>';
+[['Chat',false],['Coding',true]].forEach(([t,c])=>{const b=el('button');b.type='button';b.setAttribute('role','tab');label(b,c?'code':'chat',t);b.onclick=()=>section(c);tabs.appendChild(b)});
+bar.prepend(tabs);
+let engines={};fetch('/api/models').then(r=>r.json()).then(d=>(d.models||[]).forEach(m=>{engines[m.id]=m.engines})).catch(()=>{});
+const engineText=id=>{const e=engines[id];return e&&e.length?'Runs on '+e[0]+(e[1]?'. Backup: '+e[1]:''):''};
+const CODE_ONLY=/\b(?:code|script|html|css|svg|javascript|python|canvas|website|web page|game|app|program|function|component|api|bot)\b/i;
+window.__blockedInCoding=t=>/^\s*\/(?:music|upgradify)\b/i.test(t)||(!CODE_ONLY.test(t)&&/^\s*(?:please\s+|can you\s+|could you\s+)?(?:make|create|generate|draw|paint|record|compose|sing|render|produce|banao)\b[^\n]{0,60}\b(?:image|picture|photo|illustration|drawing|logo|poster|wallpaper|video|reel|song|music|voice|voice-?over|audio)s?\b/i.test(t));
+window.__codingNote=text=>{const hello=chat.querySelector('.hello');if(hello)hello.remove();q.value='';q.style.height='auto';
+const box=bubble('assistant','Coding is only for code, so it does not make pictures, video, voice or music. Chat can do that.','Saarthi Coder');
+const c=el('div','runcard'),b=el('button','go');b.type='button';b.textContent='Do it in Chat';b.onclick=()=>{c.remove();section(false);q.value=text;$('send').click()};c.appendChild(b);box.querySelector('.body').after(c);scroll()};
+const paint=()=>{const code=coding();document.body.classList.toggle('coding',code);[...tabs.querySelectorAll('button')].forEach((b,i)=>{b.setAttribute('aria-selected',String((i===1)===code));b.disabled=model.disabled});
+const [ic,t]=MODES[mode];const a=icon(ic)+'<span>'+t+'</span>'+chev;if(permB.dataset.h!==a){permB.dataset.h=a;permB.innerHTML=a}
 const name=short[model.value]||model.value,ef=effort&&effort.value!=='auto'?short[effort.value]:'';const m='<span>'+name+(ef?' <em>'+ef+'</em>':'')+'</span>'+chev;if(modelB.dataset.h!==m){modelB.dataset.h=m;modelB.innerHTML=m}modelB.disabled=model.disabled};
 permB.onclick=e=>{e.stopPropagation();show('perm')};modelB.onclick=e=>{e.stopPropagation();show('model')};
 document.addEventListener('click',e=>{if(!pop.contains(e.target))close()});document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
@@ -2770,9 +2812,11 @@ const hubH=document.querySelector('#hubSheet h3');if(hubH&&hubH.firstChild&&hubH
 /* under the composer: tool chips and a short list of things to try */
 const under=el('div');under.id='under';
 const chips=el('div','chiprow');
-[['image','Make an image',()=>prefill('Make an image of ')],['film','Video',()=>openTool('Video maker')],['slides','Slides',()=>openTool('Presentation maker')],['mic','Voice',()=>openTool('Voice studio')],['globe','Research',()=>openTool('Web tools')],['grid','More tools',()=>openTool('')]].forEach(([ic,t,fn],i)=>{const b=el('button');b.type='button';b.style.setProperty('--d',(.35+i*.06)+'s');label(b,ic,t);b.onclick=fn;chips.appendChild(b)});
+[['image','Make an image',()=>prefill('Make an image of ')],['film','Video',videoChat],['slides','Slides',()=>openTool('Presentation maker')],['mic','Voice',()=>openTool('Voice studio')],['globe','Research',()=>openTool('Web tools')],['grid','More tools',()=>openTool('')]].forEach(([ic,t,fn],i)=>{const b=el('button');b.type='button';b.style.setProperty('--d',(.35+i*.06)+'s');label(b,ic,t);b.onclick=fn;if(ic!=='grid')b.classList.add('only-chat');chips.appendChild(b)});
+[['code','Fix a bug','Find and fix the bug in this code: '],['globe','Build a website','Build me a website for '],['term','Write a script','Write a Python script that '],['book','Explain code','Explain this code line by line: ']].forEach(([ic,t,x])=>{const b=el('button','only-code');b.type='button';label(b,ic,t);b.onclick=()=>prefill(x);chips.appendChild(b)});
 const tries=el('div','try','<h3>Try one of these</h3>');
-[['brain','Explain how the human brain works'],['code','Run a Python script that makes 20 maths questions in a file'],['map','Plan a 3-day trip to Jaipur'],['book','Quiz me on the water cycle']].forEach(([ic,t],i)=>{const b=el('button','',icon(ic)+'<span></span>'+icon('go').replace('class="ic"','class="ic go"'));b.type='button';b.style.setProperty('--d',(.6+i*.07)+'s');b.querySelector('span').textContent=t;b.onclick=()=>{prefill(t);$('send').click()};tries.appendChild(b)});
+[['brain','Explain how the human brain works'],['code','Run a Python script that makes 20 maths questions in a file'],['map','Plan a 3-day trip to Jaipur'],['book','Quiz me on the water cycle']].forEach(([ic,t],i)=>{const b=el('button','',icon(ic)+'<span></span>'+icon('go').replace('class="ic"','class="ic go"'));b.type='button';b.style.setProperty('--d',(.6+i*.07)+'s');b.querySelector('span').textContent=t;b.onclick=()=>{prefill(t);$('send').click()};b.classList.add('only-chat');tries.appendChild(b)});
+['Write a to-do list app in one HTML file','Why does my JavaScript say undefined is not a function?','Make a REST API in Python with two routes'].forEach(t=>{const b=el('button','only-code',icon('code')+'<span></span>'+icon('go').replace('class="ic"','class="ic go"'));b.type='button';b.querySelector('span').textContent=t;b.onclick=()=>{prefill(t);$('send').click()};tries.appendChild(b)});
 under.append(chips,tries);main.appendChild(under);
 
 /* greeting: logo swims in, words arrive one by one */
@@ -2785,14 +2829,14 @@ const send=$('send');new MutationObserver(()=>main.classList.toggle('busy',send.
 /* placeholder types out ideas while the box is idle */
 const ideas=['Ask Saarthi anything','Make an image of a tiger in the rain','Build me a portfolio website','Explain photosynthesis in Hindi','Type / for commands'];
 let n=0,c=0,dir=1,wait=0;
-if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{if(document.activeElement===q||q.value||!q.offsetParent)return;if(wait>0){wait--;return}c+=dir;q.placeholder=ideas[n].slice(0,Math.max(c,0))||' ';if(c>=ideas[n].length){dir=-1;wait=34}else if(c<=0){dir=1;n=(n+1)%ideas.length}},55);
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{if(document.activeElement===q||q.value||!q.offsetParent)return;if(coding()){q.placeholder='Describe the code you need';return}if(wait>0){wait--;return}c+=dir;q.placeholder=ideas[n].slice(0,Math.max(c,0))||' ';if(c>=ideas[n].length){dir=-1;wait=34}else if(c<=0){dir=1;n=(n+1)%ideas.length}},55);
 else q.placeholder=ideas[0];
-q.addEventListener('focus',()=>{q.placeholder=ideas[0]});
+q.addEventListener('focus',()=>{q.placeholder=coding()?'Describe the code you need':ideas[0]});
 
 /* line icons in place of emoji */
 const tileIcons={'Photo studio':'image','Chart maker':'chart','QR code':'qr','Converter':'swap','Translator':'lang','Resume builder':'doc','Compare models':'scale','Presentation maker':'slides','Math solver':'math','Personas':'user','Memory':'brain','Summarizer':'book','Diagram maker':'map','Website preview':'globe','Text from photo':'eye','PDF tools':'doc','Team mode':'team','Voice studio':'mic','Video maker':'film','Web tools':'globe'};
 const tiles=$('hubTiles');
-const paintTiles=()=>{[...tiles.children].forEach((t,i)=>{if(t.dataset.ux)return;t.dataset.ux='1';t.style.animationDelay=Math.min(i*.035,.5)+'s';const name=(t.querySelector('b')||{}).textContent||'',key=Object.keys(tileIcons).find(k=>name.startsWith(k));if(key&&t.firstElementChild){t.firstElementChild.removeAttribute('style');t.firstElementChild.className='ti';t.firstElementChild.innerHTML=icon(tileIcons[key])}})};
+const paintTiles=()=>{[...tiles.children].forEach((t,i)=>{if(t.dataset.ux)return;t.dataset.ux='1';t.style.animationDelay=Math.min(i*.035,.5)+'s';if(/Photo studio|Voice studio|Video maker/.test(t.textContent))t.classList.add('only-chat');const name=(t.querySelector('b')||{}).textContent||'',key=Object.keys(tileIcons).find(k=>name.startsWith(k));if(key&&t.firstElementChild){t.firstElementChild.removeAttribute('style');t.firstElementChild.className='ti';t.firstElementChild.innerHTML=icon(tileIcons[key])}})};
 if(tiles){new MutationObserver(paintTiles).observe(tiles,{childList:true});paintTiles()}
 [['general','gear'],['language','lang'],['personal','brain'],['data','doc']].forEach(([p,ic])=>{const b=document.querySelector('.snav [data-pane="'+p+'"]');if(b)label(b,ic,' '+b.textContent.replace(/^\S+\s/,''))});
 [['pickFiles','clip'],['pickPhotos','image'],['openMediaEditor','scissors'],['openCamera','camera'],['openVideoRecorder','film']].forEach(([id,ic])=>{const m=$(id)&&$(id).querySelector('.mi');if(m)m.innerHTML=icon(ic)});
@@ -2884,11 +2928,11 @@ const calmNow=()=>{try{const v=localStorage.getItem('sa_motion');if(v)return v==
 let calm=calmNow();document.body.classList.toggle('calm',calm);
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const fx=el('div');fx.id='fx';fx.setAttribute('aria-hidden','true');document.body.appendChild(fx);
-/* sea behind the home screen: rising bubbles, drifting waves, a shark passing by */
+/* sea behind the home screen: rising bubbles and drifting waves */
 const sea=el('div');sea.id='sea';sea.setAttribute('aria-hidden','true');
 for(let i=0;i<18;i++){const s=el('i','bub');const z=rnd(6,26);s.style.cssText='left:'+rnd(0,100)+'%;width:'+z+'px;height:'+z+'px;animation-duration:'+rnd(7,17)+'s;animation-delay:-'+rnd(0,17)+'s';sea.appendChild(s)}
 for(let i=0;i<3;i++)sea.appendChild(el('i','wave w'+i));
-const fish=el('img','passer');fish.alt='';fish.src=mark;sea.appendChild(fish);main.prepend(sea);
+main.prepend(sea);
 /* little bursts where you tap */
 const burst=(x,y,n)=>{if(calm)return;for(let i=0;i<n;i++){const d=el('i','pop'+(i%3===0?' star':''));const a=Math.PI*2*i/n+rnd(-.3,.3),r=rnd(26,62);d.style.cssText='left:'+x+'px;top:'+y+'px;--x:'+Math.cos(a)*r+'px;--y:'+Math.sin(a)*r+'px';fx.appendChild(d);setTimeout(()=>d.remove(),750)}};
 document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('button,.tile,.ci');if(!b)return;burst(e.clientX,e.clientY,b.id==='send'?16:8);
@@ -2928,6 +2972,9 @@ let seen=false;try{seen=!!localStorage.getItem('sa_intro')}catch(_){}
 if(!seen)advert();
 const gen=$('pane-general');if(gen){const row=el('div','motionrow');const m=button('',"",()=>{calm=!calm;try{localStorage.setItem('sa_motion',calm?'calm':'full')}catch(_){}document.body.classList.toggle('calm',calm);label2()});const label2=()=>{m.textContent=calm?'Animations: calm':'Animations: full'};label2();row.append(m,button('Watch the Saarthi intro again','',()=>{$('settingsOverlay').classList.add('hide');advert()}));gen.appendChild(row)}
 
+const vv=window.visualViewport,app=$('app');
+if(vv&&matchMedia('(pointer:coarse)').matches){const fit=()=>{if(vv.scale>1.05)return;app.style.height=vv.height+'px';if(window.scrollY)window.scrollTo(0,0)};vv.addEventListener('resize',fit);fit()}
+document.documentElement.classList.add('ux-ready');
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();
 })();

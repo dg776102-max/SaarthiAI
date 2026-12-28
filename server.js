@@ -667,8 +667,19 @@ function bearerToken(req, body = {}) {
 function authEmail(req, body = {}) {
   return sessionEmail(bearerToken(req, body));
 }
+// Real names of the models behind each Saarthi model, primary first then backup, so the menu never mislabels them.
+const ENGINE_NAMES = { 'nvidia/nemotron-3.5-super-vl-120b-a12b': 'NVIDIA Nemotron 3.5 Super VL', 'nvidia/nemotron-3.5-lightning-30b-a3b': 'NVIDIA Nemotron 3.5 Lightning', 'qwen/qwen4-35b-a3b': 'Qwen4 35B', 'poolside/laguna-xs-2.1': 'Poolside Laguna XS 2.1', 'gemini-3.5-flash-lite': 'Google Gemini 3.5 Flash-Lite' };
+const engineName = id => ENGINE_NAMES[id] || (/deepseek-v4-pro/i.test(id) ? 'DeepSeek V4 Pro' : String(id));
+let apxDownUntil = 0; // APInex said it needs a top-up: skip it for a while instead of waiting on every message
+const apxUsable = () => Boolean(APINEX_API_KEY) && Date.now() > apxDownUntil;
+function engineChain(model) {
+  const list = [...(model.coder ? NVIDIA_DEFAULTS.coder : model.apiModels)];
+  if (model.id !== 'swift' && apxUsable()) list.unshift(APINEX_MODEL);
+  if (model.coder && GEMINI_API_KEY) list.push(GEMINI_CODER_MODELS[0]);
+  return AI_PROVIDER === 'nvidia' ? list.slice(0, 2).map(engineName) : [];
+}
 function publicModels() {
-  return MODELS.filter(model => !model.cfImage && !model.imageCreator).map(({ id, name, description }) => ({ id, name, description }));
+  return MODELS.filter(model => !model.cfImage && !model.imageCreator).map(model => ({ id: model.id, name: model.name, description: model.description, engines: engineChain(model) }));
 }
 function streamEvent(res, value) {
   res.write(`data: ${JSON.stringify(value)}\n\n`);
@@ -1493,6 +1504,7 @@ function personalizationBrief({ user, settings, text, pastChats, model, honesty,
   if (pastChats && pastChats.picked && pastChats.picked.length) lines.push(`Remembering earlier chat${pastChats.picked.length > 1 ? 's' : ''}: ${pastChats.picked.map(t => `"${t}"`).join(', ')}.`);
   else if (pastChats && pastChats.chats) lines.push(`${pastChats.chats} earlier chat${pastChats.chats > 1 ? 's are' : ' is'} available to refer back to if it helps.`);
   const t = String(text || '');
+  if (model.coder) lines.push('This is the Coding section: you only help with code. You cannot create pictures, video, voice or music here; say that Chat can.');
   if (model.coder) lines.push('Style: complete, runnable code first, then a short explanation.');
   else if (t.length < 45) lines.push('Style: short and friendly, no long essay.');
   else lines.push('Style: a direct answer first, then the details that matter, well organised.');
@@ -2017,7 +2029,7 @@ async function handleChat(req, res, body) {
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
     if (model.coder && !visionTask) { const only = candidates.filter(n => NVIDIA_DEFAULTS.coder.includes(n)); candidates = only.length ? only : NVIDIA_DEFAULTS.coder.slice(); }
-    if (APINEX_API_KEY && !visionTask && AI_STYLE !== 'ollama' && model.id !== 'swift') candidates = [APX + APINEX_MODEL, ...candidates]; // DeepSeek V4 Pro first, the rest are fallbacks
+    if (apxUsable() && !visionTask && AI_STYLE !== 'ollama' && model.id !== 'swift') candidates = [APX + APINEX_MODEL, ...candidates]; // DeepSeek V4 Pro first, the rest are fallbacks
     if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
       
       const g = GEMINI_CODER_MODELS.map(m => GAI + m);
@@ -2203,6 +2215,7 @@ async function handleChat(req, res, body) {
           }
           requestContext.upstreamStatus = upstream.status;
           if (!upstream.ok) {
+            if (name.startsWith(APX) && upstream.status === 402) apxDownUntil = Date.now() + 30 * 60000;
             let why = ''; try { why = redactSecrets((await upstream.text()).slice(0, 200)); } catch (_) {}
             console.warn('[AI_MODEL_FALLBACK]', JSON.stringify({ requestId, failedModel: name, status: upstream.status, nextModel: candidates[candidates.indexOf(name) + 1], detail: why }));
             upstream = null; continue;
@@ -2233,7 +2246,7 @@ async function handleChat(req, res, body) {
         if ([400, 403, 404].includes(upstream.status) && name !== candidates[candidates.length - 1]) {
           try { responseDetail = await upstream.clone().text(); } catch (_) {}
         }
-        const canTryNext = shouldTryModelFallback(upstream.status, responseDetail) || (visionTask && upstream.status === 400);
+        const canTryNext = shouldTryModelFallback(upstream.status, responseDetail) || (visionTask && upstream.status === 400) || (model.coder && (upstream.status === 429 || upstream.status >= 500));
         if (!upstream.ok && canTryNext && name !== candidates[candidates.length - 1]) {
           console.warn('[AI_MODEL_FALLBACK]', JSON.stringify({ requestId, task: visionTask ? 'vision' : model.id, failedModel: name, status: upstream.status, nextModel: candidates[candidates.indexOf(name) + 1], reason: upstream.status === 403 ? 'model-specific access/rollout restriction' : 'model unavailable or incompatible' }));
         }
@@ -3507,7 +3520,7 @@ server.listen(PORT, () => {
   if (APINEX_API_KEY && process.env.MODEL_PROBE !== 'false') setTimeout(async () => { // is DeepSeek V4 Pro (APInex) answering, and how fast?
     const t0 = Date.now();
     try { const r = await fetch(APINEX_BASE_URL + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(40000), headers: { Authorization: 'Bearer ' + APINEX_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: APINEX_MODEL, messages: [{ role: 'user', content: 'Say OK' }], max_tokens: 16, stream: true }) });
-      const rd = r.body.getReader(); const first = await rd.read(); console.log('[APX_PROBE] HTTP ' + r.status + ' first chunk ' + (Date.now() - t0) + 'ms ' + redactSecrets(Buffer.from(first.value || '').toString().replace(/\s+/g, ' ').slice(0, 160))); try { rd.cancel(); } catch (_) {}
+      const rd = r.body.getReader(); const first = await rd.read(); if (r.status === 402) apxDownUntil = Date.now() + 30 * 60000; console.log('[APX_PROBE] HTTP ' + r.status + ' first chunk ' + (Date.now() - t0) + 'ms ' + redactSecrets(Buffer.from(first.value || '').toString().replace(/\s+/g, ' ').slice(0, 160))); try { rd.cancel(); } catch (_) {}
     } catch (e) { console.log('[APX_PROBE] ' + String(e.message).slice(0, 100)); }
   }, 24000);
   if (process.env.MODEL_PROBE !== 'false' && require('./tts-cf').enabled()) setTimeout(async () => { // does the voice engine answer?
