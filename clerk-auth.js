@@ -11,7 +11,7 @@ function frontendApiFrom(publishableKey) {
 
 function createClerk({ publishableKey, secretKey, fetchImpl = fetch }) {
   const frontendApi = frontendApiFrom(publishableKey);
-  const enabled = Boolean(frontendApi && secretKey);
+  const enabled = Boolean(frontendApi); // the secret key is optional, see profile()
   let keys = new Map(), keysAt = 0;
 
   async function signingKey(kid) {
@@ -44,19 +44,34 @@ function createClerk({ publishableKey, secretKey, fetchImpl = fetch }) {
   }
 
   // Only a verified email is returned, because it is used to match existing Saarthi accounts.
-  async function profile(userId) {
-    const r = await fetchImpl(`https://api.clerk.com/v1/users/${userId}`, { headers: { Authorization: `Bearer ${secretKey}` }, signal: AbortSignal.timeout(10000) });
-    if (!r.ok) throw new Error(`Clerk user lookup ${r.status}`);
-    const u = await r.json();
-    const verified = (u.email_addresses || []).filter(e => e.verification && e.verification.status === 'verified');
-    const email = verified.find(e => e.id === u.primary_email_address_id) || verified[0];
-    const username = String(u.username || '').slice(0, 64);
+  // With a secret key the profile comes from Clerk's API. Without one it comes from the signed
+  // token, using the claims set in Clerk under Sessions > Customize session token:
+  // email, email_verified, username, name, picture.
+  async function profile(claims) {
+    const userId = claims.sub;
+    let email, username, name, picture;
+    if (secretKey) {
+      const r = await fetchImpl(`https://api.clerk.com/v1/users/${userId}`, { headers: { Authorization: `Bearer ${secretKey}` }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error(`Clerk user lookup ${r.status}`);
+      const u = await r.json();
+      const verified = (u.email_addresses || []).filter(e => e.verification && e.verification.status === 'verified');
+      const found = verified.find(e => e.id === u.primary_email_address_id) || verified[0];
+      email = found && found.email_address;
+      username = u.username;
+      name = [u.first_name, u.last_name].filter(Boolean).join(' ');
+      picture = u.image_url;
+    } else {
+      email = claims.email_verified === true || claims.email_verified === 'true' ? claims.email : '';
+      ({ username, name, picture } = claims);
+    }
+    const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    username = text(username, 64);
     return {
       id: userId,
-      email: email ? String(email.email_address).trim().toLowerCase() : '',
+      email: text(email, 254).toLowerCase(),
       username,
-      name: ([u.first_name, u.last_name].filter(Boolean).join(' ') || username).slice(0, 80),
-      picture: /^https:\/\//.test(u.image_url || '') ? u.image_url : ''
+      name: text(name, 80) || username,
+      picture: /^https:\/\//.test(picture || '') ? picture : ''
     };
   }
 

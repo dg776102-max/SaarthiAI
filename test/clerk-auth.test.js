@@ -30,7 +30,16 @@ test('accepts a good token and rejects forged, expired and foreign ones', async 
     await assert.rejects(clerk.verifyToken(bad, ['https://app.test']));
 });
 test('an unverified email is never used to match an account', async () => {
-  const p = await clerk.profile('user_abc');
+  const p = await clerk.profile({ sub: 'user_abc' });
   assert.strictEqual(p.email, '');
   assert.strictEqual(p.name, 'asha');
+});
+
+test('without a secret key the profile comes from the signed claims', async () => {
+  const open = createClerk({ publishableKey: pk, fetchImpl });
+  assert.strictEqual(open.enabled, true);
+  const claims = { sub: 'user_abc', email: 'A@x.com', email_verified: true, name: 'Asha', picture: 'javascript:1' };
+  const p = await open.profile(claims);
+  assert.deepStrictEqual([p.email, p.name, p.picture], ['a@x.com', 'Asha', '']);
+  assert.strictEqual((await open.profile({ ...claims, email_verified: false })).email, '');
 });

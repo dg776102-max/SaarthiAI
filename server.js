@@ -2869,7 +2869,7 @@ const server = http.createServer(async (req, res) => {
       const own = [`https://${req.headers.host}`, process.env.RENDER_EXTERNAL_URL, process.env.PUBLIC_URL].filter(Boolean).map(u => u.replace(/\/+$/, ''));
       if (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) own.push(`http://${req.headers.host}`);
       let who;
-      try { who = await clerk.profile((await clerk.verifyToken(typeof body.token === 'string' ? body.token.slice(0, 8192) : '', own)).sub); }
+      try { who = await clerk.profile(await clerk.verifyToken(typeof body.token === 'string' ? body.token.slice(0, 8192) : '', own)); }
       catch (err) { console.warn('[clerk auth]', String(err.message).slice(0, 100)); return json(res, 401, { error: 'Sign-in could not be verified. Please try again.' }); }
       // Same person as before, else the account with the same verified email, else a new account.
       let key = Object.keys(db.users).find(k => db.users[k].clerkId === who.id) || who.email || `clerk:${who.id}`;
