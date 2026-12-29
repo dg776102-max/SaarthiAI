@@ -687,6 +687,7 @@ header{min-height:0}
    <button type="button" id="forgotLink" style="background:none;border:0;color:var(--ac,#e8871e);margin-top:8px;font-size:13px;cursor:pointer">Forgot password?</button>
    <div class="auth-hint" id="gOr" style="display:none">or</div>
    <div id="gBtn" style="display:flex;justify-content:center;min-height:44px"></div>
+   <button type="button" class="pri hide" id="clerkBtn">Continue with Google, X or username</button>
   </div>
   <div id="rbox" class="hide">
    <div class="note" id="rnote">Enter your email and we will send a 6-digit reset code.</div>
@@ -925,10 +926,32 @@ $('guestBtn').onclick=()=>startGuest();
   if(!/^\d{6}$/.test(code))return err('Enter the 6-digit code.');if(password.length<8)return err('Password must be at least 8 characters.');
   $('rgo').disabled=true;try{const d=await api('/api/auth/reset',{method:'POST',body:JSON.stringify({email,code,password})});$('rback').click();$('em').value=email;$('pw').value='';err(d.message);$('err').style.color='#2e9e5b'}catch(e){err(e.message)}finally{$('rgo').disabled=false}};
  async function onGoogle(resp){err();try{const data=await api('/api/auth/google',{method:'POST',body:JSON.stringify({credential:resp.credential})});token=data.token;store.set('sa_token',token);await startAccount(data.user)}catch(e){err(e.message)}}
- (async()=>{try{const cfg=await api('/api/auth/config');if(!cfg.googleClientId)return;
+ async function loadGoogle(cfg){try{if(!cfg.googleClientId)return;
   await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
   google.accounts.id.initialize({client_id:cfg.googleClientId,callback:onGoogle,ux_mode:'popup',auto_select:false});
-  google.accounts.id.renderButton($('gBtn'),{theme:'outline',size:'large',width:280,text:'continue_with',shape:'pill'});$('gOr').style.display='block'}catch(_){/* Google blocked or offline: email login still works */}})();
+  google.accounts.id.renderButton($('gBtn'),{theme:'outline',size:'large',width:280,text:'continue_with',shape:'pill'});$('gOr').style.display='block'}catch(_){/* Google blocked or offline: email login still works */}}
+ // Clerk (Google, X, username…). If it cannot load, the Google button and email login still work.
+ const addScript=(src,attrs)=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.crossOrigin='anonymous';Object.entries(attrs||{}).forEach(([k,v])=>sc.setAttribute(k,v));sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+ let exchanging=false;
+ async function clerkSession(){
+  if(exchanging||token||isGuest||!window.Clerk.session)return;exchanging=true;err();
+  try{const data=await api('/api/auth/clerk',{method:'POST',body:JSON.stringify({token:await window.Clerk.session.getToken()})});
+   token=data.token;store.set('sa_token',token);window.Clerk.closeSignIn&&window.Clerk.closeSignIn();window.Clerk.closeSignUp&&window.Clerk.closeSignUp();await startAccount(data.user)}
+  catch(e){err(e.message);try{await window.Clerk.signOut()}catch(_){}}finally{exchanging=false}
+ }
+ async function loadClerk(pk){
+  const api0='https://'+atob(pk.split('_')[2]).replace(/\$$/,'');
+  await addScript(api0+'/npm/@clerk/ui@1/dist/ui.browser.js');
+  await addScript(api0+'/npm/@clerk/clerk-js@6/dist/clerk.browser.js',{'data-clerk-publishable-key':pk});
+  await window.Clerk.load({ui:{ClerkUI:window.__internal_ClerkUICtor}});
+  if(store.get('sa_clerk_out',false)){try{await window.Clerk.signOut()}catch(_){}store.set('sa_clerk_out',false)}
+  $('clerkBtn').onclick=()=>{err();if(window.Clerk.session)return clerkSession();authMode==='signup'?window.Clerk.openSignUp():window.Clerk.openSignIn()};
+  $('clerkBtn').classList.remove('hide');$('gBtn').style.display='none';$('gOr').style.display='block';
+  window.Clerk.addListener(()=>{clerkSession()});
+ }
+ (async()=>{let cfg;try{cfg=await api('/api/auth/config')}catch(_){return}
+  if(cfg.clerkPublishableKey){try{await loadClerk(cfg.clerkPublishableKey);return}catch(_){/* fall back to Google below */}}
+  await loadGoogle(cfg)})();
 })();
 
 
@@ -1720,6 +1743,7 @@ $('settingsSave').onclick=async()=>{
 window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)activeCtrl.abort();chats=[];cur=null;$('chat').replaceChildren();$('list').replaceChildren();$('app').classList.add('hide');$('auth').classList.remove('hide')}catch(_){}});
  $('out').onclick=async()=>{
  if(token){try{await api('/api/auth/logout',{method:'POST',body:JSON.stringify({})})}catch(_){}}
+ if(!isGuest)store.set('sa_clerk_out',true);
  token=null;store.set('sa_token',null);isGuest=false;user=null;chats=[];cur=null;location.reload()
 };
 

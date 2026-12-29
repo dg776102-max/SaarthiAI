@@ -559,7 +559,8 @@ function validEmail(email) {
 function safeUser(user, email) {
   ensureDailyPoints(user);
   const pointsUsed = Math.max(0, Math.min(DAILY_POINTS_TOTAL, Number(user.dailyPointsUsed) || 0));
-  const out = { email, name: user.name || '', picture: user.picture || '', settings: normalizeSettings(user.settings) };
+  const shown = email.startsWith('clerk:') ? (user.username ? `@${user.username}` : 'Social account') : email;
+  const out = { email: shown, name: user.name || '', picture: user.picture || '', settings: normalizeSettings(user.settings) };
   if (POINTS_ENABLED) Object.assign(out, { pointsTotal: DAILY_POINTS_TOTAL, pointsUsed, pointsRemaining: Math.max(0, DAILY_POINTS_TOTAL - pointsUsed), pointsResetTimeZone: DAILY_RESET_TIME_ZONE });
   return out;
 }
@@ -621,6 +622,20 @@ async function checkPassword(password, encoded) {
     const derived = await scrypt(password, parts[1], stored.length);
     return stored.length === derived.length && crypto.timingSafeEqual(stored, derived);
   } catch (_) { return false; }
+}
+const clerk = require('./clerk-auth').createClerk({
+  publishableKey: String(process.env.CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY || '').trim(),
+  secretKey: String(process.env.CLERK_SECRET_KEY || '').trim()
+});
+// A provider has proved who owns this email. A password set before anyone proved it may belong to
+// somebody else, so it is removed together with that account's open sessions.
+function claimAccount(email, user) {
+  if (user.passwordHash && user.emailVerified !== true) {
+    delete user.passwordHash;
+    for (const [t, s] of Object.entries(db.sessions)) if ((typeof s === 'string' ? s : s && s.email) === email) delete db.sessions[t];
+  }
+  user.emailVerified = true;
+  delete user.loginCodeHash; delete user.loginCodeExpiresAt; delete user.twoStepUntil;
 }
 function createSession(email) {
   const token = crypto.randomBytes(32).toString('hex');
@@ -2760,7 +2775,7 @@ const server = http.createServer(async (req, res) => {
       if (!validEmail(email)) return json(res, 400, { error: 'Enter a valid email address.' });
       if (password.length < 8) return json(res, 400, { error: 'Password must be at least 8 characters long.' });
       if (password.length > 128) return json(res, 400, { error: 'Password must be 128 characters or fewer.' });
-      if (db.users[email] && db.users[email].googleLinked && !db.users[email].passwordHash) return json(res, 409, { error: 'This email is used with Google sign-in. Use "Continue with Google", or "Forgot password" to add a password.' });
+      if (db.users[email] && (db.users[email].googleLinked || db.users[email].clerkId) && !db.users[email].passwordHash) return json(res, 409, { error: 'This email already signs in with Google or a social account. Use that button, or "Forgot password" to add a password.' });
       // An account that never finished email verification may be registered again (e.g. after a typo'd code).
       if (db.users[email] && db.users[email].passwordHash && db.users[email].emailVerified !== false) return json(res, 409, { error: 'An account with that email already exists.' });
       const user = db.users[email] || {};
@@ -2824,7 +2839,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (route === 'GET /api/auth/config') {
-      return json(res, 200, { googleClientId: GOOGLE_CLIENT_ID, emailCodes: !!TWO_STEP });
+      return json(res, 200, { googleClientId: GOOGLE_CLIENT_ID, emailCodes: !!TWO_STEP, clerkPublishableKey: clerk.publishableKey });
     }
 
     // Google sign-in / sign-up: the browser sends a Google ID token, which is verified here (signature, audience, expiry).
@@ -2838,15 +2853,37 @@ const server = http.createServer(async (req, res) => {
       if (!user) {
         user = db.users[g.email] = { name: g.name, createdAt: Date.now(), settings: normalizeSettings(undefined), emailVerified: true, googleLinked: true, picture: g.picture };
       } else {
-        user.googleLinked = true; user.emailVerified = true; // Google already proved this email address
+        claimAccount(g.email, user); user.googleLinked = true; // Google already proved this email address
         if (!user.name && g.name) user.name = g.name;
         if (g.picture) user.picture = g.picture;
-        delete user.loginCodeHash; delete user.loginCodeExpiresAt; delete user.twoStepUntil;
       }
       ensureDailyPoints(user);
       const token = createSession(g.email);
       saveDb();
       return json(res, 200, { token, user: safeUser(user, g.email) });
+    }
+
+    if (route === 'POST /api/auth/clerk') {
+      if (!clerk.enabled) return json(res, 503, { error: 'This sign-in option is not set up on this server.' });
+      if (rateLimited(`clerk:${clientIp(req)}`, 30, 600000)) return json(res, 429, { error: 'Too many sign-in attempts. Please try again later.' });
+      const own = [`https://${req.headers.host}`, process.env.RENDER_EXTERNAL_URL, process.env.PUBLIC_URL].filter(Boolean).map(u => u.replace(/\/+$/, ''));
+      if (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) own.push(`http://${req.headers.host}`);
+      let who;
+      try { who = await clerk.profile((await clerk.verifyToken(typeof body.token === 'string' ? body.token.slice(0, 8192) : '', own)).sub); }
+      catch (err) { console.warn('[clerk auth]', String(err.message).slice(0, 100)); return json(res, 401, { error: 'Sign-in could not be verified. Please try again.' }); }
+      // Same person as before, else the account with the same verified email, else a new account.
+      let key = Object.keys(db.users).find(k => db.users[k].clerkId === who.id) || who.email || `clerk:${who.id}`;
+      let user = db.users[key];
+      if (!user) user = db.users[key] = { name: who.name, createdAt: Date.now(), settings: normalizeSettings(undefined) };
+      if (who.email && key === who.email) claimAccount(key, user);
+      user.clerkId = who.id;
+      if (who.username) user.username = who.username;
+      if (!user.name && who.name) user.name = who.name;
+      if (who.picture) user.picture = who.picture;
+      ensureDailyPoints(user);
+      const token = createSession(key);
+      saveDb();
+      return json(res, 200, { token, user: safeUser(user, key) });
     }
 
     // Forgot password: always answers the same way so nobody can learn which emails have accounts.
