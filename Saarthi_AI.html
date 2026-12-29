@@ -1163,7 +1163,7 @@ function sbxDoc(kind,code){
   return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}</style></head><body>'+code+'<script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,signOut,onAuthStateChanged,updateProfile} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-const app=initializeApp({apiKey:"AIzaSyDKZXF0Xb4JkPj2tz7M70XYTo0Ga7uPfRo",authDomain:"saarthi-ai-team.firebaseapp.com",projectId:"saarthi-ai-team",storageBucket:"saarthi-ai-team.firebasestorage.app",messagingSenderId:"929992965797",appId:"1:929992965797:web:be8f37e76c44c5465c574c",measurementId:"G-5YSW7QDDZ1"});
+const app=initializeApp({apiKey:"AIzaSyDKZXF0Xb4JkPj2tz7M70XYTo0Ga7uPfRo",authDomain:"saarthi-ai-team.firebaseapp.com",projectId:"saarthi-ai-team",storageBucket:"saarthi-ai-team.firebasestorage.app",messagingSenderId:"929992965797",appId:"1:929992965797:web:6f8b554edfca16805c574c",measurementId:"G-CN4GMG706E"});
 const auth=getAuth(app),provider=new GoogleAuthProvider(),$=id=>document.getElementById(id);
 const error=m=>{$('err').textContent=m||'';$('err').style.color=''};
 const success=m=>{$('err').textContent=m||'';$('err').style.color='#16845b'};
