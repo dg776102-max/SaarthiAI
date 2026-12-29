@@ -861,8 +861,6 @@ function voiceFromText(t){
 }
 // Kokoro-82M running in the browser (no server needed). The model downloads once and is cached by the browser.
 let kokoroPromise=null;
-// Start downloading the voice model quietly when the connection is fast and not metered, so the first voice request is quick.
-setTimeout(()=>{try{const c=navigator.connection||{};if(c.saveData||c.effectiveType!=='4g'||c.type==='cellular')return;if(navigator.deviceMemory&&navigator.deviceMemory<4)return;browserKokoro('',null,null,true).catch(()=>{})}catch(_){}},8000);
 async function browserKokoro(text,voice,progress,preloadOnly){
  if(!kokoroPromise){kokoroPromise=(async()=>{
   const mod=await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
@@ -1552,7 +1550,7 @@ async function sendVoice(text,spokenText,kind){
    if(!response.ok){let detail='Music generation failed.';try{const data=await response.json();detail=data.error||detail}catch(_){}throw new Error(detail)}
    blob=await response.blob();ext=/wav/.test(blob.type)?'wav':'mp3';
   }else{
-   try{blob=await window.__vx.render(spokenText,voiceId,null,t=>{body.textContent=t});ext='wav'}
+   try{blob=await window.__vx.make(spokenText,voiceId,null,t=>{body.textContent=t});ext=/mpeg/.test(blob.type)?'mp3':'wav'}
    catch(e){const response=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spokenText,voice:voiceId})}).catch(()=>null);
     if(response&&response.ok){blob=await response.blob()}else if(window.speechSynthesis){await window.__vx.speakSystem(spokenText,window.__vx.foreignVoice(spokenText));throw new Error('I read it aloud with your browser voice. That voice cannot be saved as a file.')}else throw e}
   }
@@ -2797,6 +2795,7 @@ label($('new'),'pen','New chat');label($('settingsBtn'),'gear','Settings');
 const nav=el('nav','nav');nav.setAttribute('aria-label','Tools');
 [['mic','Voice studio','voice']].forEach(([ic,t,name])=>{const b=el('button');b.type='button';label(b,ic,t);if(ic==='mic'||ic==='film')b.classList.add('only-chat');b.onclick=()=>ic==='film'?videoChat():ic==='mic'?window.__voiceStudio():openTool(name);nav.appendChild(b)});
 $('list').before(nav,el('div','recents','Recent chats'));
+const biz=$('workspaceBtn');if(biz){biz.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18"/></svg><span>Business workspace</span>';nav.appendChild(biz)}
 const me=side.querySelector('.me'),who=$('who');
 if(me&&who){const av=el('span','av');me.prepend(av);const paint=()=>{av.textContent=(who.textContent.trim()[0]||'S').toUpperCase()};paint();new MutationObserver(paint).observe(who,{childList:true,subtree:true,characterData:true})}
 
@@ -3044,6 +3043,31 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #vx audio,#vx video{width:100%;margin-bottom:8px;border-radius:10px}
 #vx canvas{width:100%;border-radius:14px;touch-action:manipulation;background:#000;display:block;margin-top:10px}
 #vx a.dl{font-size:14px;color:var(--ac,#2f6fed);font-weight:600}
+#vx{background:var(--bg,#f6f9fe);font-family:inherit}
+#vx .vxwrap{max-width:760px}
+#vx .vxbrand{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:600}#vx .vxbrand img{width:30px;height:30px}
+#vx #vxClose{border:0;background:transparent;border-radius:50%;width:40px;height:40px;padding:0;font-size:18px}
+#vx .vxhello{font-size:clamp(30px,8vw,44px);line-height:1.15;margin:26px 0 20px;text-align:center;background:linear-gradient(90deg,#2f6fed,#4fb3ff 55%,#7a8cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#vx .vxbox{background:var(--card,#fff);border-radius:28px;padding:8px 10px 10px;box-shadow:0 8px 30px rgba(47,111,237,.14);border:1px solid color-mix(in srgb,var(--ac,#2f6fed) 14%,transparent)}
+#vx .vxbox:focus-within{box-shadow:0 10px 36px rgba(47,111,237,.24)}
+#vx .vxbox textarea{border:0;background:transparent;outline:0;resize:none;padding:12px 10px;font-size:16px}
+#vx .vxbar{display:flex;gap:8px;align-items:center}
+#vx .vxbar select{min-width:0;border:0;border-radius:999px;padding:9px 12px;font-size:14px;background:color-mix(in srgb,var(--ac,#2f6fed) 9%,transparent)}
+#vx #vxVoice{flex:1.5 1 0;width:0}#vx #vxEmo{flex:1 1 0;width:0}
+#vx #vxGo{flex:0 0 auto;width:auto;min-width:0;margin:0;border-radius:999px;padding:10px 16px}
+#vx{overflow-x:hidden}
+#vx .vxtags{justify-content:flex-start;margin-top:8px}
+#vx .vxtags button{border:0;background:color-mix(in srgb,var(--ac,#2f6fed) 9%,transparent)}
+#vx .vxsub{flex-wrap:nowrap;margin-top:8px}#vx .vxsub input{flex:1;min-width:0;border-radius:999px;padding:9px 14px}#vx .vxsub button{border-radius:999px}
+#vx details{border:0;background:var(--card,#fff);border-radius:22px;padding:15px 18px;margin-top:12px}
+#vx .take{border:0;border-radius:22px;box-shadow:0 3px 16px rgba(47,111,237,.1)}
+/* sidebar, same soft pill style */
+html body.ux #side #new,html body.ux #side #workspaceBtn,html body.ux #side #settingsBtn,html body.ux #side .nav button{border:0;border-radius:999px;box-shadow:none;background:transparent;display:flex;align-items:center;gap:12px;padding:11px 16px;font-weight:500;text-align:left;width:100%}
+html body.ux #side #new{background:color-mix(in srgb,var(--ac) 14%,var(--bg));font-weight:600;margin-bottom:8px}
+html body.ux #side #workspaceBtn:hover,html body.ux #side #settingsBtn:hover,html body.ux #side .nav button:hover{background:color-mix(in srgb,var(--ac) 10%,transparent)}
+html body.ux #side .nav{margin:0 0 6px}
+html body.ux #side .sbox input{border:0;border-radius:999px;background:var(--card,#fff);padding:10px 16px;width:100%}
+html body.ux #side #workspaceBtn svg{width:18px;height:18px;flex:none}
 </style>
 <script id="vxjs">
 (()=>{
@@ -3107,15 +3131,37 @@ async function render(text,voice,opt,note){
  const k=(o.clarity-50)/100*0.9;if(k){let prev=0;for(let i=0;i<data.length;i++){const s=data[i];data[i]=clamp(s+(s-prev)*k,-1,1);prev=s}}
  const blob=wav(data,sr);blob.samples=data;blob.rate=sr;return blob;
 }
+/* 1) Saarthi's voice server, 2) the on-device model (computers only), 3) the device's own voice */
+const onPhone=()=>/iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
+async function serverVoice(text,voice,o){
+ const src=speakers(romanize(text),voice)[0];const list=[];if(o.delay)list.push({gap:o.delay/1000});
+ for(const p of parse(src?src.text:text,Object.assign({},o,{stab:100}))){const last=list[list.length-1];
+  if(last&&last.say&&p.say&&last.rate===p.rate&&last.pitch===p.pitch&&last.vol===p.vol&&last.whisper===p.whisper&&(last.say+p.say).length<1400)last.say+=' '+p.say;else list.push(p)}
+ if(!list.some(p=>p.say))throw new Error('There was nothing to say.');
+ if(list.length>24||speakers(text,voice).length>1)throw new Error('too long for the server');
+ const res=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout?AbortSignal.timeout(70000):undefined,body:JSON.stringify({text:list.map(p=>p.say||'').join(' ').trim(),voice,parts:list})});
+ if(!res.ok)throw new Error((await res.json().catch(()=>({}))).error||'Voice server error');
+ return res.blob();
+}
+async function make_(text,voice,opt,note){
+ const o=Object.assign(set(),opt||{});if(!LIST.some(v=>v.id===voice))voice='af_bella';if(foreign(text))throw new Error('FOREIGN');
+ if(note)note('Making your audio...');
+ try{return await serverVoice(text,voice,o)}
+ catch(e){if(onPhone()&&!/too long/.test(e.message))throw e;return render(text,voice,o,note)}
+}
+async function samplesOf(blob){
+ if(blob.samples)return blob;const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
+ try{const buf=await ac.decodeAudioData(await blob.arrayBuffer());blob.samples=buf.getChannelData(0).slice();blob.rate=buf.sampleRate;return blob}finally{ac.close()}
+}
 /* browser voices: every voice on the device; speaks live, cannot be saved as a file */
 async function speakSystem(text,uri,opt){
  const o=Object.assign(set(),opt||{}),all=sysVoices(),chosen=all.find(v=>v.voiceURI===uri)||all[0];speechSynthesis.cancel();
- await new Promise(r=>setTimeout(r,o.delay||30));
+ if(o.delay)await new Promise(r=>setTimeout(r,o.delay));
  for(const p of parse(text,o)){if(p.gap){await new Promise(r=>setTimeout(r,p.gap*1000));continue}
   await new Promise(res=>{const u=new SpeechSynthesisUtterance(p.say);if(chosen){u.voice=chosen;u.lang=chosen.lang}u.rate=p.rate;u.pitch=clamp(p.whisper?p.pitch*0.8:p.pitch,0,2);u.volume=clamp(p.whisper?0.35:p.vol*0.8,0,1);u.onend=u.onerror=res;window.__vxU=u;speechSynthesis.speak(u)});}
 }
 const foreignVoice=t=>{const L=[[/[\u3040-\u30FF]/,'ja'],[/[\uAC00-\uD7AF]/,'ko'],[/[\u4E00-\u9FFF]/,'zh'],[/[\u0600-\u06FF]/,'ar'],[/[\u0400-\u04FF]/,'ru'],[/[\u0980-\u09FF]/,'bn'],[/[\u0A00-\u0A7F]/,'pa'],[/[\u0A80-\u0AFF]/,'gu'],[/[\u0B80-\u0BFF]/,'ta'],[/[\u0C00-\u0C7F]/,'te'],[/[\u0C80-\u0CFF]/,'kn'],[/[\u0D00-\u0D7F]/,'ml'],[/[\u0E00-\u0E7F]/,'th'],[/[\u0590-\u05FF]/,'he']].find(x=>x[0].test(t));const v=L&&sysVoices().find(v=>v.lang.toLowerCase().startsWith(L[1]));return v?v.voiceURI:''};
-window.__vx={render,parse,romanize,speakSystem,foreign,foreignVoice,voices:LIST};
+window.__vx={render,make:make_,parse,romanize,speakSystem,foreign,foreignVoice,voices:LIST};
 
 /* ---- the studio screen ---- */
 const $v=s=>root.querySelector(s);let root,takes=[],lastBlob=null;
@@ -3126,7 +3172,10 @@ function fillVoices(){const sel=$v('#vxVoice'),q=$v('#vxFind').value.toLowerCase
  group('Your browser voices (play only)',sysVoices().map(v=>['sys:'+v.voiceURI,v.name+', '+v.lang]).filter(x=>x[1].toLowerCase().includes(q)));
  if([...sel.options].some(o=>o.value===cur))sel.value=cur;}
 const values=()=>{const o={emotion:$v('#vxEmo').value};SL.forEach(s=>o[s[0]]=+$v('#vx_'+s[0]).value);return o};
-async function make(preview){
+function offerDevice(){const b=document.createElement('button');b.type='button';b.textContent='Save a file with the on-device voice (slow, 90 MB download)';b.onclick=()=>{b.remove();make(false,true)};$v('#vxNote').append(document.createElement('br'),b)}
+async function make(preview,onDevice){
+ /* phones only allow speech that starts from a tap, so unlock it now */
+ if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}
  const text=preview?'Hi, this is how I sound.':$v('#vxText').value.trim(),voice=$v('#vxVoice').value,note=t=>$v('#vxNote').textContent=t,go=$v('#vxGo');
  if(!text){$v('#vxText').focus();return}
  localStorage.setItem('sa_vxv',voice);const o=values();localStorage.setItem('sa_vx',JSON.stringify(o));go.disabled=true;
@@ -3134,11 +3183,17 @@ async function make(preview){
   let sys=voice.startsWith('sys:')?voice.slice(4):'';
   if(!sys&&foreign(text)){sys=foreignVoice(text)||(sysVoices()[0]||{}).voiceURI;note('Studio voices cannot pronounce this script, so a browser voice is reading it.')}
   if(sys){if(!voice.startsWith('sys:')){}else note('Playing with your browser voice. Browser voices cannot be saved as a file.');await speakSystem(text,sys,o);return}
-  const blob=await render(text,voice,o,note);lastBlob=blob;
+  let blob;
+  try{blob=onDevice?await render(text,voice,o,note):await make_(text,voice,o,note)}
+  catch(e){
+   if(!window.speechSynthesis)throw e;
+   note('The studio voice server is not available right now, so your device voice is reading it.');
+   await speakSystem(text,(sysVoices().find(v=>/^en/i.test(v.lang)&&v.localService)||{}).voiceURI,o);offerDevice();return}
+  await samplesOf(blob).catch(()=>{});lastBlob=blob;
   const url=URL.createObjectURL(blob),card=document.createElement('div');card.className='take';card.innerHTML='<p></p><audio controls></audio><a class="dl">Download WAV</a>';
-  card.querySelector('p').textContent=(LIST.find(v=>v.id===voice)||{}).name+': '+text;const au=card.querySelector('audio');au.src=url;const a=card.querySelector('a');a.href=url;a.download='saarthi-voice.wav';
+  card.querySelector('p').textContent=(LIST.find(v=>v.id===voice)||{}).name+': '+text;const au=card.querySelector('audio');au.src=url;const a=card.querySelector('a');a.href=url;a.download='saarthi-voice.'+(/mpeg/.test(blob.type)?'mp3':'wav');a.textContent='Download audio';
   if(preview){au.play().catch(()=>{});note('');return}
-  $v('#vxTakes').prepend(card);au.play().catch(()=>{});note('Done, '+(blob.samples.length/blob.rate).toFixed(1)+' seconds.');
+  $v('#vxTakes').prepend(card);au.play().catch(()=>{});note(blob.samples?'Done, '+(blob.samples.length/blob.rate).toFixed(1)+' seconds.':'Done.');
  }catch(e){note(e.message)}finally{go.disabled=false}
 }
 /* ---- talking picture or video ---- */
@@ -3158,7 +3213,7 @@ function loadMedia(file){
 }
 async function makeVideo(){
  const note=t=>$v('#vxLipNote').textContent=t,btn=$v('#vxRender');
- if(!lastBlob){note('Make the voice first with a Saarthi studio voice, then make the video.');return}
+ if(!lastBlob||!lastBlob.samples){note('Make the voice first with a Saarthi studio voice, then make the video.');return}
  if(!window.MediaRecorder||!$v('#vxCanvas').captureStream){note('This browser cannot record video.');return}
  btn.disabled=true;const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
  try{await ac.resume();const d=lastBlob.samples,sr=lastBlob.rate,buf=ac.createBuffer(1,d.length,sr);buf.getChannelData(0).set(d);
@@ -3174,13 +3229,15 @@ async function makeVideo(){
 }
 function build(){
  root=document.createElement('div');root.id='vx';root.className='hide';root.setAttribute('role','dialog');root.setAttribute('aria-label','Voice studio');
- root.innerHTML='<div class="vxwrap"><header class="vxh"><h2>Voice studio</h2><button type="button" id="vxClose">Close</button></header>'+
- '<textarea id="vxText" maxlength="6000" placeholder="[excited] We did it! [pause 1] [whisper] Don\'t tell anyone yet."></textarea><div class="vxtags" id="vxTags"></div>'+
- '<label for="vxVoice">Voice</label><input type="search" id="vxFind" placeholder="Search voices"><div style="height:8px"></div><select id="vxVoice"></select>'+
- '<label for="vxEmo">Emotion</label><select id="vxEmo"></select>'+
- '<div class="vxrow" style="margin-top:14px"><button type="button" class="pri" id="vxGo">Generate speech</button><button type="button" id="vxTry">Hear this voice</button><button type="button" id="vxStop">Stop</button></div><p class="hint" id="vxNote" role="status"></p><div id="vxTakes"></div>'+
- '<details><summary>Advanced settings</summary><div id="vxSl"></div><p class="hint">Lower stability varies the delivery more between sentences. For two speakers, start lines with voice names, like "Emma:" and "Adam:".</p><button type="button" id="vxReset">Reset settings</button></details>'+
- '<details><summary>Talking picture or video (lip sync)</summary><p class="hint">Add a face photo or a video, your own or one you have permission to use. The mouth moves with your generated voice.</p><input type="file" id="vxFile" accept="image/*,video/*" style="margin-top:10px"><div id="vxLip" hidden><canvas id="vxCanvas"></canvas><div class="sl"><span>Mouth width</span><output></output><input type="range" id="vxMouth" min="5" max="50" value="18"></div><button type="button" class="pri" id="vxRender" style="margin-top:10px">Make talking video</button></div><p class="hint" id="vxLipNote" role="status"></p></details></div>';
+ root.innerHTML='<div class="vxwrap"><header class="vxh"><span class="vxbrand"><img src="/icon-192.png" alt="">Voice studio</span><button type="button" id="vxClose" aria-label="Close voice studio">&#10005;</button></header>'+
+ '<h2 class="vxhello">What should I say?</h2>'+
+ '<div class="vxbox"><textarea id="vxText" maxlength="5000" placeholder="Type or paste your script. Add [excited], [whisper] or [pause 1] anywhere."></textarea>'+
+ '<div class="vxbar"><select id="vxVoice" aria-label="Voice"></select><select id="vxEmo" aria-label="Emotion"></select><button type="button" class="pri" id="vxGo" aria-label="Generate speech">Generate</button></div></div>'+
+ '<div class="vxtags" id="vxTags"></div>'+
+ '<div class="vxrow vxsub"><input type="search" id="vxFind" placeholder="Search voices" aria-label="Search voices"><button type="button" id="vxTry">Preview</button><button type="button" id="vxStop">Stop</button></div>'+
+ '<p class="hint" id="vxNote" role="status"></p><div id="vxTakes"></div>'+
+ '<details><summary>Voice settings</summary><div id="vxSl"></div><p class="hint">Stability and two speakers (lines starting "Emma:" and "Adam:") apply to the on-device voice. Lower stability varies the delivery more.</p><button type="button" id="vxReset">Reset settings</button></details>'+
+ '<details><summary>Talking picture or video</summary><p class="hint">Add a face photo or a video, your own or one you have permission to use. The mouth moves with your generated voice.</p><input type="file" id="vxFile" accept="image/*,video/*" style="margin-top:10px"><div id="vxLip" hidden><canvas id="vxCanvas"></canvas><div class="sl"><span>Mouth width</span><output></output><input type="range" id="vxMouth" min="5" max="50" value="18"></div><button type="button" class="pri" id="vxRender" style="margin-top:10px">Make talking video</button></div><p class="hint" id="vxLipNote" role="status"></p></details></div>';
  document.body.appendChild(root);
  const s=set();['neutral','excited','happy','sad','angry','calm','serious','whisper','shout','scared','tired','gentle','confident','surprised','romantic','dramatic','sarcastic','curious'].forEach(e=>$v('#vxEmo').add(new Option(e[0].toUpperCase()+e.slice(1),e)));$v('#vxEmo').value=s.emotion;
  SL.forEach(([k,label,a,b,step,fmt])=>{const d=document.createElement('div');d.className='sl';d.innerHTML='<span></span><output></output><input type="range">';d.firstChild.textContent=label;const i=d.querySelector('input'),out=d.querySelector('output');i.id='vx_'+k;i.min=a;i.max=b;i.step=step;i.value=s[k];i.setAttribute('aria-label',label);const paint=()=>out.textContent=fmt(i.value);i.oninput=paint;paint();$v('#vxSl').appendChild(d)});

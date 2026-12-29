@@ -5,7 +5,12 @@ const fs = require('fs'), os = require('os'), path = require('path'), { execFile
 const { config } = require('./cloudflare');
 const FFMPEG = process.env.FFMPEG_PATH || require('ffmpeg-static');
 const MODEL = '@cf/deepgram/aura-2-en';
-const SPEAKERS = { af_bella: 'asteria', am_michael: 'orion', am_adam: 'arcas', bf_emma: 'pandora', bm_george: 'draco' };
+const SPEAKERS = {};
+const voices = (prefix, names, speakers) => names.split(' ').forEach((n, i) => { SPEAKERS[prefix + n] = speakers.split(' ')[i]; });
+voices('af_', 'bella nicole sarah sky nova alloy jessica river aoede kore', 'asteria luna athena hera thalia andromeda helena aurora cora iris');
+voices('am_', 'adam michael echo eric fenrir liam onyx puck santa', 'arcas orion orpheus apollo aries atlas hermes mars zeus');
+voices('bf_', 'emma isabella alice lily', 'pandora vesta ophelia callista');
+voices('bm_', 'george lewis daniel fable', 'draco hyperion janus odysseus');
 const shape = (speed, pitch, volume, extra) => [`asetrate=${Math.round(24000 * pitch)}`, 'aresample=24000', `atempo=${(speed / pitch).toFixed(3)}`, `volume=${volume}`, extra].filter(Boolean).join(',');
 const TAGS = {
   excited: shape(1.12, 1.06, 1.25), happy: shape(1.05, 1.04, 1.1), sad: shape(0.86, 0.95, 0.8), angry: shape(1.08, 0.97, 1.6),
@@ -34,8 +39,22 @@ const enabled = () => config().ready && !!FFMPEG;
 const supports = text => !/[\u0900-\u0D7F\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF]/.test(text); // this model speaks English only
 const run = args => new Promise((ok, no) => execFile(FFMPEG, args, { timeout: 60000 }, (e, _o, err) => e ? no(new Error(String(err).slice(-200))) : ok()));
 
-async function synth(text, voice) {
-  const c = config(), parts = parse(text);
+// The voice studio sends ready-made pieces ({text, rate, pitch, vol, whisper} or {gap}) built from its tags and sliders.
+function fromStudio(list) {
+  const num = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 1));
+  let total = 0;
+  return (Array.isArray(list) ? list : []).slice(0, 25).map(p => {
+    if (p && p.gap) return { gap: num(p.gap, 0.05, 10) };
+    const text = String((p && p.say) || '').trim().slice(0, 1500);
+    total += text.length;
+    if (!text || total > 5000) return null;
+    const pitch = num(p.pitch, 0.7, 1.4), rate = Math.min(pitch * 2, Math.max(pitch * 0.5, num(p.rate, 0.5, 2)));
+    return { text, filter: shape(rate, pitch, num(p.vol, 0.1, 2.2).toFixed(2), p.whisper ? 'highpass=f=450,treble=g=6,volume=0.6' : '') };
+  }).filter(Boolean);
+}
+
+async function synth(text, voice, studio) {
+  const c = config(), parts = studio ? fromStudio(studio) : parse(text);
   if (!parts.some(p => p.text) || parts.length > 24) throw new Error('Nothing to say, or too many tags.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tts-'));
   try {

@@ -2578,7 +2578,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (route === 'POST /api/tts') {
-      if (rateLimited(`tts:${clientIp(req)}`, 5, 60000)) return json(res, 429, { error: 'Voice generation is limited to 5 clips per minute. Please wait a moment.' });
+      if (rateLimited(`tts:${clientIp(req)}`, 15, 60000)) return json(res, 429, { error: 'Voice generation is limited to 15 clips per minute. Please wait a moment.' });
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       const voice = typeof body.voice === 'string' ? body.voice.trim() : 'af_bella';
       if (!text) return json(res, 400, { error: 'Enter the words you want spoken.' });
@@ -2593,7 +2593,7 @@ const server = http.createServer(async (req, res) => {
       const cfTts = require('./tts-cf');
       if (cfTts.enabled() && cfTts.supports(text)) { // English voice with [tags]; Kokoro below is the fallback
         try {
-          const mp3 = await cfTts.synth(text, voice);
+          const mp3 = await cfTts.synth(text, voice, Array.isArray(body.parts) ? body.parts : null);
           res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': mp3.length, 'Content-Disposition': 'attachment; filename="saarthi-voice.mp3"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
           return res.end(mp3);
         } catch (err) { console.warn('[TTS_CF]', redactSecrets(String(err.message)).slice(0, 200)); }
