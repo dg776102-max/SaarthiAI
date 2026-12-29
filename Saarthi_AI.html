@@ -3276,4 +3276,35 @@ function build(){
 window.__voiceStudio=say=>{if(!root)build();root.classList.remove('hide');if(say)$v('#vxText').value=say;document.getElementById('side')&&document.getElementById('side').classList.remove('open')};
 })();
 </script>
+<style id="vxg">
+#vx{background:radial-gradient(700px 360px at 50% -80px,rgba(47,111,237,.2),transparent),var(--bg,#f6f9fe)}
+#vx .vxorb{width:92px;height:92px;margin:18px auto 0;border-radius:50%;background:conic-gradient(from 0deg,#2f6fed,#4fb3ff,#8a7dff,#2f6fed);box-shadow:0 12px 40px rgba(47,111,237,.35);position:relative;animation:vxspin 9s linear infinite}
+#vx .vxorb::after{content:"";position:absolute;inset:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.35) 60%,transparent)}
+#vx .vxorb.on{animation:vxspin 1.6s linear infinite}
+@keyframes vxspin{to{transform:rotate(360deg)}}
+#vx .vxhello{margin-top:14px}
+#vx .vxbar #vxVoice{display:none}#vx #vxEmo{flex:1 1 0}
+#vx #vxGo{background:linear-gradient(90deg,#2f6fed,#4f8dff);border:0;margin-left:auto;padding:11px 22px}
+#vx .vxvoices{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:236px;overflow-y:auto;margin-top:10px;padding:2px}
+#vx .vxvoices button{display:flex;align-items:center;gap:9px;text-align:left;border:2px solid transparent;border-radius:20px;padding:9px 10px;min-width:0;box-shadow:0 2px 12px rgba(47,111,237,.09)}
+#vx .vxvoices button[aria-pressed=true]{border-color:var(--ac,#2f6fed);background:color-mix(in srgb,var(--ac,#2f6fed) 10%,var(--card,#fff))}
+#vx .vxvoices i{width:32px;height:32px;border-radius:50%;flex:none;background:radial-gradient(circle at 32% 28%,#fff,hsl(var(--h) 85% 62%) 45%,hsl(calc(var(--h) + 50) 75% 48%))}
+#vx .vxvoices span{font-size:13.5px;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
+@media(prefers-reduced-motion:reduce){#vx .vxorb{animation:none}}
+</style>
+<script id="vxgjs">
+// Voice studio look: an orb that spins while audio plays, and voices as cards instead of a drop-down.
+(()=>{
+const studio=window.__voiceStudio;if(!studio)return;let done=false;
+window.__voiceStudio=say=>{studio(say);if(done)return;done=true;
+ const root=document.getElementById('vx'),select=root.querySelector('#vxVoice'),orb=document.createElement('div'),grid=document.createElement('div');
+ orb.className='vxorb';orb.setAttribute('aria-hidden','true');root.querySelector('.vxhello').before(orb);
+ grid.className='vxvoices';root.querySelector('.vxsub').after(grid);
+ const mark=()=>grid.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===select.value));
+ const fill=()=>{grid.replaceChildren(...Array.from(select.options).map(o=>{const b=document.createElement('button'),i=document.createElement('i'),t=document.createElement('span');b.type='button';b.dataset.v=o.value;i.style.setProperty('--h',[...o.value].reduce((n,c)=>(n*31+c.charCodeAt(0))%360,7));t.textContent=o.textContent;b.append(i,t);b.onclick=()=>{select.value=o.value;select.dispatchEvent(new Event('change'));mark()};return b}));mark()};
+ new MutationObserver(fill).observe(select,{childList:true,subtree:true});select.addEventListener('change',mark);fill();
+ setInterval(()=>orb.classList.toggle('on',!root.classList.contains('hide')&&(!!(window.speechSynthesis&&speechSynthesis.speaking)||[...root.querySelectorAll('audio,video')].some(a=>!a.paused))),300);
+};
+})();
+</script>
 </body></html>

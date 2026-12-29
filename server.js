@@ -642,7 +642,7 @@ const WORKSPACE_TABS = ['faqs', 'bookings', 'reminders', 'leads', 'handoffs', 'q
 // The workspace assistant. It sees the workspace records and the names of connected plugins, never their keys.
 async function askWorkspaceAi(system, question) {
   if (!NVIDIA_API_KEY) throw new Error('no model');
-  for (const model of ['qwen/qwen4-35b-a3b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'poolside/laguna-xs-2.1']) {
+  for (const model of ['nvidia/nemotron-3.5-lightning-30b-a3b', 'qwen/qwen4-35b-a3b', 'poolside/laguna-xs-2.1']) {
     try {
       const r = await fetch(NVIDIA_API_BASE_URL + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000),
         headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' },
