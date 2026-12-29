@@ -2849,6 +2849,39 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { token, user: safeUser(user, g.email) });
     }
 
+    // Firebase Authentication bridge: verify Firebase tokens before issuing a Saarthi session.
+    if (route === 'POST /api/auth/firebase') {
+      const idToken = typeof body.idToken === 'string' ? body.idToken : '';
+      if (!idToken || idToken.length > 8192) return json(res, 400, { error: 'Missing or invalid Firebase sign-in token.' });
+      if (rateLimited(`firebase-auth:${clientIp(req)}`, 30, 60000)) return json(res, 429, { error: 'Too many sign-in attempts. Please wait and try again.' });
+      const firebaseKey = String(process.env.FIREBASE_API_KEY || 'AIzaSyDKZXF0Xb4JkPj2tz7M70XYTo0Ga7uPfRo').trim();
+      let identity;
+      try {
+        const response = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(firebaseKey), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }),
+          signal: AbortSignal.timeout(10000)
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !Array.isArray(payload.users) || !payload.users[0]) throw new Error('Firebase token rejected');
+        identity = payload.users[0];
+      } catch (err) {
+        console.warn('[firebase auth]', String(err.message || err).slice(0, 100));
+        return json(res, 401, { error: 'Firebase could not verify this sign-in. Please try again.' });
+      }
+      const email = normalizeEmail(identity.email);
+      if (!validEmail(email) || identity.emailVerified !== true || identity.disabled === true) return json(res, 403, { error: 'Verify your email address in the message from Firebase, then sign in again.' });
+      const displayName = typeof identity.displayName === 'string' ? identity.displayName.trim().slice(0, 80) : '';
+      const photo = typeof identity.photoUrl === 'string' && /^https:\/\//.test(identity.photoUrl) ? identity.photoUrl.slice(0, 500) : '';
+      let user = db.users[email];
+      if (!user) user = db.users[email] = { name: displayName, createdAt: Date.now(), settings: normalizeSettings(undefined), emailVerified: true, firebaseLinked: true };
+      else { user.firebaseLinked = true; user.emailVerified = true; if (!user.name && displayName) user.name = displayName; }
+      if (photo) user.picture = photo;
+      ensureDailyPoints(user);
+      const token = createSession(email);
+      saveDb();
+      return json(res, 200, { token, user: safeUser(user, email) });
+    }
+
     // Forgot password: always answers the same way so nobody can learn which emails have accounts.
     if (route === 'POST /api/auth/forgot') {
       const email = normalizeEmail(body.email);
