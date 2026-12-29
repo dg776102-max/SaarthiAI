@@ -914,17 +914,24 @@ $('vgo').onclick=async()=>{
  $('vgo').disabled=true;try{const data=await api('/api/auth/verify',{method:'POST',body:JSON.stringify({email:pendingEmail,code})});token=data.token;store.set('sa_token',token);pendingEmail='';await startAccount(data.user)}catch(e){err(e.message)}finally{$('vgo').disabled=false}
 };
 $('guestBtn').onclick=()=>startGuest();
-// ---- Forgot password + Firebase Authentication ----
+// ---- Google sign-in + forgot password ----
 (function(){
  const show=(id,on)=>$(id).classList.toggle('hide',!on);
  $('forgotLink').onclick=()=>{err();show('fbox',false);show('guestArea',false);show('rbox',true);$('rem').value=$('em').value;show('rstep2',false);$('rsend').classList.remove('hide');$('rnote').textContent='Enter your email and we will send a 6-digit reset code.'};
  $('rback').onclick=()=>{err();show('rbox',false);show('fbox',true);show('guestArea',true)};
- $('rsend').onclick=async()=>{err();const email=$('rem').value.trim().toLowerCase();if(!/^\\S+@\\S+\\.\\S+$/.test(email))return err('Enter a valid email address.');
+ $('rsend').onclick=async()=>{err();const email=$('rem').value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(email))return err('Enter a valid email address.');
   $('rsend').disabled=true;try{const d=await api('/api/auth/forgot',{method:'POST',body:JSON.stringify({email})});$('rnote').textContent=d.message+' It expires in 10 minutes.';show('rstep2',true);$('rsend').textContent='Send a new code'}catch(e){err(e.message)}finally{$('rsend').disabled=false}};
  $('rgo').onclick=async()=>{err();const email=$('rem').value.trim().toLowerCase(),code=$('rcode').value.trim(),password=$('rpw').value;
-  if(!/^\\d{6}$/.test(code))return err('Enter the 6-digit reset code.');if(password.length<8)return err('Password must be at least 8 characters.');
+  if(!/^\d{6}$/.test(code))return err('Enter the 6-digit code.');if(password.length<8)return err('Password must be at least 8 characters.');
   $('rgo').disabled=true;try{const d=await api('/api/auth/reset',{method:'POST',body:JSON.stringify({email,code,password})});$('rback').click();$('em').value=email;$('pw').value='';err(d.message);$('err').style.color='#2e9e5b'}catch(e){err(e.message)}finally{$('rgo').disabled=false}};
+ async function onGoogle(resp){err();try{const data=await api('/api/auth/google',{method:'POST',body:JSON.stringify({credential:resp.credential})});token=data.token;store.set('sa_token',token);await startAccount(data.user)}catch(e){err(e.message)}}
+ (async()=>{try{const cfg=await api('/api/auth/config');if(!cfg.googleClientId)return;
+  await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+  google.accounts.id.initialize({client_id:cfg.googleClientId,callback:onGoogle,ux_mode:'popup',auto_select:false});
+  google.accounts.id.renderButton($('gBtn'),{theme:'outline',size:'large',width:280,text:'continue_with',shape:'pill'});$('gOr').style.display='block'}catch(_){/* Google blocked or offline: email login still works */}})();
 })();
+
+
 async function startAccount(account){
  isGuest=false;user={...account};settings={...settings,...(account.settings||{})};
  $('auth').classList.add('hide');$('app').classList.remove('hide');$('who').textContent=(user.name||'Account')+' · '+user.email;$('out').textContent='Log out';$('out').classList.remove('hide');
@@ -1160,25 +1167,7 @@ function sbxDoc(kind,code){
  if(kind==='html'){
   if(/<head[^>]*>/i.test(code))return code.replace(/<head[^>]*>/i,m=>m+SBX_HOOK);
   if(/<html[^>]*>/i.test(code))return code.replace(/<html[^>]*>/i,m=>m+'<head>'+SBX_HOOK+'</head>');
-  return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}</style></head><body>'+code+'<script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import {getAuth,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,signOut,onAuthStateChanged,updateProfile} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-const app=initializeApp({apiKey:"AIzaSyDKZXF0Xb4JkPj2tz7M70XYTo0Ga7uPfRo",authDomain:"saarthi-ai-team.firebaseapp.com",projectId:"saarthi-ai-team",storageBucket:"saarthi-ai-team.firebasestorage.app",messagingSenderId:"929992965797",appId:"1:929992965797:web:6f8b554edfca16805c574c",measurementId:"G-CN4GMG706E"});
-const auth=getAuth(app),provider=new GoogleAuthProvider(),$=id=>document.getElementById(id);
-const error=m=>{$('err').textContent=m||'';$('err').style.color=''};
-const success=m=>{$('err').textContent=m||'';$('err').style.color='#16845b'};
-const friendly=e=>({'auth/email-already-in-use':'An account already exists with this email. Log in instead.','auth/invalid-email':'Enter a valid email address.','auth/weak-password':'Choose a password with at least 6 characters.','auth/popup-closed-by-user':'Google sign-in was closed before it finished.','auth/popup-blocked':'Allow popups for this website and try again.','auth/unauthorized-domain':'Add this website domain to Firebase Authentication authorised domains.','auth/operation-not-allowed':'Enable this sign-in method in Firebase Authentication.','auth/invalid-credential':'The email or password is incorrect.','auth/user-not-found':'No Firebase account was found. Choose Sign up to create one.','auth/wrong-password':'The email or password is incorrect.','auth/too-many-requests':'Too many attempts. Wait a little and try again.'}[e.code]||e.message||'Firebase sign-in failed.');
-async function exchange(user){const response=await fetch('/api/auth/firebase',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:await user.getIdToken(true)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Could not connect Firebase to Saarthi AI.');await window.__saarthiFirebaseSession(data)}
-const google=document.createElement('button');google.type='button';google.className='auth-secondary';google.textContent='Continue with Google';google.style.cssText='width:100%;max-width:280px;margin:0 auto;display:block;border-radius:999px;font-weight:600';$('gBtn').replaceChildren(google);$('gOr').style.display='block';
-google.onclick=async()=>{error('Opening Google sign-in…');google.disabled=true;try{const result=await signInWithPopup(auth,provider);await exchange(result.user)}catch(e){error(friendly(e))}finally{google.disabled=false}};
-$('go').onclick=async()=>{error();const email=$('em').value.trim().toLowerCase(),password=$('pw').value,name=$('nm').value.trim(),signup=$('ts').classList.contains('on');if(!/^\\S+@\\S+\\.\\S+$/.test(email))return error('Enter a valid email address.');if(signup&&!name)return error('Enter your name.');if(signup&&password.length<6)return error('Firebase passwords must be at least 6 characters.');if(password.length>128)return error('Password must be 128 characters or fewer.');$('go').disabled=true;
-try{if(signup){const cred=await createUserWithEmailAndPassword(auth,email,password);if(name)await updateProfile(cred.user,{displayName:name});await sendEmailVerification(cred.user);await signOut(auth);$('pw').value='';success('Account created. Check your inbox and verify your email, then log in here.');return}
-try{const cred=await signInWithEmailAndPassword(auth,email,password);if(!cred.user.emailVerified){await sendEmailVerification(cred.user).catch(()=>{});await signOut(auth);throw new Error('Please verify your email first. We sent another verification link to your inbox.')}await exchange(cred.user)}
-catch(fe){if(fe.message.startsWith('Please verify'))throw fe;const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(friendly(fe)||data.error);if(data.needsCode){window.__saarthiLegacyCodeStep(data.email||email,data.message);return}await window.__saarthiFirebaseSession(data)}
-}catch(e){error(friendly(e))}finally{$('go').disabled=false}};
-onAuthStateChanged(auth,user=>{if(user&&!user.emailVerified)console.info('Firebase account awaiting email verification.')});
-</script>
-</body></html>';
+  return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}</style></head><body>'+code+'</body></html>';
  }
  if(kind==='js'){const useCv=/canvas|getElementById\(\s*['"]c['"]\s*\)/i.test(code);return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}canvas{max-width:100%;background:#fff}</style></head><body>'+(useCv?'<canvas id="c" width="640" height="360"></canvas>':'')+'<div id="out"></div><script>\ntry{\n'+safe+'\n}catch(e){console.error(e&&e.stack||e)}\n<\/script></body></html>'}
  const py=JSON.stringify(String(code)).replace(/</g,'\\u003c');
