@@ -3453,7 +3453,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       const emit = o => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch (_) {} };
       const gone = new AbortController(); res.on('close', () => gone.abort());
       // Keep Render's streaming proxy alive while the model is thinking or a tool is running.
-      const heartbeat = setInterval(() => { if (!gone.signal.aborted) { try { res.write(': keep-alive\\n\\n'); } catch (_) {} } }, 15000);
+      const heartbeat = setInterval(() => { if (!gone.signal.aborted) { try { res.write(': keep-alive\n\n'); } catch (_) {} } }, 15000);
       if (typeof heartbeat.unref === 'function') heartbeat.unref();
       const ask = async (messages) => {
         const tries = [];
