@@ -3122,13 +3122,15 @@ const server = http.createServer(async (req, res) => {
         if (!plugins.enabled || !googleOAuth.configured) return json(res, 503, { error: 'Google OAuth is not configured on this server yet.' });
         if (rateLimited('google-oauth:' + email, 10, 3600000)) return json(res, 429, { error: 'Too many Google connection attempts. Please wait a while.' });
         const state = crypto.randomBytes(32).toString('hex');
-        const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
-        const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-        if (!host || !/^[a-z0-9.-]+(?::\d+)?$/i.test(host)) return json(res, 400, { error: 'Could not determine the secure Saarthi callback address.' });
-        const redirectUri = String(process.env.GOOGLE_OAUTH_REDIRECT_URI || (proto + '://' + host + '/api/oauth/google/callback')).trim();
+        // Use one canonical public callback URL for both the authorization request and
+        // token exchange. Proxy host headers can vary between Render requests and cause
+        // Google's redirect_uri_mismatch / invalid_request response.
+        const publicBase = String(process.env.SAARTHI_PUBLIC_URL || 'https://saarthi-ai.onrender.com').trim().replace(/\/+$/, '');
+        const redirectUri = String(process.env.GOOGLE_OAUTH_REDIRECT_URI || (publicBase + '/api/oauth/google/callback')).trim();
         let callback;
         try { callback = new URL(redirectUri); } catch (_) { return json(res, 500, { error: 'Google callback URL is not configured correctly.' }); }
         if (callback.protocol !== 'https:' && callback.hostname !== 'localhost') return json(res, 500, { error: 'Google OAuth requires an HTTPS callback URL.' });
+        if (callback.pathname !== '/api/oauth/google/callback' || callback.search || callback.hash) return json(res, 500, { error: 'Google callback URL must end exactly with /api/oauth/google/callback and must not include query parameters.' });
         githubOAuthStates.set(state, { provider: 'google', email, redirectUri: callback.toString(), expiresAt: Date.now() + 10 * 60 * 1000 });
         for (const [key, value] of githubOAuthStates) if (value.expiresAt < Date.now()) githubOAuthStates.delete(key);
         return json(res, 200, { url: googleOAuth.authorizationUrl({ state, redirectUri: callback.toString() }) });
