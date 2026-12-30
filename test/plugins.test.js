@@ -41,6 +41,7 @@ test('social plugins publish supported video posts through their own APIs', asyn
     calls.push({url:String(url),opts});
     if(String(url).includes('/v2/post/publish/video/init/'))return {ok:true,json:async()=>({data:{publish_id:'pub_1'}})};
     if(String(url).includes('/videos'))return {ok:true,json:async()=>({id:'fb_video_1'})};
+    if(String(url).includes('fields=status_code'))return {ok:true,json:async()=>({status_code:'FINISHED'})};
     if(String(url).includes('/media'))return {ok:true,json:async()=>({id:'ig_container_1'})};
     return {ok:true,status:200,json:async()=>({id:'ok'})};
   }});
