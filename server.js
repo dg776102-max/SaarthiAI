@@ -2613,7 +2613,7 @@ const server = http.createServer(async (req, res) => {
   // Serve crawler files before reading/parsing a request body. Search engines need
   // these endpoints to be fast, deterministic, and independent of API middleware.
   if (req.method === 'GET' || req.method === 'HEAD') {
-    const origin = 'https://saarthi-ai.onrender.com';
+    const origin = 'https://saarthi-ai-aa0w.onrender.com';
     if (url.pathname === '/robots.txt') {
       const body = 'User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n';
       res.writeHead(200, {
@@ -3125,7 +3125,7 @@ const server = http.createServer(async (req, res) => {
         // Use one canonical public callback URL for both the authorization request and
         // token exchange. Proxy host headers can vary between Render requests and cause
         // Google's redirect_uri_mismatch / invalid_request response.
-        const publicBase = String(process.env.SAARTHI_PUBLIC_URL || 'https://saarthi-ai.onrender.com').trim().replace(/\/+$/, '');
+        const publicBase = String(process.env.SAARTHI_PUBLIC_URL || 'https://saarthi-ai-aa0w.onrender.com').trim().replace(/\/+$/, '');
         const redirectUri = String(process.env.GOOGLE_OAUTH_REDIRECT_URI || (publicBase + '/api/oauth/google/callback')).trim();
         let callback;
         try { callback = new URL(redirectUri); } catch (_) { return json(res, 500, { error: 'Google callback URL is not configured correctly.' }); }
