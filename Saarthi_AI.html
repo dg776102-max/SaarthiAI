@@ -959,9 +959,9 @@ $('chatSearchX').onclick=()=>{$('chatSearch').value='';list();$('chatSearch').fo
 $('chatSearch').onkeydown=e=>{if(e.key==='Escape'){e.target.value='';list()}};
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='k'&&!$('app').classList.contains('hide')){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches)$('side').classList.add('open');else{$('app').classList.remove('collapsed');store.set('sa_side_collapsed',false)}$('chatSearch').focus();$('chatSearch').select()}});
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const KEYWORD_STOP=new Set(('the a an and or but if then than to of in on at by for from with without as is are was were be been being it its this that these those they them their he she we you i me my our your what which who when where why how can could should would will do does did have has had not no yes very more most some any all also just into over under about after before between through
+const KEYWORD_STOP=new Set((`the a an and or but if then than to of in on at by for from with without as is are was were be been being it its this that these those they them their he she we you i me my our your what which who when where why how can could should would will do does did have has had not no yes very more most some any all also just into over under about after before between through
  el la los las un una unos unas y o pero si de del en por para con sin como es son era fue ser estar esto esta estos esas que cual quien cuando donde porque no si yo tu usted nosotros ellos ellas le les lo
- le la les des un une et ou mais de du des dans pour avec sans est sont être avoir je tu il elle nous vous ils elles ce cette ces qui que quoi où quand pourquoi pas plus très').split(/\s+/u));
+ le la les des un une et ou mais de du des dans pour avec sans est sont être avoir je tu il elle nous vous ils elles ce cette ces qui que quoi où quand pourquoi pas plus très`).split(/\s+/u));
 function emphasizeKeywords(text){
  const tokens=String(text).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu)||[],counts=new Map();
  for(const w of tokens){const k=w.toLocaleLowerCase();if(w.length>=3&&!KEYWORD_STOP.has(k)&&!/^\d+$/.test(w))counts.set(k,(counts.get(k)||0)+1)}
