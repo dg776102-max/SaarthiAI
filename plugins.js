@@ -47,7 +47,8 @@ const DEFS = [
   { id: 'igstudio', name: 'Instagram Studio', kind: 'social', about: 'Insights for the last 28 days and your best posts.', link: 'https://developers.facebook.com/apps',
     fields: [['token', 'Access token with insights permission', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
   { id: 'tiktok', name: 'TikTok', kind: 'social', about: 'See your followers, likes and latest videos.', link: 'https://developers.tiktok.com/apps',
-    fields: [['token', 'Access token (user.info and video.list)', true, /^[A-Za-z0-9._!*-]{20,600}$/]] }
+    fields: [['token', 'Access token (user.info and video.list)', true, /^[A-Za-z0-9._!*-]{20,600}$/]] },
+  { id: 'github', name: 'GitHub', kind: 'developer', about: 'Connect your GitHub account securely to view your profile and repositories. Authorization happens on GitHub.', link: 'https://github.com/settings/applications', fields: [], oauth: true }
 ];
 const SITES = { brevo: 'brevo.com', resend: 'resend.com', whatsapp: 'whatsapp.com', twilio: 'twilio.com', telegram: 'telegram.org', slack: 'slack.com', discord: 'discord.com', sendgrid: 'sendgrid.com', mailgun: 'mailgun.com', facebook: 'facebook.com', teams: 'teams.microsoft.com', googlechat: 'chat.google.com', sheets: 'sheets.google.com', notion: 'notion.so', zapier: 'zapier.com', make: 'make.com', ntfy: 'ntfy.sh', youtube: 'youtube.com', ytstudio: 'studio.youtube.com', instagram: 'instagram.com', igstudio: 'business.instagram.com', tiktok: 'tiktok.com' };
 const igBase = v => (/^IG/.test(v.token) ? 'https://graph.instagram.com' : 'https://graph.facebook.com') + '/v23.0/';
@@ -107,6 +108,12 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
 
   // Reads for the social plugins: a title, a few numbers and recent posts.
   async function read(id, v) {
+    if (id === 'github') {
+      const headers = { headers: { Authorization: `Bearer ${v.accessToken}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } };
+      const me = await json('https://api.github.com/user', headers);
+      const repos = await json('https://api.github.com/user/repos?visibility=public&affiliation=owner&sort=updated&per_page=8', headers);
+      return { title: me.name || me.login || 'GitHub account', stats: [stat('Public repositories', me.public_repos), stat('Followers', me.followers), stat('Following', me.following)], items: (Array.isArray(repos) ? repos : []).map(r => item(r.full_name, '', r.html_url, [r.language, r.stargazers_count + ' stars', r.private ? 'Private' : 'Public'].filter(Boolean).join(' · '))) };
+    }
     const yt = 'https://www.googleapis.com/youtube/v3/';
     if (id === 'youtube') {
       const by = v.channel.startsWith('@') ? 'forHandle=' : 'id=';
@@ -190,7 +197,7 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
 
   // Proves the keys work before they are saved.
   async function verify(id, v) {
-    if (byId(id).kind === 'social') return read(id, v);
+    if (id === 'github' || byId(id).kind === 'social') return read(id, v);
     // Facebook posts are public and Notion pages are shared, so these two are only read, not written.
     if (id === 'facebook') return call(`https://graph.facebook.com/v23.0/${v.pageId}?fields=name`, { headers: { Authorization: `Bearer ${v.token}` } });
     if (id === 'notion') return call(`https://api.notion.com/v1/blocks/${v.pageId}`, { headers: notionHeaders(v) });
@@ -203,7 +210,7 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
     if (id === 'twilio') return call(`https://api.twilio.com/2010-04-01/Accounts/${v.sid}.json`, { headers: twilioAuth(v) });
   }
 
-  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], sends: d.kind !== 'social' || d.id === 'instagram', reads: d.kind === 'social', connected: Boolean((saved || {})[d.id]),
+  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), sends: d.kind !== 'social' && d.kind !== 'developer' || d.id === 'instagram', reads: d.kind === 'social' || d.kind === 'developer', connected: Boolean((saved || {})[d.id]),
     fields: d.fields.map(([name, label, hidden]) => ({ name, label, hidden })) }));
 
   return { enabled, seal, open, check, verify, send, read, catalog };
