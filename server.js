@@ -83,17 +83,18 @@ const scrypt = promisify(crypto.scrypt);
 const PORT = Number(process.env.PORT || 8787);
 const DB_FILE = path.resolve(process.env.DB_FILE || path.join(__dirname, 'db.json'));
 // NVIDIA NIM is the default provider. Its key is read only from the process environment.
-const OLLAMA_API_KEY = process.env.OLLAMA_API_KEY || '';
-const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY || '';
+const OLLAMA_API_KEY = String(process.env.OLLAMA_API_KEY || '').trim();
+const NVIDIA_API_KEY = String(process.env.NVIDIA_API_KEY || '').trim();
 const CONFIGURED_BASE_URL = String(process.env.AI_API_BASE_URL || '').trim();
 const CUSTOM_OLLAMA_BASE_URL = String(process.env.OLLAMA_BASE_URL || '').trim();
 const FORCE_OPENAI = String(process.env.AI_FORCE_OPENAI || '').toLowerCase() === 'true';
 const CLOUDFLARE_ENABLED = false; // this deployment is NVIDIA-only, including image generation
 const OLLAMA_CLOUD_ENABLED = String(process.env.OLLAMA_CLOUD_ENABLED || 'false').toLowerCase() === 'true';
 // This deployment is NVIDIA NIM-only; do not let a stale AI_PROVIDER setting route chats to another model service.
-const AI_PROVIDER = 'nvidia';
+const requestedProvider = String(process.env.AI_PROVIDER || 'nvidia').trim().toLowerCase();
+const AI_PROVIDER = ['nvidia', 'ollama', 'openai'].includes(requestedProvider) ? requestedProvider : 'nvidia';
 const NVIDIA_API_BASE_URL = normalizedBase(process.env.NVIDIA_API_BASE_URL || 'https://integrate.api.nvidia.com/v1');
-const IMAGE_PROVIDER = 'nvidia';
+const IMAGE_PROVIDER = String(process.env.IMAGE_PROVIDER || 'nvidia').trim().toLowerCase();
 // Pictures try NVIDIA's free models first, then Cloudflare when its keys are set (chat stays on NVIDIA).
 const CF_IMAGES = cloudflare.config().ready;
 const IMAGE_LABEL = 'Saarthi Imagine 1.2'; // what people see; the engines behind it can change
@@ -147,9 +148,9 @@ const GENERATED_IMAGES_DIR = path.resolve(process.env.GENERATED_IMAGES_DIR || pa
 const OLLAMA_DEFAULTS = { fast: ['qwen3:4b'], smart: ['qwen3:8b'], deep: ['qwen3:8b'] };
 const OPENAI_DEFAULTS = { fast: 'gpt-4.1-mini', smart: 'gpt-4.1', deep: 'o3' };
 // Saarthi Coder: Gemma via Google AI Studio first (key only from the GEMINI_API_KEY env var), NVIDIA models as fallback.
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || '').trim();
 const GEMINI_CODER_MODELS = String(process.env.GEMINI_CODER_MODELS || process.env.GEMINI_CODER_MODEL || 'gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
-const GEMINI_BASE_URL = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, '');
+const GEMINI_BASE_URL = String(process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').trim().replace(/\/+$/, '');
 const GAI = 'gai:';
 // APInex (free DeepSeek V4 Pro via an OpenAI-compatible gateway): primary for Smart / Deep / Coder when the key is set.
 const APX = 'apx:';
