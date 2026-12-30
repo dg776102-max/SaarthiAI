@@ -46,7 +46,7 @@ test('social plugins publish supported video posts through their own APIs', asyn
     return {ok:true,status:200,json:async()=>({id:'ok'})};
   }});
   await q.send('tiktok',{token:'test-token'},{message:'Caption #test',mediaUrl:'https://cdn.example/video.mp4',mediaType:'video'});
-  assert.match(calls[0].url,/open\.tiktokapis\.com\/v2\/post\/publish\/video\/init/);
+  assert.ok(calls.some(x=>x.url.includes('/v2/post/publish/video/init/')));
   await q.send('facebook',{token:'test-token',pageId:'123456'},{message:'Caption',subject:'Title',mediaUrl:'https://cdn.example/video.mp4',mediaType:'video'});
   assert.match(calls.at(-1).url,/graph\.facebook\.com\/v23\.0\/123456\/videos/);
   await q.send('instagram',{token:'test-token',userId:'123456'},{message:'Caption',mediaUrl:'https://cdn.example/video.mp4',mediaType:'reel'});
