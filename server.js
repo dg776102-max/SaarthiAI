@@ -664,9 +664,8 @@ function bearerToken(req, body = {}) {
   const match = header.match(/^Bearer\s+(.+)$/i);
   return (match && match[1]) || body.token || '';
 }
-// Google Gemini powers SaarthiVoice speech generation.
-const googleVoice = require('./google-voice').createGoogleVoice();
-const audioTranscriber = require('./gemini-transcribe').createTranscriber();
+// Cartesia powers SaarthiVoice (Sonic TTS, Ink STT and Managed Agents).
+const cartesia = require('./cartesia-voice').createCartesia();
 const speechUsed = new Map();
 function takeSpeech(who, signedIn, characters) {
   const day = new Date().toISOString().slice(0, 10);
@@ -683,25 +682,47 @@ async function handleVoice(req, res, url, route, body) {
   const signedIn = Boolean(email && db.users[email]);
   const who = signedIn ? 'u:' + email : 'ip:' + clientIp(req);
   try {
-    if (route === 'GET /api/eleven/config') return json(res, 200, { ready: googleVoice.enabled() });
+    if (route === 'GET /api/eleven/config') return json(res, 200, { ready: cartesia.enabled(), provider: 'Cartesia' });
+    if (route === 'GET /api/cartesia/agents') {
+      if (!signedIn) return json(res, 401, { error: 'Sign in to use business voice agents.' });
+      const agents = await cartesia.agents();
+      return json(res, 200, { agents: agents.map(a => ({ id: a.id, name: a.name || a.display_name || 'Business voice agent', description: a.description || '', status: a.status || 'active' })) });
+    }
+    if (route.startsWith('POST /api/cartesia/agents/') && route.endsWith('/session')) {
+      if (!signedIn) return json(res, 401, { error: 'Sign in to use business voice agents.' });
+      const agentId = route.slice('POST /api/cartesia/agents/'.length, -'/session'.length);
+      const requested = body.config_overrides && typeof body.config_overrides === 'object' ? body.config_overrides : {};
+      const config = {};
+      if (typeof requested.instructions === 'string') config.instructions = requested.instructions.slice(0, 3000);
+      if (typeof requested.initial_message === 'string') config.initial_message = requested.initial_message.slice(0, 500);
+      if (requested.language && typeof requested.language === 'object' && typeof requested.language.primary === 'string') config.language = { primary: requested.language.primary.slice(0, 8) };
+      if (requested.audio && requested.audio.output && typeof requested.audio.output === 'object') {
+        const output = {};
+        if (typeof requested.audio.output.voice_id === 'string') output.voice_id = requested.audio.output.voice_id.slice(0, 100);
+        if (Number.isFinite(Number(requested.audio.output.speed))) output.speed = Math.max(0.5, Math.min(2, Number(requested.audio.output.speed)));
+        if (typeof requested.audio.output.emotion === 'string') output.emotion = requested.audio.output.emotion.slice(0, 40);
+        if (Object.keys(output).length) config.audio = { output };
+      }
+      return json(res, 200, await cartesia.createAgentSession(agentId, config));
+    }
     if (rateLimited('voice:' + who, 90, 60000)) return json(res, 429, { error: 'Too many voice requests. Please wait a moment.' });
-    if (route === 'GET /api/eleven/voices') return json(res, 200, { voices: await googleVoice.voices() });
+    if (route === 'GET /api/eleven/voices') return json(res, 200, { voices: await cartesia.voices({limit:100}) });
     if (route === 'GET /api/eleven/library') return json(res, 200, { voices: await googleVoice.voices(), more: false, total: 30 });
-    if (route === 'GET /api/eleven/models') return json(res, 200, { models: await googleVoice.models() });
+    if (route === 'GET /api/eleven/models') return json(res, 200, { models: [{id:'sonic-3.6',name:'Cartesia Sonic 3.6',about:'Expressive low-latency speech generation',style:true,tags:true,boost:false,languages:[]}] });
     if (route === 'POST /api/eleven/transcribe' || route === 'POST /api/transcribe') {
       const data = String(body.audio || '');
       if (!data) return json(res, 400, { error: 'No audio received.' });
       if (rateLimited('stt:' + who, signedIn ? 30 : 12, 60000)) return json(res, 429, { error: 'Too many voice messages. Please wait a moment.' });
-      return json(res, 200, await audioTranscriber.transcribe(Buffer.from(data, 'base64'), String(body.mime || '').slice(0, 80), body.mode));
+      return json(res, 200, await cartesia.transcribe(Buffer.from(data, 'base64'), String(body.mime || '').slice(0, 80)));
     }
     if (route === 'POST /api/eleven/speak' || route === 'POST /api/tts') {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       if (!text) return json(res, 400, { error: 'Enter the words you want spoken.' });
       if (text.length > 5000) return json(res, 413, { error: 'Speech text is limited to 5,000 characters per clip.' });
-      if (!googleVoice.enabled()) return json(res, 503, { error: 'SaarthiVoice is not configured. Add GOOGLE_API_KEY and GOOGLE_CLOUD_PROJECT in Render.' });
+      if (!googleVoice.enabled()) return json(res, 503, { error: 'SaarthiVoice is not configured. Add CARTESIA_API_KEY in Render.' });
       const refused = takeSpeech(who, signedIn, text.length);
       if (refused) return json(res, 429, { error: refused });
-      const made = await googleVoice.speak({ ...body, text, voiceId: body.voiceId || body.voice });
+      const made = await cartesia.speak({ ...body, text, voiceId: body.voiceId || body.voice });
       if (route === 'POST /api/eleven/speak') return json(res, 200, made);
       const audio = Buffer.from(made.audio, 'base64');
       res.writeHead(200, { 'Content-Type': made.mime, 'Content-Length': audio.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
