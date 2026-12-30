@@ -4,8 +4,9 @@ const VERSION='2026-08-14';
 const TTS_MODEL='sonic-3.6';
 const STT_MODEL='ink-whisper';
 const MAX_AUDIO_BYTES=20*1024*1024;
-function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fetchImpl=fetch}={}){
+function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fallbackApiKey=process.env.ELEVENLABS_API_KEY,fetchImpl=fetch}={}){
  apiKey=String(apiKey||'').trim();
+ fallbackApiKey=String(fallbackApiKey||'').trim();
  const enabled=()=>Boolean(apiKey);
  const headers=extra=>({'X-API-Key':apiKey,'Cartesia-Version':VERSION,...extra});
  async function request(path,options={}){
@@ -32,6 +33,20 @@ function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fetchImpl=fetch}={}
   return {voices:list.map(mapVoice),more:Boolean(data.has_more),nextPage:data.next_page||list.at(-1)?.id||null,total:Number.isFinite(Number(data.total))?Number(data.total):null};
  }
  async function voices(params={}){return (await library({...params,limit:params.limit||100})).voices;}
+ async function elevenLabsFallback(input,reason){
+  if(!fallbackApiKey)throw reason;
+  const language=String(input.language||'').toLowerCase(),gender=String(input.gender||'').toLowerCase();
+  const voiceId=gender==='male'?'pNInz6obpgDQGcFmaJgB':'21m00Tcm4TlvDq8ikWAM';
+  const speed=Math.max(0.7,Math.min(1.2,1+(Number(input.speed)||0)*0.2));
+  let response;
+  try{
+   response=await fetchImpl('https://api.elevenlabs.io/v1/text-to-speech/'+voiceId+'?output_format=mp3_44100_128',{method:'POST',headers:{'xi-api-key':fallbackApiKey,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify({text:String(input.text||''),model_id:'eleven_multilingual_v2',voice_settings:{stability:0.48,similarity_boost:0.78,style:0.25,use_speaker_boost:true,speed}}),signal:AbortSignal.timeout(90000)});
+  }catch(_){throw Object.assign(new Error('Saarthi voice providers could not be reached.'),{status:502});}
+  if(!response.ok)throw Object.assign(new Error('Saarthi voice is temporarily unavailable. Check the connected voice provider.'),{status:response.status===429?429:502});
+  const audio=Buffer.from(await response.arrayBuffer());
+  if(!audio.length)throw Object.assign(new Error('The backup voice provider returned empty audio.'),{status:502});
+  return {audio:audio.toString('base64'),mime:'audio/mpeg',alignment:null,characters:String(input.text||'').length,model:'eleven_multilingual_v2',provider:'ElevenLabs backup',fallbackReason:'Cartesia plan does not allow this public library voice.'};
+ }
  async function speak(input={}){
   const transcript=String(input.text||'').trim();if(!transcript)throw Object.assign(new Error('Enter the words you want spoken.'),{status:400});
   const voiceId=String(input.voiceId||input.voice||'').trim();if(!voiceId)throw Object.assign(new Error('Choose a Cartesia voice first.'),{status:400});
@@ -40,9 +55,14 @@ function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fetchImpl=fetch}={}
   const emotion=Array.isArray(input.emotion)?input.emotion.map(String).filter(x=>/^(anger|positivity|surprise|sadness|curiosity)(:(lowest|low|high|highest))?$/.test(x)).slice(0,5):[];
   if(emotion.length)controls.emotion=emotion;
   const body={model_id:TTS_MODEL,transcript,voice:{mode:'id',id:voiceId,...(Object.keys(controls).length?{__experimental_controls:controls}:{})},output_format:{container:'mp3',sample_rate:44100,bit_rate:128000}};
-  const r=await request('/tts/bytes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const audio=Buffer.from(await r.arrayBuffer());
-  return {audio:audio.toString('base64'),mime:'audio/mpeg',alignment:null,characters:transcript.length,model:TTS_MODEL};
+  try{
+   const r=await request('/tts/bytes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const audio=Buffer.from(await r.arrayBuffer());
+   return {audio:audio.toString('base64'),mime:'audio/mpeg',alignment:null,characters:transcript.length,model:TTS_MODEL,provider:'Cartesia'};
+  }catch(error){
+   if(/free users cannot use library voices|upgrade your subscription/i.test(String(error.message||'')))return elevenLabsFallback({...input,text:transcript},error);
+   throw error;
+  }
  }
  async function transcribe(audio,mime='audio/webm'){
   const bytes=Buffer.isBuffer(audio)?audio:Buffer.from(String(audio||''),'base64');

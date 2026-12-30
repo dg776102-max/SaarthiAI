@@ -9,6 +9,18 @@ test('Cartesia Sonic sends configured voice, speed and emotion and returns MP3',
  assert.equal(req.body.model_id,TTS_MODEL);assert.equal(req.body.voice.id,'voice-123');assert.equal(req.body.voice.__experimental_controls.speed,.25);assert.deepEqual(req.body.voice.__experimental_controls.emotion,['positivity:high','curiosity']);
  assert.equal(out.mime,'audio/mpeg');assert.equal(Buffer.from(out.audio,'base64').length,3);
 });
+test('falls back to ElevenLabs when Cartesia blocks public library voices on the free plan',async()=>{
+ let called='';
+ const c=createCartesia({apiKey:'cartesia-key',fallbackApiKey:'eleven-key',fetchImpl:async(url,opts)=>{
+  called=String(url);
+  if(called.includes('api.cartesia.ai'))return new Response(JSON.stringify({message:'Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.'}),{status:403});
+  assert.equal(opts.headers['xi-api-key'],'eleven-key');
+  assert.equal(JSON.parse(opts.body).model_id,'eleven_multilingual_v2');
+  return new Response(Buffer.from([1,2,3]),{status:200,headers:{'Content-Type':'audio/mpeg'}});
+ }});
+ const out=await c.speak({text:'Punjabi sample',voiceId:'cartesia-public-id',gender:'female',language:'pa'});
+ assert.match(called,/api\.elevenlabs\.io/);assert.equal(out.provider,'ElevenLabs backup');assert.equal(Buffer.from(out.audio,'base64').length,3);
+});
 test('Cartesia voice listing maps public voice metadata',async()=>{
  const c=createCartesia({apiKey:'k',fetchImpl:async()=>new Response(JSON.stringify({data:[{id:'v1',name:'Katie',language:'en',country:'US',gender:'feminine',tagline:'Warm'}]}),{status:200})});
  const [v]=await c.voices();assert.equal(v.id,'v1');assert.equal(v.name,'Katie');assert.equal(v.language,'en');assert.equal(v.gender,'female');
