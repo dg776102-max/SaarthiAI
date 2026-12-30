@@ -664,8 +664,8 @@ function bearerToken(req, body = {}) {
   const match = header.match(/^Bearer\s+(.+)$/i);
   return (match && match[1]) || body.token || '';
 }
-// Speech costs credits on the site owner's ElevenLabs account, so every visitor has a daily allowance.
-const eleven = require('./eleven').createEleven();
+// Google Gemini powers SaarthiVoice speech generation.
+const googleVoice = require('./google-voice').createGoogleVoice();
 const speechUsed = new Map();
 function takeSpeech(who, signedIn, characters) {
   const day = new Date().toISOString().slice(0, 10);
@@ -682,11 +682,11 @@ async function handleVoice(req, res, url, route, body) {
   const signedIn = Boolean(email && db.users[email]);
   const who = signedIn ? 'u:' + email : 'ip:' + clientIp(req);
   try {
-    if (route === 'GET /api/eleven/config') return json(res, 200, { ready: eleven.enabled() });
+    if (route === 'GET /api/eleven/config') return json(res, 200, { ready: googleVoice.enabled() });
     if (rateLimited('voice:' + who, 90, 60000)) return json(res, 429, { error: 'Too many voice requests. Please wait a moment.' });
-    if (route === 'GET /api/eleven/voices') return json(res, 200, { voices: await eleven.voices() });
-    if (route === 'GET /api/eleven/library') return json(res, 200, await eleven.library(Object.fromEntries(url.searchParams)));
-    if (route === 'GET /api/eleven/models') return json(res, 200, { models: await eleven.models() });
+    if (route === 'GET /api/eleven/voices') return json(res, 200, { voices: await googleVoice.voices() });
+    if (route === 'GET /api/eleven/library') return json(res, 200, { voices: await googleVoice.voices(), more: false, total: 30 });
+    if (route === 'GET /api/eleven/models') return json(res, 200, { models: await googleVoice.models() });
     if (route === 'POST /api/eleven/transcribe') {
       const data = String(body.audio || '');
       if (!data) return json(res, 400, { error: 'No audio received.' });
@@ -700,7 +700,7 @@ async function handleVoice(req, res, url, route, body) {
       if (!eleven.enabled()) return json(res, 503, { error: 'Voices are not set up yet on this server.' });
       const refused = takeSpeech(who, signedIn, text.length);
       if (refused) return json(res, 429, { error: refused });
-      const made = await eleven.speak({ ...body, text, voiceId: body.voiceId || body.voice }, { mayAddVoice: signedIn });
+      const made = await googleVoice.speak({ ...body, text, voiceId: body.voiceId || body.voice });
       if (route === 'POST /api/eleven/speak') return json(res, 200, made);
       const audio = Buffer.from(made.audio, 'base64');
       res.writeHead(200, { 'Content-Type': made.mime, 'Content-Length': audio.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -2667,7 +2667,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, tf.pub(job));
     }
 
-    // ---- Voices (ElevenLabs) ----
+    // ---- SaarthiVoice (Google Gemini TTS) ----
     if (url.pathname.startsWith('/api/eleven/') || route === 'POST /api/tts') return await handleVoice(req, res, url, route, body);
 
     // ---- Word / Excel / PowerPoint files from an answer ----
