@@ -2690,7 +2690,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---- SaarthiVoice (Google Gemini TTS) ----
-    if (url.pathname.startsWith('/api/eleven/') || route === 'POST /api/tts' || route === 'POST /api/transcribe') return await handleVoice(req, res, url, route, body);
+    if (url.pathname.startsWith('/api/eleven/') || url.pathname.startsWith('/api/cartesia/') || route === 'POST /api/tts' || route === 'POST /api/transcribe') return await handleVoice(req, res, url, route, body);
 
     // ---- Word / Excel / PowerPoint files from an answer ----
     if (route === 'POST /api/export/office') {
