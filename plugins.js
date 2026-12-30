@@ -41,7 +41,6 @@ const DEFS = [
   { id: 'youtube', name: 'YouTube', kind: 'social', about: 'See your channel numbers and latest videos.', link: 'https://console.cloud.google.com/apis/credentials',
     fields: [['apiKey', 'YouTube Data API key', true, /^AIza[A-Za-z0-9_-]{30,60}$/], ['channel', 'Channel ID (UC…) or @handle', false, /^(UC[A-Za-z0-9_-]{20,30}|@[A-Za-z0-9._-]{3,40})$/]] },
   { id: 'ytstudio', name: 'YouTube Studio', kind: 'social', about: 'Connect your Google account to view private YouTube analytics. Authorization happens on Google.', link: 'https://console.cloud.google.com/apis/credentials', fields: [], oauth: true },
-    fields: [['clientId', 'Google OAuth client ID', false, /^[0-9]+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$/], ['clientSecret', 'OAuth client secret', true, /^[A-Za-z0-9_-]{15,100}$/], ['refreshToken', 'Refresh token (youtube.readonly and yt-analytics.readonly)', true, /^1\/\/[A-Za-z0-9_-]{20,500}$/]] },
   { id: 'instagram', name: 'Instagram', kind: 'social', about: 'See your profile and posts, and publish a picture with a caption.', link: 'https://developers.facebook.com/apps',
     fields: [['token', 'Access token (professional account)', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
   { id: 'igstudio', name: 'Instagram Studio', kind: 'social', about: 'Insights for the last 28 days and your best posts.', link: 'https://developers.facebook.com/apps',
