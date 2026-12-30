@@ -2618,6 +2618,7 @@ const server = http.createServer(async (req, res) => {
         if (!token.refreshToken) throw new Error('Google did not return offline access. Reconnect and approve access again.');
         const user = db.users[pending.email];
         (user.plugins ||= {}).ytstudio = plugins.seal(pending.email, 'ytstudio', { ...token, ...profile });
+        user.plugins.youtube = plugins.seal(pending.email, 'youtube', { ...token, ...profile });
         saveDb();
         return redirect('google_connected');
       } catch (err) {
