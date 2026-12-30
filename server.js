@@ -23,7 +23,9 @@ const { promisify } = require('util');
 const { URL } = require('url');
 const nodemailer = require('nodemailer');
 const PDFDocument = require('pdfkit');
-try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch (_) {}
+if (process.env.NODE_ENV !== 'production') {
+  try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch (_) {}
+}
 // Tolerant settings loader. The plain dotenv call above silently skips files that were saved the wrong way, so this
 // second pass finds the settings anyway. It handles: ".env.md" / ".env.txt" names, UTF-16 or BOM files (Windows Notepad /
 // PowerShell often save these), Windows line endings, "export X=..", quotes/backticks around values, and a real key that
@@ -53,6 +55,8 @@ function parseEnvText(text) {
   return out;
 }
 (function loadSettingsFiles() {
+  // Production (Render) configuration comes only from the host environment, never stale files.
+  if (process.env.NODE_ENV === 'production') return;
   const dirs = [...new Set([__dirname, process.cwd()])];
   const names = ['.env', '.env.md', '.env.txt', '.env.local', 'env', 'env.txt']; // Templates are not runtime config.
   const placeholder = /paste|your[_ -]|here|xxxx|changeme|example/i;
