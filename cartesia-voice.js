@@ -7,7 +7,7 @@ const MAX_AUDIO_BYTES=20*1024*1024;
 function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fetchImpl=fetch}={}){
  apiKey=String(apiKey||'').trim();
  const enabled=()=>Boolean(apiKey);
- const headers=extra=>({'Authorization':'Bearer '+apiKey,'Cartesia-Version':VERSION,...extra});
+ const headers=extra=>({'X-API-Key':apiKey,'Cartesia-Version':VERSION,...extra});
  async function request(path,options={}){
   if(!enabled())throw Object.assign(new Error('Cartesia is not configured. Add CARTESIA_API_KEY in Render.'),{status:503});
   const res=await fetchImpl(API+path,{...options,headers:headers(options.headers||{}),signal:options.signal||AbortSignal.timeout(90000)});
