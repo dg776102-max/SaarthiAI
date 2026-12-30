@@ -38,8 +38,7 @@ const DEFS = [
     fields: [['url', 'Webhook URL', true, /^https:\/\/hook\.(eu1|eu2|us1|us2)\.make\.com\/[A-Za-z0-9]{15,100}$/]] },
   { id: 'ntfy', name: 'Phone alerts (ntfy)', kind: 'post', about: 'Free push alerts to your own phone with the ntfy app.', link: 'https://ntfy.sh',
     fields: [['topic', 'Your secret topic name (12+ characters)', true, /^[A-Za-z0-9_-]{12,64}$/]] },
-  { id: 'youtube', name: 'YouTube', kind: 'social', about: 'See your channel numbers and latest videos.', link: 'https://console.cloud.google.com/apis/credentials',
-    fields: [['apiKey', 'YouTube Data API key', true, /^AIza[A-Za-z0-9_-]{30,60}$/], ['channel', 'Channel ID (UC…) or @handle', false, /^(UC[A-Za-z0-9_-]{20,30}|@[A-Za-z0-9._-]{3,40})$/]] },
+  { id: 'youtube', name: 'YouTube', kind: 'social', about: 'Connect your Google account to view your channel numbers and latest videos.', link: 'https://console.cloud.google.com/apis/credentials', fields: [], oauth: true },
   { id: 'ytstudio', name: 'YouTube Studio', kind: 'social', about: 'Connect your Google account to view private YouTube analytics. Authorization happens on Google.', link: 'https://console.cloud.google.com/apis/credentials', fields: [], oauth: true },
   { id: 'instagram', name: 'Instagram', kind: 'social', about: 'See your profile and posts, and publish a picture with a caption.', link: 'https://developers.facebook.com/apps',
     fields: [['token', 'Access token (professional account)', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
@@ -115,12 +114,12 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     }
     const yt = 'https://www.googleapis.com/youtube/v3/';
     if (id === 'youtube') {
-      const by = v.channel.startsWith('@') ? 'forHandle=' : 'id=';
-      const c = (await json(`${yt}channels?part=snippet,statistics,contentDetails&${by}${encodeURIComponent(v.channel)}&key=${v.apiKey}`)).items?.[0];
-      if (!c) throw new Error('No YouTube channel was found for that ID or handle.');
-      const list = await json(`${yt}playlistItems?part=snippet&maxResults=12&playlistId=${encodeURIComponent(c.contentDetails.relatedPlaylists.uploads)}&key=${v.apiKey}`).catch(() => ({ items: [] }));
+      const h = { headers: { Authorization: `Bearer ${v.accessToken}` } };
+      const c = (await json(`${yt}channels?part=snippet,statistics,contentDetails&mine=true`, h)).items?.[0];
+      if (!c) throw new Error('No YouTube channel was found for this Google account.');
+      const list = await json(`${yt}playlistItems?part=snippet&maxResults=12&playlistId=${encodeURIComponent(c.contentDetails.relatedPlaylists.uploads)}`, h).catch(() => ({ items: [] }));
       const ids = (list.items || []).map(x => x.snippet.resourceId.videoId).join(',');
-      const videos = ids ? (await json(`${yt}videos?part=snippet,statistics&id=${ids}&key=${v.apiKey}`)).items || [] : [];
+      const videos = ids ? (await json(`${yt}videos?part=snippet,statistics&id=${ids}`, h)).items || [] : [];
       return { title: c.snippet.title, stats: [stat('Subscribers', c.statistics.subscriberCount), stat('Views', c.statistics.viewCount), stat('Videos', c.statistics.videoCount)],
         items: videos.map(x => item(x.snippet.title, x.snippet.thumbnails?.medium?.url, 'https://www.youtube.com/watch?v=' + x.id, `${num(x.statistics.viewCount)} views, ${num(x.statistics.likeCount)} likes`)) };
     }
