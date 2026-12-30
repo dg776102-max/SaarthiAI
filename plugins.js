@@ -46,9 +46,11 @@ const DEFS = [
     fields: [['token', 'Access token with insights permission', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
   { id: 'tiktok', name: 'TikTok', kind: 'social', about: 'See your account and publish videos using TikTok Content Posting API.', link: 'https://developers.tiktok.com/apps',
     fields: [['token', 'Access token (user.info, video.list and video.publish)', true, /^[A-Za-z0-9._!*-]{20,600}$/]] },
-  { id: 'github', name: 'GitHub', kind: 'developer', about: 'Connect your GitHub account securely to view your profile and repositories. Authorization happens on GitHub.', link: 'https://github.com/settings/applications', fields: [], oauth: true }
+  { id: 'github', name: 'GitHub', kind: 'developer', about: 'Connect your GitHub account securely to view your profile and repositories. Authorization happens on GitHub.', link: 'https://github.com/settings/applications', fields: [], oauth: true },
+  { id: 'windsor', name: 'Windsor.ai', kind: 'data', about: 'Bring your ad and marketing numbers from Windsor.ai: spend, clicks and impressions for the last 30 days.', link: 'https://onboard.windsor.ai',
+    fields: [['apiKey', 'Windsor.ai API key', true, /^[A-Za-z0-9_-]{16,200}$/]] }
 ];
-const SITES = { brevo: 'brevo.com', resend: 'resend.com', whatsapp: 'whatsapp.com', twilio: 'twilio.com', telegram: 'telegram.org', slack: 'slack.com', discord: 'discord.com', sendgrid: 'sendgrid.com', mailgun: 'mailgun.com', facebook: 'facebook.com', teams: 'teams.microsoft.com', googlechat: 'chat.google.com', sheets: 'sheets.google.com', notion: 'notion.so', zapier: 'zapier.com', make: 'make.com', ntfy: 'ntfy.sh', youtube: 'youtube.com', ytstudio: 'studio.youtube.com', instagram: 'instagram.com', igstudio: 'business.instagram.com', tiktok: 'tiktok.com' };
+const SITES = { brevo: 'brevo.com', resend: 'resend.com', whatsapp: 'whatsapp.com', twilio: 'twilio.com', telegram: 'telegram.org', slack: 'slack.com', discord: 'discord.com', sendgrid: 'sendgrid.com', mailgun: 'mailgun.com', facebook: 'facebook.com', teams: 'teams.microsoft.com', googlechat: 'chat.google.com', sheets: 'sheets.google.com', notion: 'notion.so', zapier: 'zapier.com', make: 'make.com', ntfy: 'ntfy.sh', youtube: 'youtube.com', ytstudio: 'studio.youtube.com', instagram: 'instagram.com', igstudio: 'business.instagram.com', tiktok: 'tiktok.com', github: 'github.com', windsor: 'windsor.ai' };
 const igBase = v => (/^IG/.test(v.token) ? 'https://graph.instagram.com' : 'https://graph.facebook.com') + '/v23.0/';
 const byId = id => DEFS.find(d => d.id === id);
 
@@ -111,6 +113,19 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
       const me = await json('https://api.github.com/user', headers);
       const repos = await json('https://api.github.com/user/repos?visibility=public&affiliation=owner&sort=updated&per_page=8', headers);
       return { title: me.name || me.login || 'GitHub account', stats: [stat('Public repositories', me.public_repos), stat('Followers', me.followers), stat('Following', me.following)], items: (Array.isArray(repos) ? repos : []).map(r => item(r.full_name, '', r.html_url, [r.language, r.stargazers_count + ' stars', r.private ? 'Private' : 'Public'].filter(Boolean).join(' · '))) };
+    }
+    if (id === 'windsor') {
+      const rows = (await json(`https://connectors.windsor.ai/all?api_key=${encodeURIComponent(v.apiKey)}&date_preset=last_30d&fields=datasource,account_name,spend,clicks,impressions`)).data || [];
+      const total = { spend: 0, clicks: 0, impressions: 0 }, sources = new Map();
+      for (const r of Array.isArray(rows) ? rows : []) {
+        const name = [r.datasource, r.account_name].filter(Boolean).join(': ') || 'Data source';
+        const s = sources.get(name) || { spend: 0, clicks: 0, impressions: 0 };
+        for (const k of Object.keys(total)) { const n = Number(r[k]) || 0; s[k] += n; total[k] += n; }
+        sources.set(name, s);
+      }
+      const n2 = n => Math.round(n * 100) / 100;
+      return { title: 'Windsor.ai: last 30 days', stats: [stat('Spend', n2(total.spend)), stat('Clicks', total.clicks), stat('Impressions', total.impressions)],
+        items: [...sources].sort((a, b) => b[1].spend - a[1].spend).slice(0, 20).map(([name, s]) => item(name, '', '', `Spend ${num(n2(s.spend))}, ${num(s.clicks)} clicks, ${num(s.impressions)} impressions`)) };
     }
     const yt = 'https://www.googleapis.com/youtube/v3/';
     if (id === 'youtube') {
@@ -261,7 +276,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
       if (mediaBytes) { const form = new FormData();form.append('source',new Blob([mediaBytes],{type:mime}),fileName);form.append('caption',description);return json(`https://graph.facebook.com/v23.0/${v.pageId}/photos`,{method:'POST',headers:h,body:form}); }
       return json(`https://graph.facebook.com/v23.0/${v.pageId}/photos`, { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ url: media, caption: description }) });
     }
-    if (def.kind === 'social') throw new Error('This social provider does not support publishing through its current connection.');
+    if (def.kind === 'social' || def.kind === 'data') throw new Error('This social provider does not support publishing through its current connection.');
     if (id === 'facebook') return post(`https://graph.facebook.com/v23.0/${v.pageId}/feed`, { message: description }, { Authorization: `Bearer ${v.token}` });
     if (id === 'brevo') return post('https://api.brevo.com/v3/smtp/email', { sender: { email: v.from }, to: [{ email: to }], subject: title, textContent: message }, { 'api-key': v.apiKey });
     if (id === 'resend') return post('https://api.resend.com/emails', { from: v.from, to: [to], subject: title, text: message }, { Authorization: `Bearer ${v.apiKey}` });
@@ -285,7 +300,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
 
   // Proves the keys work before they are saved.
   async function verify(id, v) {
-    if (id === 'github' || byId(id).kind === 'social') return read(id, v);
+    if (['developer', 'social', 'data'].includes(byId(id).kind)) return read(id, v);
     // Facebook posts are public and Notion pages are shared, so these two are only read, not written.
     if (id === 'facebook') return call(`https://graph.facebook.com/v23.0/${v.pageId}?fields=name`, { headers: { Authorization: `Bearer ${v.token}` } });
     if (id === 'notion') return call(`https://api.notion.com/v1/blocks/${v.pageId}`, { headers: notionHeaders(v) });
@@ -298,7 +313,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     if (id === 'twilio') return call(`https://api.twilio.com/2010-04-01/Accounts/${v.sid}.json`, { headers: twilioAuth(v) });
   }
 
-  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), oauthProvider: d.id === 'github' ? 'github' : (d.id === 'ytstudio' || d.id === 'youtube') ? 'google' : '', sends: d.kind !== 'developer' && (d.kind !== 'social' || ['youtube','instagram','tiktok'].includes(d.id)), reads: d.kind === 'social' || d.kind === 'developer', connected: Boolean((saved || {})[d.id]),
+  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), oauthProvider: d.id === 'github' ? 'github' : (d.id === 'ytstudio' || d.id === 'youtube') ? 'google' : '', sends: d.kind !== 'developer' && d.kind !== 'data' && (d.kind !== 'social' || ['youtube','instagram','tiktok'].includes(d.id)), reads: ['social', 'developer', 'data'].includes(d.kind), connected: Boolean((saved || {})[d.id]),
     fields: d.fields.map(([name, label, hidden]) => ({ name, label, hidden })) }));
 
   return { enabled, seal, open, check, verify, send, read, catalog };

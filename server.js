@@ -2620,7 +2620,7 @@ const server = http.createServer(async (req, res) => {
       const state = String(url.searchParams.get('state') || '');
       const pending = githubOAuthStates.get(state);
       if (state) githubOAuthStates.delete(state);
-      const redirect = (status) => { res.writeHead(302, { Location: '/workspace?oauth=' + encodeURIComponent(status), 'Cache-Control': 'no-store' }); return res.end(); };
+      const redirect = (status) => { res.writeHead(302, { Location: '/?oauth=' + encodeURIComponent(status), 'Cache-Control': 'no-store' }); return res.end(); };
       if (url.searchParams.get('error')) return redirect('google_denied');
       if (!pending || pending.provider !== 'google' || pending.expiresAt < Date.now() || !db.users[pending.email]) return redirect('google_expired');
       if (!url.searchParams.get('code')) return redirect('google_error');
@@ -2642,7 +2642,7 @@ const server = http.createServer(async (req, res) => {
       const state = String(url.searchParams.get('state') || '');
       const pending = githubOAuthStates.get(state);
       if (state) githubOAuthStates.delete(state);
-      const redirect = (status) => { res.writeHead(302, { Location: '/workspace?oauth=' + encodeURIComponent(status), 'Cache-Control': 'no-store' }); return res.end(); };
+      const redirect = (status) => { res.writeHead(302, { Location: '/?oauth=' + encodeURIComponent(status), 'Cache-Control': 'no-store' }); return res.end(); };
       if (url.searchParams.get('error')) return redirect('github_denied');
       if (!pending || pending.provider !== 'github' || pending.expiresAt < Date.now() || !db.users[pending.email]) return redirect('github_expired');
       if (!url.searchParams.get('code')) return redirect('github_error');

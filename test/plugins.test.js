@@ -28,7 +28,7 @@ test('messages go out and the catalogue never carries keys', async () => {
 test('every plugin sends only to its own service', async () => {
   const { DEFS } = require('../plugins');
   const hosts = /^https:\/\/(api\.(brevo|resend|twilio|telegram|sendgrid|mailgun|notion)\.[a-z]+|graph\.facebook\.com|ntfy\.sh|x\.test)/;
-  for (const d of DEFS.filter(x => x.kind !== 'social' && x.kind !== 'developer')) {
+  for (const d of DEFS.filter(x => !['social', 'developer', 'data'].includes(x.kind))) {
     const v = Object.fromEntries(d.fields.map(f => [f[0], f[0] === 'url' ? 'https://x.test/h' : 'abc']));
     await p.send(d.id, v, { to: d.kind === 'phone' ? '+919812345678' : 'c@x.com', message: 'hi' });
     assert.match(sent.at(-1)[0], hosts, d.id);
@@ -83,4 +83,14 @@ test('social plugins read only from their own services and drop unsafe links', a
   assert.ok(urls.length >= 8);
   for (const u of urls) assert.match(u, hosts);
   assert.strictEqual((await q.read('instagram', v)).items[0].url, '');
+});
+
+test('Windsor is last, read-only, and totals rows per source', async () => {
+  assert.strictEqual(require('../plugins').DEFS.at(-1).id, 'windsor');
+  const urls = [];
+  const q = createPlugins({ secret: 'a-long-test-secret-value', fetchImpl: async url => { urls.push(url); return { ok: true, status: 200, json: async () => ({ data: [{ datasource: 'facebook', spend: 2, clicks: 3 }, { datasource: 'facebook', spend: 3, clicks: 1 }] }) }; } });
+  const out = await q.verify('windsor', { apiKey: 'k'.repeat(20) });
+  assert.match(urls[0], /^https:\/\/connectors\.windsor\.ai\/all\?/);
+  assert.strictEqual(out.items.length, 1);
+  assert.strictEqual(out.stats[1].value, '4');
 });

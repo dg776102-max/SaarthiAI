@@ -3048,7 +3048,7 @@ let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame((
 .plg-card .vrow[hidden]{display:none}
 .plg-card form{display:flex;flex-direction:column;gap:8px}
 .plg-card form label{font-size:12.5px;display:flex;flex-direction:column;gap:3px}
-.plg-card form input,.plg-card form textarea{font:inherit;font-size:16px;border:1px solid var(--line,#dbe4f3);border-radius:12px;padding:9px 11px;background:var(--bg,#f6f9fe);color:inherit;width:100%;box-sizing:border-box}
+.plg-card form input,.plg-card form textarea,.plg-card form select{font:inherit;font-size:16px;border:1px solid var(--line,#dbe4f3);border-radius:12px;padding:9px 11px;background:var(--bg,#f6f9fe);color:inherit;width:100%;box-sizing:border-box}
 .plg-stats{display:flex;flex-wrap:wrap;gap:8px}
 .plg-stats div{flex:1 1 90px;background:var(--bg,#f6f9fe);border-radius:14px;padding:8px 10px;font-size:12px}
 .plg-stats strong{display:block;font-size:18px;font-variant-numeric:tabular-nums}
@@ -3063,7 +3063,7 @@ let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame((
 (()=>{
 const E=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
 const btn=(text,cls,fn)=>{const b=E('button',cls||'vb',text);b.type='button';b.onclick=fn;return b};
-const KINDS=[['','All'],['on','Connected'],['social','Social'],['email','Email'],['phone','Messages'],['post','Posts and alerts']];
+const KINDS=[['','All'],['on','Connected'],['social','Social'],['email','Email'],['phone','Messages'],['post','Posts and alerts'],['developer','Developer'],['data','Data']];
 let root,list=[],signedIn=false,ready=true,kind='',find='';
 async function call(path,body){
  const h={'Content-Type':'application/json'};try{if(token)h.Authorization='Bearer '+token}catch(_){}
@@ -3074,21 +3074,36 @@ function logo(p){const l=E('span','plg-logo',p.name[0]);if(p.site){const i=E('im
 function form(p,card,fields,label,submit){
  card.querySelector('.plg-extra').replaceChildren();card.querySelector('.vrow').hidden=true;
  const f=E('form'),note=E('p'),inputs={};note.setAttribute('role','status');
- fields.forEach(x=>{const l=E('label','',x.label),i=E(x.area?'textarea':'input');if(!x.area)i.type=x.hidden?'password':'text';i.autocomplete='off';i.required=!x.optional;if(x.area)i.rows=3;inputs[x.name]=i;l.append(i);f.append(l)});
+ fields.forEach(x=>{const l=E('label','',x.label),i=E(x.options?'select':x.area?'textarea':'input');if(x.options)x.options.forEach(([val,text])=>i.add(new Option(text,val)));else{if(!x.area)i.type=x.file?'file':x.hidden?'password':'text';if(x.file)i.accept='image/*,video/*';i.autocomplete='off';i.required=!x.optional;if(x.area)i.rows=3}inputs[x.name]=i;l.append(i);f.append(l)});
  const row=E('div','vrow'),go=E('button','vb pri',label);go.type='submit';row.append(go,btn('Cancel','vb',()=>paint()));f.append(row,note);
- f.onsubmit=async e=>{e.preventDefault();go.disabled=true;note.textContent='Working…';try{const values={};for(const k in inputs)values[k]=inputs[k].value.trim();note.textContent=await submit(values)||''}catch(err){note.textContent=err.message}go.disabled=false};
+ f.onsubmit=async e=>{e.preventDefault();go.disabled=true;note.textContent='Working…';try{const values={};for(const k in inputs)values[k]=inputs[k].value.trim();note.textContent=await submit(values,inputs)||''}catch(err){note.textContent=err.message}go.disabled=false};
  card.querySelector('.plg-extra').append(f);const first=f.querySelector('input,textarea');if(first)first.focus();
 }
 function connect(p,card){
  if(!signedIn){if(window.__signIn)window.__signIn(false);return}
+ // Google and GitHub are authorised on their own sites, so no keys are typed here.
+ if(p.oauth){call('/api/workspace/plugins/oauth/'+p.oauthProvider+'/start',{}).then(r=>location.href=r.url).catch(e=>card.querySelector('.plg-extra').textContent=e.message);return}
  form(p,card,p.fields,'Connect',async values=>{await call('/api/workspace/plugins',{id:p.id,values});await load()});
  const a=E('a','','Where to find these');a.href=p.link;a.target='_blank';a.rel='noopener';card.querySelector('.plg-extra').append(a);
 }
 function compose(p,card){
- const fields=[];
- if(p.id==='instagram')fields.push({name:'to',label:'Picture address (https)'},{name:'message',label:'Caption',area:true});
- else{if(p.kind==='email')fields.push({name:'to',label:'Customer email'},{name:'subject',label:'Subject',optional:true});if(p.kind==='phone')fields.push({name:'to',label:'Phone number with country code'});fields.push({name:'message',label:'Message',area:true})}
- form(p,card,fields,p.id==='instagram'?'Publish':'Send',async v=>{await call('/api/workspace/send',{id:p.id,...v});return p.id==='instagram'?'Published.':'Sent.'});
+ const social=['youtube','instagram','tiktok','facebook'].includes(p.id),fields=[];
+ if(p.kind==='email')fields.push({name:'to',label:'Customer email'},{name:'subject',label:'Subject',optional:true});
+ if(p.kind==='phone')fields.push({name:'to',label:'Phone number with country code'});
+ if(p.id==='youtube')fields.push({name:'subject',label:'Video title'});
+ fields.push({name:'message',label:social?'Caption':'Message',area:true});
+ if(social){
+  fields.push({name:'mediaUrl',label:'Picture or video address (https)',optional:true});
+  if(p.id!=='instagram')fields.push({name:'file',label:'Or choose a file (up to 20 MB)',file:true,optional:true});
+  fields.push({name:'mediaType',label:'What are you posting?',options:p.id==='youtube'?[['video','Video'],['short','Short']]:p.id==='tiktok'?[['video','Video']]:p.id==='instagram'?[['image','Photo'],['reel','Reel']]:[['text','Text only'],['image','Photo'],['video','Video']]});
+  fields.push({name:'tags',label:'Hashtags',optional:true});
+  if(p.id==='youtube'||p.id==='tiktok')fields.push({name:'privacyStatus',label:'Who can see it',options:[['private','Only me'],['unlisted',p.id==='tiktok'?'Friends':'Unlisted'],['public','Everyone']]});
+ }
+ form(p,card,fields,social?'Publish':'Send',async(v,inputs)=>{
+  const file=inputs.file&&inputs.file.files[0];delete v.file;
+  if(file){if(file.size>20*1024*1024)throw new Error('Choose a file smaller than 20 MB.');v.mediaBase64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(new Error('Could not read that file.'));r.readAsDataURL(file)});v.mediaMime=file.type;v.mediaName=file.name}
+  await call('/api/workspace/send',{id:p.id,...v});return social?'Published.':'Sent.';
+ });
 }
 async function open(p,card){
  const box=card.querySelector('.plg-extra');box.replaceChildren(E('p','','Loading…'));
@@ -3130,7 +3145,8 @@ function build(){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root)root.classList.add('hide')});
 window.__plugins=()=>{if(!root)build();root.classList.remove('hide');document.getElementById('side')?.classList.remove('open');load()};
-if(location.hash==='#plugins'){history.replaceState(null,'',location.pathname);setTimeout(window.__plugins,900)}
+const back=new URLSearchParams(location.search).get('oauth');
+if(location.hash==='#plugins'||back){history.replaceState(null,'',location.pathname);setTimeout(()=>{window.__plugins();if(back)setTimeout(()=>{const n=root.querySelector('#plg-note'),who=back.startsWith('google')?'Google':'GitHub';n.textContent=back.endsWith('_connected')?who+' is connected.':who+' was not connected. Please try again.'},1500)},900)}
 })();
 </script>
 <style id="navfix">nav.nav button svg{width:18px;height:18px;flex:none}</style>
