@@ -40,7 +40,7 @@ const DEFS = [
     fields: [['topic', 'Your secret topic name (12+ characters)', true, /^[A-Za-z0-9_-]{12,64}$/]] },
   { id: 'youtube', name: 'YouTube', kind: 'social', about: 'See your channel numbers and latest videos.', link: 'https://console.cloud.google.com/apis/credentials',
     fields: [['apiKey', 'YouTube Data API key', true, /^AIza[A-Za-z0-9_-]{30,60}$/], ['channel', 'Channel ID (UC…) or @handle', false, /^(UC[A-Za-z0-9_-]{20,30}|@[A-Za-z0-9._-]{3,40})$/]] },
-  { id: 'ytstudio', name: 'YouTube Studio', kind: 'social', about: 'Private analytics for the last 28 days: views, watch time, subscribers.', link: 'https://developers.google.com/oauthplayground',
+  { id: 'ytstudio', name: 'YouTube Studio', kind: 'social', about: 'Connect your Google account to view private YouTube analytics. Authorization happens on Google.', link: 'https://console.cloud.google.com/apis/credentials', fields: [], oauth: true },
     fields: [['clientId', 'Google OAuth client ID', false, /^[0-9]+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$/], ['clientSecret', 'OAuth client secret', true, /^[A-Za-z0-9_-]{15,100}$/], ['refreshToken', 'Refresh token (youtube.readonly and yt-analytics.readonly)', true, /^1\/\/[A-Za-z0-9_-]{20,500}$/]] },
   { id: 'instagram', name: 'Instagram', kind: 'social', about: 'See your profile and posts, and publish a picture with a caption.', link: 'https://developers.facebook.com/apps',
     fields: [['token', 'Access token (professional account)', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
@@ -54,7 +54,7 @@ const SITES = { brevo: 'brevo.com', resend: 'resend.com', whatsapp: 'whatsapp.co
 const igBase = v => (/^IG/.test(v.token) ? 'https://graph.instagram.com' : 'https://graph.facebook.com') + '/v23.0/';
 const byId = id => DEFS.find(d => d.id === id);
 
-function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
+function createPlugins({ secret, googleClientId = '', googleClientSecret = '', fetchImpl = (...a) => fetch(...a) }) {
   const enabled = String(secret || '').length >= 16;
   const key = enabled ? crypto.createHash('sha256').update(String(secret)).digest() : null;
 
@@ -126,7 +126,13 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
         items: videos.map(x => item(x.snippet.title, x.snippet.thumbnails?.medium?.url, 'https://www.youtube.com/watch?v=' + x.id, `${num(x.statistics.viewCount)} views, ${num(x.statistics.likeCount)} likes`)) };
     }
     if (id === 'ytstudio') {
-      const token = (await json('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: v.clientId, client_secret: v.clientSecret, refresh_token: v.refreshToken, grant_type: 'refresh_token' }).toString() })).access_token;
+      let token = v.accessToken;
+      if (!token || Number(v.expiresAt || 0) < Date.now() + 60000) {
+        if (!googleClientId || !googleClientSecret || !v.refreshToken) throw new Error('Google connection has expired. Please connect again.');
+        const refreshed = await json('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: googleClientId, client_secret: googleClientSecret, refresh_token: v.refreshToken, grant_type: 'refresh_token' }).toString() });
+        token = refreshed.access_token;
+        if (!token) throw new Error('Google connection has expired. Please connect again.');
+      }
       const h = { headers: { Authorization: `Bearer ${token}` } };
       const c = (await json(`${yt}channels?part=snippet&mine=true`, h)).items?.[0];
       const day = t => new Date(t).toISOString().slice(0, 10);
@@ -210,7 +216,7 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
     if (id === 'twilio') return call(`https://api.twilio.com/2010-04-01/Accounts/${v.sid}.json`, { headers: twilioAuth(v) });
   }
 
-  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), sends: d.kind !== 'social' && d.kind !== 'developer' || d.id === 'instagram', reads: d.kind === 'social' || d.kind === 'developer', connected: Boolean((saved || {})[d.id]),
+  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), oauthProvider: d.id === 'github' ? 'github' : d.id === 'ytstudio' ? 'google' : '', sends: d.kind !== 'social' && d.kind !== 'developer' || d.id === 'instagram', reads: d.kind === 'social' || d.kind === 'developer', connected: Boolean((saved || {})[d.id]),
     fields: d.fields.map(([name, label, hidden]) => ({ name, label, hidden })) }));
 
   return { enabled, seal, open, check, verify, send, read, catalog };
