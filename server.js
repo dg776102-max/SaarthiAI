@@ -725,7 +725,7 @@ async function handleVoice(req, res, url, route, body) {
       });
       return json(res, 200, page);
     }
-    if (route === 'GET /api/eleven/models') return json(res, 200, { models: [{id:'sonic-3.6',name:'Saarthi Voice 1',about:'Saarthi’s expressive voice model, powered by Cartesia Sonic 3.6',style:true,tags:true,boost:false,languages:['en','hi','pa','ta','te','bn','mr','gu']}] });
+    if (route === 'GET /api/eleven/models') return json(res, 200, { models: [{id:'sonic-3.6',name:'Saarthi Voice 1',about:'Saarthi’s expressive voice model, powered by Cartesia Sonic 3.6',style:true,tags:true,boost:false,languages:['en','hi','pa','ta','te','bn','mr','gu','kn','ml','or','ur','as','ne','si','sa']}] });
     if (route === 'POST /api/eleven/transcribe' || route === 'POST /api/transcribe') {
       const data = String(body.audio || '');
       if (!data) return json(res, 400, { error: 'No audio received.' });
