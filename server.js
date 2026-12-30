@@ -3732,7 +3732,7 @@ server.listen(PORT, () => {
       const rd = r.body.getReader(); const first = await rd.read(); if (r.status === 402) apxDownUntil = Date.now() + 30 * 60000; console.log('[APX_PROBE] HTTP ' + r.status + ' first chunk ' + (Date.now() - t0) + 'ms ' + redactSecrets(Buffer.from(first.value || '').toString().replace(/\s+/g, ' ').slice(0, 160))); try { rd.cancel(); } catch (_) {}
     } catch (e) { console.log('[APX_PROBE] ' + String(e.message).slice(0, 100)); }
   }, 24000);
-  if (googleVoice.enabled()) setTimeout(() => googleVoice.voices().then(v => console.log('[SAARTHIVOICE] Google TTS configured; ' + v.length + ' voices available')).catch(e => console.warn('[SAARTHIVOICE] failed:', redactSecrets(String(e.message)).slice(0, 200))), 4000).unref();
+  if (cartesia.enabled()) setTimeout(() => cartesia.voices({limit:100}).then(v => console.log('[SAARTHIVOICE] Cartesia Sonic configured; ' + v.length + ' voices available')).catch(e => console.warn('[SAARTHIVOICE] Cartesia voice check failed:', redactSecrets(String(e.message)).slice(0, 200))), 4000).unref();
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
