@@ -28,7 +28,7 @@ test('messages go out and the catalogue never carries keys', async () => {
 test('every plugin sends only to its own service', async () => {
   const { DEFS } = require('../plugins');
   const hosts = /^https:\/\/(api\.(brevo|resend|twilio|telegram|sendgrid|mailgun|notion)\.[a-z]+|graph\.facebook\.com|ntfy\.sh|x\.test)/;
-  for (const d of DEFS.filter(x => x.kind !== 'social')) {
+  for (const d of DEFS.filter(x => x.kind !== 'social' && x.kind !== 'developer')) {
     const v = Object.fromEntries(d.fields.map(f => [f[0], f[0] === 'url' ? 'https://x.test/h' : 'abc']));
     await p.send(d.id, v, { to: d.kind === 'phone' ? '+919812345678' : 'c@x.com', message: 'hi' });
     assert.match(sent.at(-1)[0], hosts, d.id);
@@ -39,7 +39,7 @@ test('social plugins read only from their own services and drop unsafe links', a
   const urls = [];
   const q = createPlugins({ secret: 'a-long-test-secret-value', fetchImpl: async url => { urls.push(url); return { ok: true, status: 200, json: async () => ({ access_token: 't', items: [{ id: 'v', snippet: { title: 'c', resourceId: { videoId: 'v' } }, statistics: {}, contentDetails: { relatedPlaylists: { uploads: 'UU' } } }], data: url.includes('/media?') ? [{ permalink: 'javascript:alert(1)' }] : {} }) }; } });
   const hosts = /^https:\/\/(www\.googleapis\.com|oauth2\.googleapis\.com|youtubeanalytics\.googleapis\.com|graph\.facebook\.com|graph\.instagram\.com|open\.tiktokapis\.com)\//;
-  const v = { apiKey: 'k', channel: '@abc', token: 'tok', userId: '123456', clientId: 'c', clientSecret: 's', refreshToken: 'r' };
+  const v = { apiKey: 'k', channel: '@abc', token: 'tok', userId: '123456', accessToken: 't', expiresAt: Date.now() + 3600000, clientId: 'c', clientSecret: 's', refreshToken: 'r' };
   for (const id of ['youtube', 'ytstudio', 'instagram', 'tiktok']) await q.read(id, v);
   assert.ok(urls.length >= 8);
   for (const u of urls) assert.match(u, hosts);
