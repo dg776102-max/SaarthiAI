@@ -3055,7 +3055,7 @@ const server = http.createServer(async (req, res) => {
         const state = crypto.randomBytes(32).toString('hex');
         const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
         const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-        if (!host || !/^[a-z0-9.-]+(?::\\d+)?$/i.test(host)) return json(res, 400, { error: 'Could not determine the secure Saarthi callback address.' });
+        if (!host || !/^[a-z0-9.-]+(?::\d+)?$/i.test(host)) return json(res, 400, { error: 'Could not determine the secure Saarthi callback address.' });
         const redirectUri = String(process.env.GITHUB_OAUTH_REDIRECT_URI || (proto + '://' + host + '/api/oauth/github/callback')).trim();
         let callback;
         try { callback = new URL(redirectUri); } catch (_) { return json(res, 500, { error: 'GitHub callback URL is not configured correctly.' }); }
