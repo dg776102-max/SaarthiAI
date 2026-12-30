@@ -169,10 +169,10 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     if (media) {
       let u; try { u = new URL(media); } catch (_) { throw new Error('Enter a valid public HTTPS media URL.'); }
       const host = u.hostname.toLowerCase();
-      if (u.protocol !== 'https:' || u.username || u.password || host === 'localhost' || host.endsWith('.local') || /^(127\\.|10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)/.test(host)) throw new Error('Media must be hosted at a public HTTPS URL.');
+      if (u.protocol !== 'https:' || u.username || u.password || host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host)) throw new Error('Media must be hosted at a public HTTPS URL.');
     }
     const mediaKind = String(mediaType || 'text').toLowerCase();
-    const tagList = [...new Set(String(tags || '').split(/[,#\\s]+/).map(x => x.replace(/^#/, '').trim()).filter(x => /^[\\p{L}\\p{N}_-]{1,30}$/u.test(x)))].slice(0, 30);
+    const tagList = [...new Set(String(tags || '').split(/[,#\s]+/).map(x => x.replace(/^#/, '').trim()).filter(x => /^[\p{L}\p{N}_-]{1,30}$/u.test(x)))].slice(0, 30);
     const description = message.slice(0, 5000);
     let number = '';
     if (def.kind === 'email' && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error('Enter a valid customer email address.');
