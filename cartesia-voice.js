@@ -4,6 +4,23 @@ const VERSION='2026-08-14';
 const TTS_MODEL='sonic-3.6';
 const STT_MODEL='ink-whisper';
 const MAX_AUDIO_BYTES=20*1024*1024;
+const PICKED={anger:'angry',positivity:'happy',surprise:'surprised',sadness:'sad',curiosity:'curious'};
+const TAG=/\[([a-z][a-z ]{1,30})\]/gi;
+const EMOTIONS={excited:'excited',happy:'happy',sad:'sad',angry:'angry',nervous:'anxious',curious:'curious',sarcastic:'sarcastic',calm:'calm',surprised:'surprised',tired:'tired',crying:'sad',serious:'determined'};
+// Turns bracket tags into Sonic 3 markup, so that the voice never reads a tag out loud.
+function applyTags(text){
+ return text.replace(TAG,(_,raw)=>{
+  const t=raw.toLowerCase();
+  if(EMOTIONS[t])return '<emotion value="'+EMOTIONS[t]+'"/>';
+  if(/laugh|chuckl|giggl/.test(t))return '[laughter]';
+  if(/pause/.test(t))return '<break time="700ms"/>';
+  if(/^slow/.test(t))return '<speed ratio="0.8"/>';
+  if(/^(rushed|fast)/.test(t))return '<speed ratio="1.3"/>';
+  if(/^whisper/.test(t))return '<volume ratio="0.6"/>';
+  if(/^shout/.test(t))return '<volume ratio="1.6"/>';
+  return '';
+ }).replace(/ {2,}/g,' ').trim();
+}
 function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fallbackApiKey=process.env.ELEVENLABS_API_KEY,fetchImpl=fetch}={}){
  apiKey=String(apiKey||'').trim();
  fallbackApiKey=String(fallbackApiKey||'').trim();
@@ -50,17 +67,18 @@ function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fallbackApiKey=proc
  async function speak(input={}){
   const transcript=String(input.text||'').trim();if(!transcript)throw Object.assign(new Error('Enter the words you want spoken.'),{status:400});
   const voiceId=String(input.voiceId||input.voice||'').trim();if(!voiceId)throw Object.assign(new Error('Choose a Cartesia voice first.'),{status:400});
-  const controls={};const speed=Number(input.speed);
-  if(Number.isFinite(speed))controls.speed=Math.max(-1,Math.min(1,speed));
-  const emotion=Array.isArray(input.emotion)?input.emotion.map(String).filter(x=>/^(anger|positivity|surprise|sadness|curiosity)(:(lowest|low|high|highest))?$/.test(x)).slice(0,5):[];
-  if(emotion.length)controls.emotion=emotion;
-  const body={model_id:TTS_MODEL,transcript,voice:{mode:'id',id:voiceId,...(Object.keys(controls).length?{__experimental_controls:controls}:{})},output_format:{container:'mp3',sample_rate:44100,bit_rate:128000}};
+  // Sonic 3 takes speed and emotion in generation_config; our speed setting runs from -1 to 1.
+  const speed=Math.max(-1,Math.min(1,Number(input.speed)||0));
+  const config={speed:Math.round((1+speed*(speed>0?0.5:0.4))*100)/100};
+  const picked=(Array.isArray(input.emotion)?input.emotion:[]).map(x=>PICKED[String(x).split(':')[0]]).find(Boolean);
+  if(picked)config.emotion=picked;
+  const body={model_id:TTS_MODEL,transcript:applyTags(transcript),voice:{mode:'id',id:voiceId},generation_config:config,output_format:{container:'mp3',sample_rate:44100,bit_rate:128000}};
   try{
    const r=await request('/tts/bytes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
    const audio=Buffer.from(await r.arrayBuffer());
    return {audio:audio.toString('base64'),mime:'audio/mpeg',alignment:null,characters:transcript.length,model:TTS_MODEL,provider:'Cartesia'};
   }catch(error){
-   if(/free users cannot use library voices|upgrade your subscription/i.test(String(error.message||'')))return elevenLabsFallback({...input,text:transcript},error);
+   if(/free users cannot use library voices|upgrade your subscription/i.test(String(error.message||'')))return elevenLabsFallback({...input,text:transcript.replace(TAG,'').replace(/ {2,}/g,' ').trim()},error);
    throw error;
   }
  }

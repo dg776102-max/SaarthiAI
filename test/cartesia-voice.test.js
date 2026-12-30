@@ -6,7 +6,7 @@ test('Cartesia Sonic sends configured voice, speed and emotion and returns MP3',
  let req;const c=createCartesia({apiKey:'test-key',fetchImpl:async(url,opts)=>{req={url,opts,body:JSON.parse(opts.body)};return new Response(Buffer.from([1,2,3]),{status:200,headers:{'Content-Type':'audio/mpeg'}})}});
  const out=await c.speak({text:'Hello',voiceId:'voice-123',speed:.25,emotion:['positivity:high','curiosity']});
  assert.equal(req.url,'https://api.cartesia.ai/tts/bytes');assert.equal(req.opts.headers['X-API-Key'],'test-key');assert.equal(req.opts.headers['Cartesia-Version'],VERSION);
- assert.equal(req.body.model_id,TTS_MODEL);assert.equal(req.body.voice.id,'voice-123');assert.equal(req.body.voice.__experimental_controls.speed,.25);assert.deepEqual(req.body.voice.__experimental_controls.emotion,['positivity:high','curiosity']);
+ assert.equal(req.body.model_id,TTS_MODEL);assert.equal(req.body.voice.id,'voice-123');assert.equal(req.body.generation_config.speed,1.13);assert.equal(req.body.generation_config.emotion,'happy');
  assert.equal(out.mime,'audio/mpeg');assert.equal(Buffer.from(out.audio,'base64').length,3);
 });
 test('falls back to ElevenLabs when Cartesia blocks public library voices on the free plan',async()=>{
@@ -50,4 +50,10 @@ test('requires API key and maps provider throttling',async()=>{
 test('creates browser sessions for existing Cartesia managed agents',async()=>{
  let req;const c=createCartesia({apiKey:'k',fetchImpl:async(url,opts)=>{req={url,opts};return new Response(JSON.stringify({url:'wss://example.test',token:'short-token'}),{status:200})}});
  const s=await c.createAgentSession('agent_abc',{instructions:'Be helpful'});assert.equal(s.token,'short-token');assert.match(req.url,/\/v1\/agents\/websocket\/agent_abc\/sessions$/);assert.equal(JSON.parse(req.opts.body).config_overrides.instructions,'Be helpful');
+});
+
+test('bracket tags become Sonic markup and are never spoken',async()=>{
+ let body;const c=createCartesia({apiKey:'k',fetchImpl:async(u,o)=>{body=JSON.parse(o.body);return new Response(Buffer.from('mp3'))}});
+ await c.speak({text:'[excited] Hi [laughs] there [dramatic tone] friend',voiceId:'v'});
+ assert.equal(body.transcript,'<emotion value="excited"/> Hi [laughter] there friend');
 });
