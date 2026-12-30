@@ -16,7 +16,7 @@ function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fetchImpl=fetch}={}
  }
  function mapVoice(v){
   const gender=({masculine:'male',feminine:'female',gender_neutral:'neutral'})[v.gender]||v.gender||'';
-  return {id:v.id,name:v.name,gender,accent:v.accent||v.country||'',language:v.language||'',description:v.description||v.tagline||'',labels:[v.language||'',v.country||'',v.is_public?'Public':''].filter(Boolean),preview:v.preview_file_url||'',owner:v.is_owner?'Cartesia':'',category:v.is_public?'premade':'custom'};
+  return {id:v.id,name:v.name,gender,age:v.age||v.age_group||'',accent:v.accent||v.country||'',language:v.language||'',description:v.description||v.tagline||'',labels:[v.language||'',v.country||'',v.is_public?'Public':''].filter(Boolean),preview:v.preview_file_url||'',owner:v.is_owner?'Cartesia':'',category:v.is_public?'premade':'custom'};
  }
  async function library(params={}){
   const q=new URLSearchParams({limit:String(Math.min(100,Math.max(1,Number(params.limit)||60)))});

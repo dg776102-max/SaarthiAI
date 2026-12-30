@@ -3126,7 +3126,7 @@ const cfg=Object.assign({model:'sonic-3.6',callModel:'sonic-3.6',speed:0,emotion
 const save=()=>SS('sa_elcfg',cfg);
 const changed=[];
 function setVoice(v){voice={id:v.id,name:v.name,owner:v.owner||'',gender:v.gender||'',accent:v.accent||'',language:v.language||'',description:v.description||'',labels:Array.isArray(v.labels)?v.labels:[],preview:v.preview||'',category:v.category||''};SS('sa_el',voice);changed.forEach(f=>f())}
-async function current(){if(voice&&voice.id)return voice;const list=await loadVoices();if(!list.length)throw new Error('No Saarthi voices are available. Check that CARTESIA_API_KEY is configured.');setVoice(list[0]);return voice}
+async function current(){const list=await loadVoices();if(!list.length)throw new Error('No Saarthi voices are available. Check that CARTESIA_API_KEY is configured.');const selected=voice&&list.find(v=>v.id===voice.id);if(selected)return selected;setVoice(list[0]);return voice}
 const studioModel=async()=>{const list=await loadModels();return list[0].id};
 const request=(text,v,model)=>({text,voiceId:v.id,modelId:'sonic-3.6',speed:Number(cfg.speed)||0,emotion:Array.isArray(cfg.emotion)?cfg.emotion:[]});
 const bytes=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
@@ -3198,7 +3198,7 @@ function openPick(){
    pick.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));sel.forEach(s=>s.hidden=tab==='mine'&&s.dataset.f!=='gender');
    try{
     if(tab==='mine'){const g=sel[0].value,term=q.value.trim().toLowerCase(),list=(await loadVoices()).filter(v=>(!g||v.gender===g)&&(v.name+' '+v.labels.join(' ')+' '+v.description).toLowerCase().includes(term));if(id!==seq)return;grid.replaceChildren(...list.map(card));note.textContent=list.length+' voices'}
-    else{const params=new URLSearchParams({limit:'60',starting_after:cursor,search:q.value.trim()});sel.forEach(s=>{if(!s.value)return;if(s.dataset.f==='gender')params.set('gender',s.value);else if(s.dataset.f==='language')params.set('language',s.value)});const data=await call('/api/eleven/library?'+params);if(id!==seq)return;grid.append(...data.voices.map(card));cursor=data.nextPage||'';note.textContent=data.total?grid.childElementCount+' of '+data.total.toLocaleString()+' voices':grid.childElementCount+' voices';more.hidden=!data.more||!cursor}
+    else{const params=new URLSearchParams({limit:'60',starting_after:cursor,search:q.value.trim()});sel.forEach(s=>{if(!s.value)return;if(s.dataset.f==='gender')params.set('gender',s.value);else if(s.dataset.f==='language')params.set('language',s.value)});const data=await call('/api/eleven/library?'+params);if(id!==seq)return;let voices=data.voices;const age=sel.find(s=>s.dataset.f==='age')?.value,category=sel.find(s=>s.dataset.f==='category')?.value;if(age)voices=voices.filter(v=>String(v.age||'').toLowerCase()===age);if(category)voices=voices.filter(v=>String(v.category||'').toLowerCase()===category);grid.append(...voices.map(card));cursor=data.nextPage||'';note.textContent=data.total?grid.childElementCount+' of '+data.total.toLocaleString()+' voices':grid.childElementCount+' voices';more.hidden=!data.more||!cursor}
    }catch(e){if(id===seq)note.textContent=e.message}
   };
   pick.show=show;
