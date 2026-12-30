@@ -629,6 +629,8 @@ function claimAccount(email, user) {
   delete user.loginCodeHash; delete user.loginCodeExpiresAt; delete user.twoStepUntil;
 }
 const plugins = require('./plugins').createPlugins({ secret: process.env.PLUGIN_SECRET_KEY });
+const githubOAuth = require('./github-oauth').createGithubOAuth({ clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET });
+const githubOAuthStates = new Map();
 const WORKSPACE_TABS = ['faqs', 'bookings', 'reminders', 'leads', 'handoffs', 'quotes', 'orders', 'invoices', 'campaigns', 'reviews'];
 // The workspace assistant. It sees the workspace records and the names of connected plugins, never their keys.
 async function askWorkspaceAi(system, question) {
@@ -2601,6 +2603,26 @@ const server = http.createServer(async (req, res) => {
   try {
     body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' ? 6 * 1024 * 1024 : MAX_BODY_BYTES);
     const route = `${req.method} ${url.pathname}`;
+    if (route === 'GET /api/oauth/github/callback') {
+      const state = String(url.searchParams.get('state') || '');
+      const pending = githubOAuthStates.get(state);
+      if (state) githubOAuthStates.delete(state);
+      const redirect = (status) => { res.writeHead(302, { Location: '/workspace?oauth=' + encodeURIComponent(status), 'Cache-Control': 'no-store' }); return res.end(); };
+      if (url.searchParams.get('error')) return redirect('github_denied');
+      if (!pending || pending.expiresAt < Date.now() || !db.users[pending.email]) return redirect('github_expired');
+      if (!url.searchParams.get('code')) return redirect('github_error');
+      try {
+        const token = await githubOAuth.exchange({ code: String(url.searchParams.get('code')), redirectUri: pending.redirectUri });
+        const profile = await githubOAuth.getUser(token.accessToken);
+        const user = db.users[pending.email];
+        (user.plugins ||= {}).github = plugins.seal(pending.email, 'github', { accessToken: token.accessToken, scope: token.scope, ...profile });
+        saveDb();
+        return redirect('github_connected');
+      } catch (err) {
+        console.warn('[GitHub OAuth]', redactSecrets(String(err && err.message || err)).slice(0, 160));
+        return redirect('github_error');
+      }
+    }
     // Rate limits per visitor (generous for real people, stops bots and password guessing).
     if (req.method === 'POST' && url.pathname.startsWith('/api/auth/') && rateLimited(`auth:${clientIp(req)}`, 60, 60000)) {
       return json(res, 429, { error: 'Too many attempts. Please wait a minute and try again.' });
@@ -3027,6 +3049,21 @@ const server = http.createServer(async (req, res) => {
       if (route === 'GET /api/workspace/plugins' && !(email && db.users[email])) return json(res, 200, { ready: plugins.enabled, signedIn: false, plugins: plugins.catalog({}) });
       if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
       const user = db.users[email], saved = user.plugins || {};
+      if (route === 'POST /api/workspace/plugins/oauth/github/start') {
+        if (!plugins.enabled || !githubOAuth.configured) return json(res, 503, { error: 'GitHub sign-in is not configured on this server yet.' });
+        if (rateLimited('github-oauth:' + email, 10, 3600000)) return json(res, 429, { error: 'Too many GitHub connection attempts. Please wait a while.' });
+        const state = crypto.randomBytes(32).toString('hex');
+        const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+        const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+        if (!host || !/^[a-z0-9.-]+(?::\\d+)?$/i.test(host)) return json(res, 400, { error: 'Could not determine the secure Saarthi callback address.' });
+        const redirectUri = String(process.env.GITHUB_OAUTH_REDIRECT_URI || (proto + '://' + host + '/api/oauth/github/callback')).trim();
+        let callback;
+        try { callback = new URL(redirectUri); } catch (_) { return json(res, 500, { error: 'GitHub callback URL is not configured correctly.' }); }
+        if (callback.protocol !== 'https:' && callback.hostname !== 'localhost') return json(res, 500, { error: 'GitHub OAuth requires an HTTPS callback URL.' });
+        githubOAuthStates.set(state, { email, redirectUri: callback.toString(), expiresAt: Date.now() + 10 * 60 * 1000 });
+        for (const [key, value] of githubOAuthStates) if (value.expiresAt < Date.now()) githubOAuthStates.delete(key);
+        return json(res, 200, { url: githubOAuth.authorizationUrl({ state, redirectUri: callback.toString() }) });
+      }
       if (route === 'POST /api/workspace/plugins/read') {
         const id = String(body.id || '');
         if (!plugins.enabled || !Object.hasOwn(saved, id)) return json(res, 400, { error: 'Connect this plugin first.' });
