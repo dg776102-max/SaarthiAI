@@ -666,7 +666,7 @@ function bearerToken(req, body = {}) {
 }
 // Google Gemini powers SaarthiVoice speech generation.
 const googleVoice = require('./google-voice').createGoogleVoice();
-const voiceInput = require('./eleven').createEleven();
+const audioTranscriber = require('./gemini-transcribe').createTranscriber();
 const speechUsed = new Map();
 function takeSpeech(who, signedIn, characters) {
   const day = new Date().toISOString().slice(0, 10);
@@ -688,11 +688,11 @@ async function handleVoice(req, res, url, route, body) {
     if (route === 'GET /api/eleven/voices') return json(res, 200, { voices: await googleVoice.voices() });
     if (route === 'GET /api/eleven/library') return json(res, 200, { voices: await googleVoice.voices(), more: false, total: 30 });
     if (route === 'GET /api/eleven/models') return json(res, 200, { models: await googleVoice.models() });
-    if (route === 'POST /api/eleven/transcribe') {
+    if (route === 'POST /api/eleven/transcribe' || route === 'POST /api/transcribe') {
       const data = String(body.audio || '');
       if (!data) return json(res, 400, { error: 'No audio received.' });
       if (rateLimited('stt:' + who, signedIn ? 30 : 12, 60000)) return json(res, 429, { error: 'Too many voice messages. Please wait a moment.' });
-      return json(res, 200, { text: await voiceInput.transcribe(Buffer.from(data, 'base64'), String(body.mime || '').slice(0, 60), body.language) });
+      return json(res, 200, await audioTranscriber.transcribe(Buffer.from(data, 'base64'), String(body.mime || '').slice(0, 80), body.mode));
     }
     if (route === 'POST /api/eleven/speak' || route === 'POST /api/tts') {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
@@ -2669,7 +2669,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---- SaarthiVoice (Google Gemini TTS) ----
-    if (url.pathname.startsWith('/api/eleven/') || route === 'POST /api/tts') return await handleVoice(req, res, url, route, body);
+    if (url.pathname.startsWith('/api/eleven/') || route === 'POST /api/tts' || route === 'POST /api/transcribe') return await handleVoice(req, res, url, route, body);
 
     // ---- Word / Excel / PowerPoint files from an answer ----
     if (route === 'POST /api/export/office') {
