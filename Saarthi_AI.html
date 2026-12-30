@@ -3193,21 +3193,15 @@ function chipLabel(){const b=$v('#vx-voice');b.textContent='';const i=E('i','vsw
 async function paintSettings(){
  const box=$v('#vx-set'),list=await loadModels(),id=await studioModel(),m=list.find(x=>x.id===id);box.textContent='';
  const slider=(key,label,min,max,step,fmt,help)=>{const d=E('label','vsl'),out=E('output','',fmt(cfg[key])),i=E('input');i.type='range';i.min=min;i.max=max;i.step=step;i.value=cfg[key];i.setAttribute('aria-label',label);i.oninput=()=>{cfg[key]=+i.value;out.textContent=fmt(cfg[key]);save()};d.append(E('span','',label),out,i,E('small','',help));box.append(d)};
- const pct=v=>Math.round(v*100)+'%';
- if(id==='eleven_v3'){cfg.stability=Math.round(cfg.stability*2)/2;slider('stability','Stability',0,1,0.5,v=>v<0.25?'Creative':v>0.75?'Robust':'Natural','Creative follows tags most strongly. Robust stays most consistent.')}
- else slider('stability','Stability',0,1,0.01,pct,'Lower is more expressive, higher is steadier.');
- slider('similarity','Similarity',0,1,0.01,pct,'How closely it sticks to the original voice.');
- if(m.style)slider('style','Style exaggeration',0,1,0.01,pct,'Pushes the voice’s own style. Leave at 0 unless you need it.');
- slider('speed','Speed',0.7,1.2,0.01,v=>Number(v).toFixed(2)+'x','Slower or faster speech.');
- if(m.boost){const l=E('label','vrow'),c=E('input');c.type='checkbox';c.checked=cfg.boost;c.onchange=()=>{cfg.boost=c.checked;save()};l.append(c,E('span','','Speaker boost'));box.append(l)}
- const row=E('div','vrow'),lang=E('select'),fmt=E('select');lang.setAttribute('aria-label','Language');fmt.setAttribute('aria-label','Audio quality');
- lang.add(new Option('Language: automatic',''));(m.languages||[]).forEach(l=>lang.add(new Option(l.name,l.id)));lang.value=cfg.language;if(lang.value!==cfg.language){cfg.language='';lang.value=''}lang.onchange=()=>{cfg.language=lang.value;save()};
- [['mp3','MP3 · 44.1 kHz']].forEach(([v,n])=>fmt.add(new Option(n,v)));fmt.value='mp3';fmt.disabled=true;
+ slider('speed','Speed',-1,1,0.05,v=>v<0?'Slower ('+v.toFixed(2)+')':v>0?'Faster (+'+v.toFixed(2)+')':'Normal','Cartesia Sonic speed control.');
+ const emotions=['anger','positivity','surprise','sadness','curiosity'];const er=E('div','vrow');er.style.flexWrap='wrap';er.append(E('span','vnote','Emotion:'));emotions.forEach(name=>{const b=E('button','vb',name);b.type='button';b.setAttribute('aria-pressed',String((cfg.emotion||[]).some(x=>x.split(':')[0]===name)));b.onclick=()=>{const arr=(cfg.emotion||[]).filter(x=>x.split(':')[0]!==name);if(!(cfg.emotion||[]).some(x=>x.split(':')[0]===name))arr.push(name);cfg.emotion=arr;save();paintSettings()};er.append(b)});box.append(er);
+ const row=E('div','vrow'),fmt=E('select');fmt.setAttribute('aria-label','Audio format');fmt.add(new Option('MP3 · 44.1 kHz','mp3'));fmt.disabled=true;
  const reset=E('button','vb','Reset settings');reset.type='button';reset.onclick=()=>{Object.assign(cfg,{speed:0,emotion:[],language:'',format:'mp3'});save();paintSettings()};
- row.append(lang,fmt,reset);box.append(row);
+ row.append(fmt,reset);box.append(row);
  const tags=$v('#vx-tags');tags.textContent='';
  
  for(const [group,items] of Object.entries(TAG_GROUPS)){const d=E('div','vchips');d.setAttribute('aria-label',group);d.append(E('span','vnote',group));items.forEach(t=>{const b=E('button','', '['+t+']');b.type='button';b.onclick=()=>{const ta=$v('#vx-text');ta.setRangeText('['+t+'] ',ta.selectionStart,ta.selectionEnd,'end');ta.focus();count()};d.append(b)});tags.append(d)}
+ tags.append(E('p','vnote','Emotion chips use Cartesia Sonic controls. Delivery and reaction tags are inserted into the script as expressive directions.'));
 }
 function count(){$v('#vx-count').textContent=$v('#vx-text').value.length+' / 5000'}
 async function generate(){
