@@ -34,10 +34,10 @@ jobs:
         const fs = require('node:fs');
         const vm = require('node:vm');
         const html = fs.readFileSync('Saarthi_AI.html', 'utf8');
-        const scripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi)];
+        const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
         let checked = 0;
         for (let i = 0; i < scripts.length; i++) {
-          if (/type\\s*=\\s*["']application\\/ld\\+json["']/i.test(scripts[i][1])) continue;
+          if (/type\s*=\s*["']application\/ld\+json["']/i.test(scripts[i][1])) continue;
           try { new vm.Script(scripts[i][2], { filename: 'Saarthi_AI.html:inline-script-' + i }); checked++; }
           catch (error) { console.error(error.stack); process.exitCode = 1; }
         }
