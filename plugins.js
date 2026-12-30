@@ -173,7 +173,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     }
     const mediaKind = String(mediaType || 'text').toLowerCase();
     const tagList = [...new Set(String(tags || '').split(/[,#\s]+/).map(x => x.replace(/^#/, '').trim()).filter(x => /^[\p{L}\p{N}_-]{1,30}$/u.test(x)))].slice(0, 30);
-    const description = message.slice(0, 5000);
+    const description = (message.slice(0, 4700) + (tagList.length ? '\n\n' + tagList.map(x => '#' + x).join(' ') : '')).slice(0, 5000);
     let mediaBytes = null;
     if (mediaBase64) {
       if (typeof mediaBase64 !== 'string' || mediaBase64.length > 28 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(mediaBase64)) throw new Error('Choose a media file smaller than 20 MB.');
@@ -238,7 +238,12 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
       if (!media && !mediaBytes) throw new Error('Choose a video file or add a public HTTPS video URL for TikTok.');
       if (!['video','reel','short'].includes(mediaKind)) throw new Error('TikTok publishing currently supports video posts.');
       const sourceInfo = mediaBytes ? { source: 'FILE_UPLOAD', video_size: mediaBytes.length, chunk_size: mediaBytes.length, total_chunk_count: 1 } : { source: 'PULL_FROM_URL', video_url: media };
-      const started = await json('https://open.tiktokapis.com/v2/post/publish/video/init/', { method: 'POST', headers: { Authorization: `Bearer ${v.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ post_info: { title: description.slice(0, 150), privacy_level: 'SELF_ONLY', disable_comment: false, disable_duet: false, disable_stitch: false }, source_info: sourceInfo }) });
+      const privacyLevel = privacyStatus === 'public' ? 'PUBLIC_TO_EVERYONE' : privacyStatus === 'unlisted' ? 'MUTUAL_FOLLOW_FRIENDS' : 'SELF_ONLY';
+      const creatorInfo = await json('https://open.tiktokapis.com/v2/post/publish/creator_info/query/', { method: 'POST', headers: { Authorization: `Bearer ${v.token}`, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => ({ data: {} }));
+      const availablePrivacy = creatorInfo.data?.privacy_level_options || [];
+      if (availablePrivacy.length && !availablePrivacy.includes(privacyLevel)) throw new Error('TikTok does not allow the selected privacy setting for this account.');
+      if (!availablePrivacy.length && privacyLevel !== 'SELF_ONLY') throw new Error('TikTok did not return the allowed privacy settings. Choose Private or reconnect TikTok.');
+      const started = await json('https://open.tiktokapis.com/v2/post/publish/video/init/', { method: 'POST', headers: { Authorization: `Bearer ${v.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ post_info: { title: description.slice(0, 150), privacy_level: privacyLevel, disable_comment: false, disable_duet: false, disable_stitch: false }, source_info: sourceInfo }) });
       if (mediaBytes) {
         const uploadUrl = started.data?.upload_url;
         if (!uploadUrl) throw new Error('TikTok did not provide a file upload URL. Check video.publish permission and app approval.');
