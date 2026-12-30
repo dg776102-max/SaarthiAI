@@ -1366,7 +1366,7 @@ $('openCamera').onclick=()=>{closePlus();$('cameraOverlay').classList.remove('hi
 $('cameraStart').onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera requires HTTPS and a browser with camera support.');camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:camFacing},audio:false});$('cameraPreview').srcObject=camStream;$('cameraStart').textContent='Camera on';$('cameraStatus').textContent='Camera on. Capture a frame when ready.'}catch(e){$('cameraStatus').textContent=e.message||'Camera permission was denied or no camera is available.'}};
 $('cameraCapture').onclick=()=>{const v=$('cameraPreview');if(!camStream||!v.videoWidth){$('cameraStatus').textContent='Start the camera first.';return}const c=$('cameraCanvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);c.toBlob(blob=>{if(blob){const f=new File([blob],'camera-capture.jpg',{type:'image/jpeg'});addFiles([f]);$('cameraStatus').textContent='Frame attached. Add a question and send it to Saarthi.'}},'image/jpeg',.88)};
 $('cameraTalk').onclick=()=>{if(!camStream){$('cameraStatus').textContent='Start the camera first.';return}const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('cameraStatus').textContent='Speech recognition is not available here. Capture a frame, type your question, and send it.';return}const c=$('cameraCanvas'),v=$('cameraPreview');if(!v.videoWidth){$('cameraStatus').textContent='Wait for the camera preview, then try again.';return}c.width=Math.min(v.videoWidth,1280);c.height=Math.round(c.width*v.videoHeight/v.videoWidth);c.getContext('2d').drawImage(v,0,0,c.width,c.height);const rec=new SR();rec.lang=(settings.language&&settings.language!=='auto'?settings.language:'en-US');rec.interimResults=false;rec.onresult=e=>{const spoken=e.results[0][0].transcript;const shot=c.toDataURL('image/jpeg',.82);atts.push({id:Math.random().toString(36).slice(2),name:'camera-frame.jpg',kind:'image',status:'ready',dataUrl:shot,thumb:shot});renderTray();q.value=spoken+' (Please describe what is happening in the attached camera frame.)';$('cameraStatus').textContent='Captured one frame and heard: “'+spoken+'”. Sending to Saarthi now.';$('cameraOverlay').classList.add('hide');stopCamera();speakNextReply=true;send()};rec.onerror=e=>{$('cameraStatus').textContent='Microphone recognition failed: '+e.error};$('cameraStatus').textContent='Listening briefly for one spoken question…';rec.start()};
-// Speech uses the chosen ElevenLabs voice.
+// Speech uses the selected SaarthiVoice Google voice.
 async function speakText(text){
  if(!text||!window.__voice)return;
  try{await window.__voice.speak(text)}catch(e){$('cameraStatus').textContent=e.message;throw e}
@@ -3081,7 +3081,7 @@ if(location.hash==='#plugins'){history.replaceState(null,'',location.pathname);s
 @media(max-height:620px){#vc-orb{width:190px}#vc-cap{font-size:17px}}
 </style>
 <script id="vxjs">
-// Saarthi voices: ElevenLabs speech, the voice studio, the voice picker and the live voice call.
+// SaarthiVoice: Google Gemini speech, voice studio, voice picker and live voice call.
 (()=>{
 const LS_=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(_){return d}};
 const SS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}};
@@ -3100,9 +3100,9 @@ const cfg=Object.assign({model:'',callModel:'eleven_flash_v2_5',stability:0.5,si
 const save=()=>SS('sa_elcfg',cfg);
 const changed=[];
 function setVoice(v){voice={id:v.id,name:v.name,owner:v.owner||'',gender:v.gender||'',accent:v.accent||''};SS('sa_el',voice);changed.forEach(f=>f())}
-async function current(){if(voice&&voice.id)return voice;const list=await loadVoices();if(!list.length)throw new Error('No voices are available yet.');setVoice(list[0]);return voice}
-const studioModel=async()=>{const list=await loadModels();return (list.find(m=>m.id===cfg.model)||list.find(m=>m.id==='eleven_v3')||list[0]).id};
-const request=(text,v,model)=>({text,voiceId:v.id,owner:v.owner,name:v.name,modelId:model,language:cfg.language,format:cfg.format,settings:{stability:cfg.stability,similarity:cfg.similarity,style:cfg.style,speed:cfg.speed,boost:cfg.boost}});
+async function current(){const list=await loadVoices();if(!list.length)throw new Error('No Google voices are available.');if(voice&&list.some(v=>v.id===voice.id))return voice;setVoice(list[0]);return voice}
+const studioModel=async()=>{const list=await loadModels();return list[0].id};
+const request=(text,v,model)=>({text,voiceId:v.id,modelId:model,style:'Natural, expressive, clear and conversational'});
 const bytes=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
 /* character timings from the voice service -> words; [tags] are directions, not words */
 function words(a){
@@ -3129,7 +3129,7 @@ let speakTurn=0;
 const clean=t=>String(t||'').replace(/```[\s\S]*?```/g,' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/https?:\/\/\S+/g,'').replace(/[#*_>`|]/g,' ').replace(/\s+/g,' ').trim();
 async function speak(text){
  const turn=++speakTurn;stop();engine();const t=clean(text).slice(0,4800);if(!t)return;
- const v=await current(),made=await call('/api/eleven/speak',request(t,v,cfg.callModel));if(turn!==speakTurn)return;
+ const v=await current(),made=await call('/api/eleven/speak',request(t,v,await studioModel()));if(turn!==speakTurn)return;
  await (await play(made)).done;
 }
 async function make(text,v){
@@ -3147,13 +3147,14 @@ function pickByText(t){
 
 /* ---- voice picker: your voices, and the whole public library page by page ---- */
 let pick,preview=null;
-function hear(url,btn){
- if(preview){preview.pause();const same=preview.btn===btn;preview.btn.textContent='▶';preview=null;if(same)return}
- if(!url)return;const a=new Audio(url);a.btn=btn;preview=a;btn.textContent='❚❚';a.onended=a.onerror=()=>{btn.textContent='▶';if(preview===a)preview=null};a.play().catch(a.onerror);
+async function hear(v,btn){
+ if(preview){preview.pause();const same=preview.btn===btn;preview=null;if(same){btn.textContent='▶';return}}
+ btn.textContent='…';
+ try{const made=await call('/api/eleven/speak',request('Hello! This is a preview of the '+v.name+' voice.',v,await studioModel()));const a=new Audio(URL.createObjectURL(new Blob([bytes(made.audio)],{type:made.mime||'audio/wav'})));a.btn=btn;preview=a;btn.textContent='❚❚';a.onended=a.onerror=()=>{btn.textContent='▶';if(preview===a)preview=null};await a.play()}catch(e){btn.textContent='▶';const note=pick&&pick.querySelector('.vnote');if(note)note.textContent=e.message}
 }
 function card(v){
  const c=E('div','vcard');c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-current',voice&&voice.id===v.id);c.style.setProperty('--h',hue(v.id));
- const p=E('button','vplay','▶');p.type='button';p.setAttribute('aria-label','Hear '+v.name);p.disabled=!v.preview;p.onclick=ev=>{ev.stopPropagation();hear(v.preview,p)};
+ const p=E('button','vplay','▶');p.type='button';p.setAttribute('aria-label','Hear '+v.name);p.disabled=false;p.onclick=ev=>{ev.stopPropagation();hear(v,p)};
  const t=E('span','t');t.append(E('b','',v.name),E('span','',[v.category==='premade'?'Premade':'',...v.labels].filter(Boolean).join(', ')),E('span','',String(v.description||'').slice(0,90)));
  c.append(p,t);const use=()=>{setVoice(v);closePick()};c.onclick=use;c.onkeydown=ev=>{if(ev.target===c&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();use()}};return c;
 }
@@ -3161,7 +3162,7 @@ function closePick(){pick.classList.add('hide');if(preview){preview.pause();prev
 function openPick(){
  if(!pick){
   pick=E('div','hide');pick.id='vpick';pick.setAttribute('role','dialog');pick.setAttribute('aria-label','Choose a voice');
-  pick.innerHTML='<div class="vw"><div class="vh"><b>Choose a voice</b><button type="button" class="vb ico" data-x aria-label="Close">✕</button></div><div class="vrow"><button type="button" class="vb" data-tab="mine">My voices</button><button type="button" class="vb" data-tab="library">Voice library</button></div><div class="vrow"><input type="search" placeholder="Search voices" aria-label="Search voices" style="flex:1 1 180px"><select aria-label="Gender" data-f="gender"><option value="">Any gender</option><option value="female">Female</option><option value="male">Male</option><option value="neutral">Neutral</option></select><select aria-label="Age" data-f="age"><option value="">Any age</option><option value="young">Young</option><option value="middle_aged">Middle aged</option><option value="old">Old</option></select><select aria-label="Language" data-f="language"><option value="">Any language</option></select><select aria-label="Style of voice" data-f="category"><option value="">Any kind</option><option value="professional">Professional</option><option value="famous">Famous</option><option value="high_quality">High quality</option></select></div><p class="vnote" role="status"></p><div class="vgrid"></div><div class="vrow" style="justify-content:center"><button type="button" class="vb" data-more hidden>Show more voices</button></div></div>';
+  pick.innerHTML='<div class="vw"><div class="vh"><b>Choose a voice</b><button type="button" class="vb ico" data-x aria-label="Close">✕</button></div><div class="vrow"><button type="button" class="vb" data-tab="mine">Google voices</button><button type="button" class="vb" data-tab="library">Google voice library</button></div><div class="vrow"><input type="search" placeholder="Search voices" aria-label="Search voices" style="flex:1 1 180px"><select aria-label="Gender" data-f="gender"><option value="">Any gender</option><option value="female">Female</option><option value="male">Male</option><option value="neutral">Neutral</option></select><select aria-label="Age" data-f="age"><option value="">Any age</option><option value="young">Young</option><option value="middle_aged">Middle aged</option><option value="old">Old</option></select><select aria-label="Language" data-f="language"><option value="">Any language</option></select><select aria-label="Style of voice" data-f="category"><option value="">Any kind</option><option value="professional">Professional</option><option value="famous">Famous</option><option value="high_quality">High quality</option></select></div><p class="vnote" role="status"></p><div class="vgrid"></div><div class="vrow" style="justify-content:center"><button type="button" class="vb" data-more hidden>Show more voices</button></div></div>';
   document.body.appendChild(pick);
   const q=pick.querySelector('input'),grid=pick.querySelector('.vgrid'),note=pick.querySelector('.vnote'),more=pick.querySelector('[data-more]'),sel=[...pick.querySelectorAll('select')];
   [['en','English'],['hi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['it','Italian'],['pt','Portuguese'],['ja','Japanese'],['zh','Chinese'],['ko','Korean'],['ar','Arabic'],['ru','Russian'],['ta','Tamil'],['te','Telugu'],['bn','Bengali'],['mr','Marathi'],['gu','Gujarati'],['pa','Punjabi'],['id','Indonesian'],['tr','Turkish'],['nl','Dutch'],['pl','Polish']].forEach(([v,n])=>pick.querySelector('[data-f=language]').add(new Option(n,v)));
@@ -3199,11 +3200,11 @@ async function paintSettings(){
  if(m.boost){const l=E('label','vrow'),c=E('input');c.type='checkbox';c.checked=cfg.boost;c.onchange=()=>{cfg.boost=c.checked;save()};l.append(c,E('span','','Speaker boost'));box.append(l)}
  const row=E('div','vrow'),lang=E('select'),fmt=E('select');lang.setAttribute('aria-label','Language');fmt.setAttribute('aria-label','Audio quality');
  lang.add(new Option('Language: automatic',''));(m.languages||[]).forEach(l=>lang.add(new Option(l.name,l.id)));lang.value=cfg.language;if(lang.value!==cfg.language){cfg.language='';lang.value=''}lang.onchange=()=>{cfg.language=lang.value;save()};
- [['mp3_44100_128','MP3, standard'],['mp3_44100_192','MP3, highest (paid plans)'],['mp3_44100_64','MP3, small'],['mp3_22050_32','MP3, smallest']].forEach(([v,n])=>fmt.add(new Option(n,v)));fmt.value=cfg.format;fmt.onchange=()=>{cfg.format=fmt.value;save()};
+ [['mp3_44100_128','Google WAV audio'],['mp3_44100_192','WAV, 48 kHz'],['mp3_44100_64','WAV audio'],['mp3_22050_32','WAV audio']].forEach(([v,n])=>fmt.add(new Option(n,v)));fmt.value=cfg.format;fmt.onchange=()=>{cfg.format=fmt.value;save()};
  const reset=E('button','vb','Reset settings');reset.type='button';reset.onclick=()=>{Object.assign(cfg,{stability:0.5,similarity:0.75,style:0,speed:1,boost:true,language:'',format:'mp3_44100_128'});save();paintSettings()};
  row.append(lang,fmt,reset);box.append(row);
  const tags=$v('#vx-tags');tags.textContent='';
- if(!m.tags){tags.append(E('p','vnote','This model ignores tags. Choose Eleven v3 or newer to use them.'));return}
+ if(!m.tags){tags.append(E('p','vnote','Gemini voices use natural-language style directions instead of ElevenLabs audio tags.'));return}
  for(const [group,items] of Object.entries(TAG_GROUPS)){const d=E('div','vchips');d.setAttribute('aria-label',group);d.append(E('span','vnote',group));items.forEach(t=>{const b=E('button','', '['+t+']');b.type='button';b.onclick=()=>{const ta=$v('#vx-text');ta.setRangeText('['+t+'] ',ta.selectionStart,ta.selectionEnd,'end');ta.focus();count()};d.append(b)});tags.append(d)}
 }
 function count(){$v('#vx-count').textContent=$v('#vx-text').value.length+' / 5000'}
@@ -3212,7 +3213,7 @@ async function generate(){
  engine();go.disabled=true;note('Making your audio…');
  try{
   const out=await make(text),blob=out.blob;lastBlob=blob;
-  const url=URL.createObjectURL(blob),take=E('div','vtake'),au=E('audio'),a=E('a','','Download MP3');au.controls=true;au.src=url;a.href=url;a.download='saarthi-voice.mp3';
+  const url=URL.createObjectURL(blob),take=E('div','vtake'),au=E('audio'),a=E('a','','Download WAV');au.controls=true;au.src=url;a.href=url;a.download='saarthi-voice.wav';
   take.append(E('p','',out.name+': '+text),au,a);$v('#vx-takes').prepend(take);au.play().catch(()=>{});note('Ready.');
  }catch(e){note(e.message)}finally{go.disabled=false}
 }
@@ -3249,8 +3250,8 @@ async function makeVideo(){
 }
 async function build(){
  root=E('div','hide');root.id='vx';root.setAttribute('role','dialog');root.setAttribute('aria-label','Voice studio');
- root.innerHTML='<div class="vw"><div class="vh"><b>Voice studio</b><button type="button" class="vb pri" id="vx-call">Start voice call</button><button type="button" class="vb ico" id="vx-close" aria-label="Close voice studio">✕</button></div>'+
- '<div class="vbox"><textarea id="vx-text" maxlength="5000" aria-label="Script" placeholder="Type or paste your script."></textarea><div class="vrow"><button type="button" class="vb" id="vx-voice">Choose a voice</button><select id="vx-model" aria-label="Voice model"></select><span class="vnote" id="vx-count" style="margin:0 0 0 auto">0 / 5000</span><button type="button" class="vb pri" id="vx-go">Generate</button></div></div>'+
+ root.innerHTML='<div class="vw"><div class="vh"><b>SaarthiVoice</b><button type="button" class="vb pri" id="vx-call">Start voice call</button><button type="button" class="vb ico" id="vx-close" aria-label="Close voice studio">✕</button></div>'+
+ '<div class="vbox"><textarea id="vx-text" maxlength="5000" aria-label="Script" placeholder="Type or paste your script."></textarea><div class="vrow"><button type="button" class="vb" id="vx-voice">Choose a voice</button><select id="vx-model" aria-label="Voice model" disabled><option>Gemini 3.8 Flash TTS</option></select><span class="vnote" id="vx-count" style="margin:0 0 0 auto">0 / 5000</span><button type="button" class="vb pri" id="vx-go">Generate</button></div></div>'+
  '<p class="vnote" id="vx-note" role="status"></p><div id="vx-takes"></div>'+
  '<details class="vsec" open><summary>Audio tags</summary><div id="vx-tags"></div></details>'+
  '<details class="vsec"><summary>Voice settings</summary><div id="vx-set"></div></details>'+
@@ -3303,7 +3304,7 @@ async function reply(text){
  let full='',buffer='',chain=Promise.resolve(),failed=null;const line=logLine(voice.name,'…');
  const live=()=>S&&turn===S.turn;
  const say=sentence=>{const t=clean(sentence);if(!t||!live())return;
-  const audio=call('/api/eleven/speak',request(t.slice(0,900),voice,cfg.callModel),abort.signal);audio.catch(()=>{});
+  const audio=call('/api/eleven/speak',request(t.slice(0,900),voice,cfg.callModel||'gemini-3.8-flash-tts'),abort.signal);audio.catch(()=>{});
   chain=chain.then(async()=>{if(!live()||failed)return;const made=await audio;if(!live())return;const p=await play(made);setState('speaking');const box=E('div');cap.append(box);p.spans=caption(box,p.words);p.box=box;await p.done}).catch(e=>{failed=e})};
  try{
   const talk=S.history.slice(-12).map((m,i,a)=>i===a.length-1?{role:m.role,content:m.content+'\n\n(This is a live voice call. Answer in one to three short spoken sentences, in the language I used, with no lists, markdown, links or emoji.)'}:m);
@@ -3365,7 +3366,7 @@ function buildCall(){
  vc=E('div','hide');vc.id='vcall';vc.setAttribute('role','dialog');vc.setAttribute('aria-label','Voice call');
  vc.innerHTML='<div class="vw" style="padding-bottom:0"><div class="vh"><b id="vc-name">Voice call</b><button type="button" class="vb" id="vc-voice">Change voice</button></div></div><canvas id="vc-orb" role="button" tabindex="0" aria-label="Interrupt"></canvas><div id="vc-state" role="status"></div><div id="vc-time">00:00</div><div id="vc-cap"></div><div id="vc-log" hidden></div><div class="vc-type"><input class="vx-in" id="vc-text" placeholder="Or type a message" aria-label="Type a message"><button type="button" class="vb" id="vc-send">Send</button></div><div class="vc-bar"><button type="button" class="vb" id="vc-mute" aria-pressed="false">Mute</button><button type="button" class="vb" id="vc-cc" aria-pressed="true">Captions</button><button type="button" class="vb" id="vc-trans" aria-pressed="false">Transcript</button><button type="button" class="vb" id="vc-barge" aria-pressed="true">Talk to interrupt</button><button type="button" class="vb end" id="vc-end">End call</button></div>';
  document.body.appendChild(vc);
- const name=()=>{if(voice)q$('#vc-name').textContent='Talking with '+voice.name};changed.push(name);vc.name=name;
+ const name=()=>{if(voice)q$('#vc-name').textContent='SaarthiVoice · '+voice.name};changed.push(name);vc.name=name;
  const press=(id,on)=>q$(id).setAttribute('aria-pressed',on);
  q$('#vc-end').onclick=endCall;
  q$('#vc-voice').onclick=openPick;
@@ -3388,7 +3389,7 @@ async function startCall(){
  catch(_){if(S!==me)return;q$('#vc-cap').textContent='Allow the microphone to talk, or type below.'}
  try{await current();vc.name();
   const hello='Hi, I am '+voice.name.split(/\s+-\s+/)[0]+'. What can I help with?',turn=me.turn;logLine(voice.name,hello);
-  const made=await call('/api/eleven/speak',request(hello,voice,cfg.callModel));if(S!==me||turn!==me.turn)return;
+  const made=await call('/api/eleven/speak',request(hello,voice,cfg.callModel||'gemini-3.8-flash-tts'));if(S!==me||turn!==me.turn)return;
   const p=await play(made);setState('speaking');const box=E('div');q$('#vc-cap').append(box);p.spans=caption(box,p.words);p.box=box;await p.done;if(S===me&&turn===me.turn)listen()}
  catch(e){if(S===me){q$('#vc-cap').textContent=e.message;listen()}}
 }
