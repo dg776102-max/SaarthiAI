@@ -13,7 +13,7 @@ const VOICES = [
   ['Achird','Male','Friendly and approachable'],['Zubenelgenubi','Male','Casual and relaxed'],['Vindemiatrix','Female','Gentle and lyrical'],
   ['Sadachbia','Male','Lively and animated'],['Sadaltager','Male','Knowledgeable and warm'],['Sulafat','Female','Warm and inviting']
 ].map(([id,gender,description])=>({id,name:id,gender,description,labels:[gender,'Google Gemini TTS'],preview:''}));
-function createGoogleVoice({apiKey=process.env.GOOGLE_API_KEY,project=process.env.GOOGLE_CLOUD_PROJECT,fetchImpl=fetch}={}){
+function createGoogleVoice({apiKey=process.env.GOOGLE_API_KEY||process.env.GEMINI_API_KEY,project=process.env.GOOGLE_CLOUD_PROJECT,fetchImpl=fetch}={}){
  apiKey=String(apiKey||'').trim();project=String(project||'').trim();
  const enabled=()=>Boolean(apiKey&&project);
  async function speak(input={}){
