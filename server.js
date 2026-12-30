@@ -2507,6 +2507,34 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  // Serve crawler files before reading/parsing a request body. Search engines need
+  // these endpoints to be fast, deterministic, and independent of API middleware.
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const origin = 'https://saarthi-ai-aa0w.onrender.com';
+    if (url.pathname === '/robots.txt') {
+      const body = 'User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n';
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Length': Buffer.byteLength(body),
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      return req.method === 'HEAD' ? res.end() : res.end(body);
+    }
+    if (url.pathname === '/sitemap.xml') {
+      const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+        '  <url><loc>' + origin + '/</loc></url>\n' +
+        '</urlset>\n';
+      res.writeHead(200, {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Content-Length': Buffer.byteLength(body),
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      return req.method === 'HEAD' ? res.end() : res.end(body);
+    }
+  }
   let body = {};
   try {
     body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' ? 6 * 1024 * 1024 : MAX_BODY_BYTES);
@@ -3621,19 +3649,6 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/google589b4e0af5a88a81.html') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(req.method === 'HEAD' ? undefined : 'google-site-verification: google589b4e0af5a88a81.html');
-    }
-    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/robots.txt') {
-      const body = 'User-agent: *\nAllow: /\nSitemap: https://saarthi-ai-aa0w.onrender.com/sitemap.xml\n';
-      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-      return req.method === 'HEAD' ? res.end() : res.end(body);
-    }
-    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/sitemap.xml') {
-      const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-        '<url><loc>https://saarthi-ai-aa0w.onrender.com/</loc></url>' +
-        '</urlset>';
-      res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-      return req.method === 'HEAD' ? res.end() : res.end(body);
     }
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/workspace') {
       const workspacePath = path.join(__dirname, 'workspace.html');
