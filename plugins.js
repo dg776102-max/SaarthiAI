@@ -37,8 +37,20 @@ const DEFS = [
   { id: 'make', name: 'Make', kind: 'post', about: 'Start a Make scenario.', link: 'https://www.make.com/en/help/tools/webhooks',
     fields: [['url', 'Webhook URL', true, /^https:\/\/hook\.(eu1|eu2|us1|us2)\.make\.com\/[A-Za-z0-9]{15,100}$/]] },
   { id: 'ntfy', name: 'Phone alerts (ntfy)', kind: 'post', about: 'Free push alerts to your own phone with the ntfy app.', link: 'https://ntfy.sh',
-    fields: [['topic', 'Your secret topic name (12+ characters)', true, /^[A-Za-z0-9_-]{12,64}$/]] }
+    fields: [['topic', 'Your secret topic name (12+ characters)', true, /^[A-Za-z0-9_-]{12,64}$/]] },
+  { id: 'youtube', name: 'YouTube', kind: 'social', about: 'See your channel numbers and latest videos.', link: 'https://console.cloud.google.com/apis/credentials',
+    fields: [['apiKey', 'YouTube Data API key', true, /^AIza[A-Za-z0-9_-]{30,60}$/], ['channel', 'Channel ID (UC…) or @handle', false, /^(UC[A-Za-z0-9_-]{20,30}|@[A-Za-z0-9._-]{3,40})$/]] },
+  { id: 'ytstudio', name: 'YouTube Studio', kind: 'social', about: 'Private analytics for the last 28 days: views, watch time, subscribers.', link: 'https://developers.google.com/oauthplayground',
+    fields: [['clientId', 'Google OAuth client ID', false, /^[0-9]+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$/], ['clientSecret', 'OAuth client secret', true, /^[A-Za-z0-9_-]{15,100}$/], ['refreshToken', 'Refresh token (youtube.readonly and yt-analytics.readonly)', true, /^1\/\/[A-Za-z0-9_-]{20,500}$/]] },
+  { id: 'instagram', name: 'Instagram', kind: 'social', about: 'See your profile and posts, and publish a picture with a caption.', link: 'https://developers.facebook.com/apps',
+    fields: [['token', 'Access token (professional account)', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
+  { id: 'igstudio', name: 'Instagram Studio', kind: 'social', about: 'Insights for the last 28 days and your best posts.', link: 'https://developers.facebook.com/apps',
+    fields: [['token', 'Access token with insights permission', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
+  { id: 'tiktok', name: 'TikTok', kind: 'social', about: 'See your followers, likes and latest videos.', link: 'https://developers.tiktok.com/apps',
+    fields: [['token', 'Access token (user.info and video.list)', true, /^[A-Za-z0-9._!*-]{20,600}$/]] }
 ];
+const SITES = { brevo: 'brevo.com', resend: 'resend.com', whatsapp: 'whatsapp.com', twilio: 'twilio.com', telegram: 'telegram.org', slack: 'slack.com', discord: 'discord.com', sendgrid: 'sendgrid.com', mailgun: 'mailgun.com', facebook: 'facebook.com', teams: 'teams.microsoft.com', googlechat: 'chat.google.com', sheets: 'sheets.google.com', notion: 'notion.so', zapier: 'zapier.com', make: 'make.com', ntfy: 'ntfy.sh', youtube: 'youtube.com', ytstudio: 'studio.youtube.com', instagram: 'instagram.com', igstudio: 'business.instagram.com', tiktok: 'tiktok.com' };
+const igBase = v => (/^IG/.test(v.token) ? 'https://graph.instagram.com' : 'https://graph.facebook.com') + '/v23.0/';
 const byId = id => DEFS.find(d => d.id === id);
 
 function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
@@ -82,6 +94,62 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
   const notionHeaders = v => ({ Authorization: `Bearer ${v.token}`, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' });
   const twilioAuth = v => ({ Authorization: 'Basic ' + Buffer.from(`${v.sid}:${v.token}`).toString('base64') });
 
+  async function json(url, options = {}) {
+    let r;
+    try { r = await fetchImpl(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(20000) }); }
+    catch (_) { throw new Error('Could not reach the service. Try again.'); }
+    if (!r.ok) throw new Error(`The service refused this (${r.status}). Check the details you entered, or get a fresh token.`);
+    return r.json().catch(() => ({}));
+  }
+  const num = n => Number(n || 0).toLocaleString('en-IN');
+  const stat = (label, value) => ({ label, value: num(value) });
+  const item = (title, image, url, meta) => ({ title: String(title || 'Untitled').slice(0, 140), image: /^https:\/\//.test(image || '') ? image : '', url: /^https:\/\//.test(url || '') ? url : '', meta });
+
+  // Reads for the social plugins: a title, a few numbers and recent posts.
+  async function read(id, v) {
+    const yt = 'https://www.googleapis.com/youtube/v3/';
+    if (id === 'youtube') {
+      const by = v.channel.startsWith('@') ? 'forHandle=' : 'id=';
+      const c = (await json(`${yt}channels?part=snippet,statistics,contentDetails&${by}${encodeURIComponent(v.channel)}&key=${v.apiKey}`)).items?.[0];
+      if (!c) throw new Error('No YouTube channel was found for that ID or handle.');
+      const list = await json(`${yt}playlistItems?part=snippet&maxResults=12&playlistId=${encodeURIComponent(c.contentDetails.relatedPlaylists.uploads)}&key=${v.apiKey}`).catch(() => ({ items: [] }));
+      const ids = (list.items || []).map(x => x.snippet.resourceId.videoId).join(',');
+      const videos = ids ? (await json(`${yt}videos?part=snippet,statistics&id=${ids}&key=${v.apiKey}`)).items || [] : [];
+      return { title: c.snippet.title, stats: [stat('Subscribers', c.statistics.subscriberCount), stat('Views', c.statistics.viewCount), stat('Videos', c.statistics.videoCount)],
+        items: videos.map(x => item(x.snippet.title, x.snippet.thumbnails?.medium?.url, 'https://www.youtube.com/watch?v=' + x.id, `${num(x.statistics.viewCount)} views, ${num(x.statistics.likeCount)} likes`)) };
+    }
+    if (id === 'ytstudio') {
+      const token = (await json('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: v.clientId, client_secret: v.clientSecret, refresh_token: v.refreshToken, grant_type: 'refresh_token' }).toString() })).access_token;
+      const h = { headers: { Authorization: `Bearer ${token}` } };
+      const c = (await json(`${yt}channels?part=snippet&mine=true`, h)).items?.[0];
+      const day = t => new Date(t).toISOString().slice(0, 10);
+      const metrics = 'views,estimatedMinutesWatched,averageViewDuration,subscribersGained,likes,comments';
+      const report = await json(`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${day(Date.now() - 28 * 864e5)}&endDate=${day(Date.now())}&metrics=${metrics}`, h);
+      const row = report.rows?.[0] || [];
+      const names = ['Views', 'Minutes watched', 'Average view (seconds)', 'New subscribers', 'Likes', 'Comments'];
+      return { title: `${c?.snippet?.title || 'Your channel'}: last 28 days`, stats: names.map((n, i) => stat(n, row[i])), items: [] };
+    }
+    if (id === 'instagram' || id === 'igstudio') {
+      const base = igBase(v) + v.userId, h = { headers: { Authorization: `Bearer ${v.token}` } };
+      const me = await json(`${base}?fields=username,followers_count,follows_count,media_count`, h);
+      const media = (await json(`${base}/media?fields=caption,media_type,media_url,thumbnail_url,permalink,like_count,comments_count&limit=12`, h).catch(() => ({ data: [] }))).data || [];
+      const posts = list => list.map(m => item(m.caption || m.media_type, m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url), m.permalink, `${num(m.like_count)} likes, ${num(m.comments_count)} comments`));
+      if (id === 'instagram') return { title: '@' + me.username, stats: [stat('Followers', me.followers_count), stat('Following', me.follows_count), stat('Posts', me.media_count)], items: posts(media) };
+      const since = Math.floor(Date.now() / 1000) - 28 * 86400, until = Math.floor(Date.now() / 1000);
+      const insights = (await json(`${base}/insights?metric=reach,views,accounts_engaged,total_interactions&period=day&metric_type=total_value&since=${since}&until=${until}`, h)).data || [];
+      const best = [...media].sort((a, b) => (b.like_count + b.comments_count || 0) - (a.like_count + a.comments_count || 0));
+      return { title: `@${me.username}: last 28 days`, stats: insights.map(x => stat(x.title || x.name, x.total_value?.value)), items: posts(best) };
+    }
+    if (id === 'tiktok') {
+      const h = { Authorization: `Bearer ${v.token}` };
+      const me = (await json('https://open.tiktokapis.com/v2/user/info/?fields=display_name,follower_count,following_count,likes_count,video_count', { headers: h })).data?.user || {};
+      const videos = (await json('https://open.tiktokapis.com/v2/video/list/?fields=title,video_description,cover_image_url,share_url,view_count,like_count', { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ max_count: 12 }) }).catch(() => ({ data: {} }))).data?.videos || [];
+      return { title: me.display_name || 'TikTok', stats: [stat('Followers', me.follower_count), stat('Likes', me.likes_count), stat('Videos', me.video_count)],
+        items: videos.map(x => item(x.title || x.video_description, x.cover_image_url, x.share_url, `${num(x.view_count)} views, ${num(x.like_count)} likes`)) };
+    }
+    throw new Error('This plugin only sends.');
+  }
+
   async function send(id, v, { to = '', subject = '', message = '' }) {
     const def = byId(id);
     if (!def) throw new Error('Unknown plugin.');
@@ -93,6 +161,13 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
       if (!/^\+\d{8,15}$/.test(number)) throw new Error('Enter the phone number with its country code, like +919812345678.');
     }
     const title = subject || 'Message';
+    if (def.kind === 'social') {
+      if (id !== 'instagram') throw new Error('This plugin only reads.');
+      if (!/^https:\/\/\S{8,1000}$/.test(to)) throw new Error('Paste the web address (https) of the picture to publish.');
+      const base = igBase(v) + v.userId, h = { 'Content-Type': 'application/json', Authorization: `Bearer ${v.token}` };
+      const made = await json(`${base}/media`, { method: 'POST', headers: h, body: JSON.stringify({ image_url: to, caption: message.slice(0, 2200) }) });
+      return post(`${base}/media_publish`, { creation_id: made.id }, { Authorization: h.Authorization });
+    }
     if (id === 'brevo') return post('https://api.brevo.com/v3/smtp/email', { sender: { email: v.from }, to: [{ email: to }], subject: title, textContent: message }, { 'api-key': v.apiKey });
     if (id === 'resend') return post('https://api.resend.com/emails', { from: v.from, to: [to], subject: title, text: message }, { Authorization: `Bearer ${v.apiKey}` });
     if (id === 'whatsapp') return post(`https://graph.facebook.com/v23.0/${v.numberId}/messages`, { messaging_product: 'whatsapp', to: number.slice(1), type: 'text', text: { body: message.slice(0, 4000) } }, { Authorization: `Bearer ${v.token}` });
@@ -115,6 +190,7 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
 
   // Proves the keys work before they are saved.
   async function verify(id, v) {
+    if (byId(id).kind === 'social') return read(id, v);
     // Facebook posts are public and Notion pages are shared, so these two are only read, not written.
     if (id === 'facebook') return call(`https://graph.facebook.com/v23.0/${v.pageId}?fields=name`, { headers: { Authorization: `Bearer ${v.token}` } });
     if (id === 'notion') return call(`https://api.notion.com/v1/blocks/${v.pageId}`, { headers: notionHeaders(v) });
@@ -127,10 +203,10 @@ function createPlugins({ secret, fetchImpl = (...a) => fetch(...a) }) {
     if (id === 'twilio') return call(`https://api.twilio.com/2010-04-01/Accounts/${v.sid}.json`, { headers: twilioAuth(v) });
   }
 
-  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, connected: Boolean((saved || {})[d.id]),
+  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], sends: d.kind !== 'social' || d.id === 'instagram', reads: d.kind === 'social', connected: Boolean((saved || {})[d.id]),
     fields: d.fields.map(([name, label, hidden]) => ({ name, label, hidden })) }));
 
-  return { enabled, seal, open, check, verify, send, catalog };
+  return { enabled, seal, open, check, verify, send, read, catalog };
 }
 
 module.exports = { createPlugins, DEFS };

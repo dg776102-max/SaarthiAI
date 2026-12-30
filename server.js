@@ -3001,9 +3001,18 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/workspace/plugins') || route === 'POST /api/workspace/send' || route === 'POST /api/workspace/assistant') {
       const email = authEmail(req, body);
+      // Visitors may look through the plugins; connecting one needs an account.
+      if (route === 'GET /api/workspace/plugins' && !(email && db.users[email])) return json(res, 200, { ready: plugins.enabled, signedIn: false, plugins: plugins.catalog({}) });
       if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
       const user = db.users[email], saved = user.plugins || {};
-      if (route === 'GET /api/workspace/plugins') return json(res, 200, { ready: plugins.enabled, plugins: plugins.catalog(saved) });
+      if (route === 'POST /api/workspace/plugins/read') {
+        const id = String(body.id || '');
+        if (!plugins.enabled || !Object.hasOwn(saved, id)) return json(res, 400, { error: 'Connect this plugin first.' });
+        if (rateLimited('plugin-read:' + email, 60, 3600000)) return json(res, 429, { error: 'Please wait a while before refreshing again.' });
+        try { return json(res, 200, await plugins.read(id, plugins.open(email, id, saved[id]))); }
+        catch (err) { return json(res, 400, { error: /unable to authenticate/i.test(err.message) ? 'Please connect this plugin again.' : String(err.message).slice(0, 200) }); }
+      }
+      if (route === 'GET /api/workspace/plugins') return json(res, 200, { ready: plugins.enabled, signedIn: true, plugins: plugins.catalog(saved) });
       if (route === 'POST /api/workspace/plugins/remove') {
         if (Object.hasOwn(saved, String(body.id))) { delete user.plugins[String(body.id)]; saveDb(); }
         return json(res, 200, { success: true });
