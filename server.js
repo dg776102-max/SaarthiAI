@@ -1408,6 +1408,10 @@ function storableMessage(m) {
   if (typeof m.model === 'string') out.model = m.model.slice(0, 60);
   if (Number.isFinite(m.at) && m.at > 1e12 && m.at < Date.now() + 864e5) out.at = Math.round(m.at); // when the answer was given (drives the "2 min ago" label)
   if (m.role === 'assistant' && (m.feedback === 'like' || m.feedback === 'dislike')) out.feedback = m.feedback;
+  if (m.role === 'assistant' && Array.isArray(m.work)) { // terminal steps: what ran and what it printed
+    const t = (x, n) => redactSecrets(String(x == null ? '' : x)).slice(0, n);
+    out.work = m.work.slice(0, 26).filter(Boolean).map(w => ({ title: t(w.title, 300), command: t(w.command, 4000), output: t(w.output, 4000), ok: w.ok !== false }));
+  }
   if (m.role === 'assistant' && m.task && Array.isArray(m.task.steps)) { // the saved "steps + thinking" panel
     const t = (x, n) => String(x == null ? '' : x).slice(0, n);
     out.task = {
