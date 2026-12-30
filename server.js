@@ -2616,7 +2616,7 @@ const server = http.createServer(async (req, res) => {
   }
   let body = {};
   try {
-    body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' ? 6 * 1024 * 1024 : MAX_BODY_BYTES);
+    body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' ? 6 * 1024 * 1024 : url.pathname === '/api/workspace/send' ? MAX_UPLOAD_BYTES : MAX_BODY_BYTES);
     const route = `${req.method} ${url.pathname}`;
     if (route === 'GET /api/oauth/google/callback') {
       const state = String(url.searchParams.get('state') || '');
@@ -3150,6 +3150,9 @@ const server = http.createServer(async (req, res) => {
             subject: String(body.subject || '').trim().slice(0, 180),
             message: String(body.message || '').trim().slice(0, 8000),
             mediaUrl: String(body.mediaUrl || '').trim().slice(0, 2000),
+            mediaBase64: String(body.mediaBase64 || ''),
+            mediaMime: String(body.mediaMime || '').slice(0, 100),
+            mediaName: String(body.mediaName || '').slice(0, 100),
             mediaType: String(body.mediaType || 'text').slice(0, 20),
             tags: String(body.tags || '').slice(0, 1000),
             privacyStatus: String(body.privacyStatus || 'private').slice(0, 20)

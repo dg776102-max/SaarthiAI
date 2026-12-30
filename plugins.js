@@ -161,7 +161,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     throw new Error('This plugin only sends.');
   }
 
-  async function send(id, v, { to = '', subject = '', message = '', mediaUrl = '', mediaType = 'text', tags = '', privacyStatus = 'private' }) {
+  async function send(id, v, { to = '', subject = '', message = '', mediaUrl = '', mediaBase64 = '', mediaMime = '', mediaName = '', mediaType = 'text', tags = '', privacyStatus = 'private' }) {
     const def = byId(id);
     if (!def) throw new Error('Unknown plugin.');
     if (!message) throw new Error('Write a caption or message first.');
@@ -174,6 +174,14 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     const mediaKind = String(mediaType || 'text').toLowerCase();
     const tagList = [...new Set(String(tags || '').split(/[,#\s]+/).map(x => x.replace(/^#/, '').trim()).filter(x => /^[\p{L}\p{N}_-]{1,30}$/u.test(x)))].slice(0, 30);
     const description = message.slice(0, 5000);
+    let mediaBytes = null;
+    if (mediaBase64) {
+      if (typeof mediaBase64 !== 'string' || mediaBase64.length > 28 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(mediaBase64)) throw new Error('Choose a media file smaller than 20 MB.');
+      mediaBytes = Buffer.from(mediaBase64, 'base64');
+      if (!mediaBytes.length || mediaBytes.length > 20 * 1024 * 1024) throw new Error('Choose a media file smaller than 20 MB.');
+    }
+    const mime = String(mediaMime || 'video/mp4').split(';')[0].slice(0, 100);
+    const fileName = String(mediaName || 'saarthi-upload.mp4').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 100);
     let number = '';
     if (def.kind === 'email' && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error('Enter a valid customer email address.');
     if (def.kind === 'phone') {
@@ -182,7 +190,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     }
     const title = subject || 'Message';
     if (id === 'youtube') {
-      if (!media) throw new Error('Add a public HTTPS video URL. YouTube Shorts are uploaded as videos; YouTube classifies eligible vertical videos as Shorts.');
+      if (!media && !mediaBytes) throw new Error('Choose a video file or add a public HTTPS video URL. YouTube Shorts are uploaded as videos; YouTube classifies eligible vertical videos as Shorts.');
       if (mediaKind === 'community') throw new Error('YouTube Community posts are not supported by the public YouTube Data API. Video and Shorts uploads are supported.');
       let accessToken = v.accessToken || '';
       if (Number(v.expiresAt || 0) < Date.now() + 60000) {
@@ -191,20 +199,24 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
         accessToken = refreshed.access_token || '';
       }
       if (!accessToken) throw new Error('Reconnect Google and grant YouTube upload access.');
-      const file = await fetchImpl(media, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(120000) });
-      if (!file.ok) throw new Error('Saarthi could not download the video from that URL.');
-      const bytes = await file.arrayBuffer();
-      if (!bytes.byteLength || bytes.byteLength > 256 * 1024 * 1024) throw new Error('YouTube video must be between 1 byte and 256 MB for this uploader.');
-      const mime = String(file.headers?.get?.('content-type') || 'video/mp4').split(';')[0];
+      let bytes = mediaBytes;
+      let uploadMime = mime;
+      if (!bytes) {
+        const file = await fetchImpl(media, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(120000) });
+        if (!file.ok) throw new Error('Saarthi could not download the video from that URL.');
+        bytes = Buffer.from(await file.arrayBuffer());
+        uploadMime = String(file.headers?.get?.('content-type') || 'video/mp4').split(';')[0];
+      }
+      if (!bytes.length || bytes.length > 256 * 1024 * 1024) throw new Error('YouTube video must be between 1 byte and 256 MB for this uploader. Local file uploads are limited to 20 MB.');
       const metadata = { snippet: { title: title.slice(0, 100), description, tags: tagList }, status: { privacyStatus: ['public','unlisted','private'].includes(privacyStatus) ? privacyStatus : 'private' } };
       const form = new FormData();
       form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-      form.append('media', new Blob([bytes], { type: mime }), 'saarthi-upload.' + (mime.split('/')[1] || 'mp4'));
+      form.append('media', new Blob([bytes], { type: uploadMime }), fileName);
       const uploaded = await json('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status', { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form });
       return uploaded;
     }
     if (id === 'instagram') {
-      if (!media) throw new Error('Add a public HTTPS image or video URL for Instagram.');
+      if (!media) throw new Error('Instagram needs a public HTTPS image or video URL that Meta can fetch. Upload your media to a public host first.');
       const base = igBase(v) + v.userId, h = { 'Content-Type': 'application/json', Authorization: `Bearer ${v.token}` };
       const video = ['video','reel','short'].includes(mediaKind);
       const payload = video ? { media_type: 'REELS', video_url: media, caption: description.slice(0, 2200), share_to_feed: true } : { image_url: media, caption: description.slice(0, 2200) };
@@ -223,13 +235,25 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
       return json(`${base}/media_publish`, { method: 'POST', headers: h, body: JSON.stringify({ creation_id: made.id }) });
     }
     if (id === 'tiktok') {
-      if (!media) throw new Error('Add a public HTTPS video URL for TikTok. TikTok must be able to fetch it from a verified domain.');
+      if (!media && !mediaBytes) throw new Error('Choose a video file or add a public HTTPS video URL for TikTok.');
       if (!['video','reel','short'].includes(mediaKind)) throw new Error('TikTok publishing currently supports video posts.');
-      return json('https://open.tiktokapis.com/v2/post/publish/video/init/', { method: 'POST', headers: { Authorization: `Bearer ${v.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ post_info: { title: description.slice(0, 150), privacy_level: 'SELF_ONLY', disable_comment: false, disable_duet: false, disable_stitch: false }, source_info: { source: 'PULL_FROM_URL', video_url: media } }) });
+      const sourceInfo = mediaBytes ? { source: 'FILE_UPLOAD', video_size: mediaBytes.length, chunk_size: mediaBytes.length, total_chunk_count: 1 } : { source: 'PULL_FROM_URL', video_url: media };
+      const started = await json('https://open.tiktokapis.com/v2/post/publish/video/init/', { method: 'POST', headers: { Authorization: `Bearer ${v.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ post_info: { title: description.slice(0, 150), privacy_level: 'SELF_ONLY', disable_comment: false, disable_duet: false, disable_stitch: false }, source_info: sourceInfo }) });
+      if (mediaBytes) {
+        const uploadUrl = started.data?.upload_url;
+        if (!uploadUrl) throw new Error('TikTok did not provide a file upload URL. Check video.publish permission and app approval.');
+        const uploaded = await fetchImpl(uploadUrl, { method: 'PUT', headers: { 'Content-Type': mime, 'Content-Length': String(mediaBytes.length), 'Content-Range': `bytes 0-${mediaBytes.length - 1}/${mediaBytes.length}` }, body: mediaBytes, redirect: 'error', signal: AbortSignal.timeout(120000) });
+        if (!uploaded.ok) throw new Error('TikTok could not receive the video file (' + uploaded.status + ').');
+      }
+      return started;
     }
-    if (id === 'facebook' && media) {
+    if (id === 'facebook' && (media || mediaBytes)) {
       const h = { Authorization: `Bearer ${v.token}` };
-      if (['video','reel','short'].includes(mediaKind)) return json(`https://graph.facebook.com/v23.0/${v.pageId}/videos`, { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ file_url: media, title: title.slice(0, 100), description }) });
+      if (['video','reel','short'].includes(mediaKind)) {
+        if (mediaBytes) { const form = new FormData();form.append('source',new Blob([mediaBytes],{type:mime}),fileName);form.append('title',title.slice(0,100));form.append('description',description);return json(`https://graph.facebook.com/v23.0/${v.pageId}/videos`,{method:'POST',headers:h,body:form}); }
+        return json(`https://graph.facebook.com/v23.0/${v.pageId}/videos`, { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ file_url: media, title: title.slice(0, 100), description }) });
+      }
+      if (mediaBytes) { const form = new FormData();form.append('source',new Blob([mediaBytes],{type:mime}),fileName);form.append('caption',description);return json(`https://graph.facebook.com/v23.0/${v.pageId}/photos`,{method:'POST',headers:h,body:form}); }
       return json(`https://graph.facebook.com/v23.0/${v.pageId}/photos`, { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ url: media, caption: description }) });
     }
     if (def.kind === 'social') throw new Error('This social provider does not support publishing through its current connection.');
