@@ -698,7 +698,7 @@ async function handleVoice(req, res, url, route, body) {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       if (!text) return json(res, 400, { error: 'Enter the words you want spoken.' });
       if (text.length > 5000) return json(res, 413, { error: 'Speech text is limited to 5,000 characters per clip.' });
-      if (!eleven.enabled()) return json(res, 503, { error: 'Voices are not set up yet on this server.' });
+      if (!googleVoice.enabled()) return json(res, 503, { error: 'SaarthiVoice is not configured. Add GOOGLE_API_KEY and GOOGLE_CLOUD_PROJECT in Render.' });
       const refused = takeSpeech(who, signedIn, text.length);
       if (refused) return json(res, 429, { error: refused });
       const made = await googleVoice.speak({ ...body, text, voiceId: body.voiceId || body.voice });
@@ -3711,7 +3711,7 @@ server.listen(PORT, () => {
       const rd = r.body.getReader(); const first = await rd.read(); if (r.status === 402) apxDownUntil = Date.now() + 30 * 60000; console.log('[APX_PROBE] HTTP ' + r.status + ' first chunk ' + (Date.now() - t0) + 'ms ' + redactSecrets(Buffer.from(first.value || '').toString().replace(/\s+/g, ' ').slice(0, 160))); try { rd.cancel(); } catch (_) {}
     } catch (e) { console.log('[APX_PROBE] ' + String(e.message).slice(0, 100)); }
   }, 24000);
-  if (eleven.enabled()) setTimeout(() => eleven.voices().then(v => console.log('[VOICE_PROBE] ok, ' + v.length + ' voices')).catch(e => console.warn('[VOICE_PROBE] failed:', redactSecrets(String(e.message)).slice(0, 200))), 4000).unref();
+  if (googleVoice.enabled()) setTimeout(() => googleVoice.voices().then(v => console.log('[SAARTHIVOICE] Google TTS configured; ' + v.length + ' voices available')).catch(e => console.warn('[SAARTHIVOICE] failed:', redactSecrets(String(e.message)).slice(0, 200))), 4000).unref();
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
