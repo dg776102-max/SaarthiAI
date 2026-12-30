@@ -281,15 +281,6 @@ const OLLAMA_SEARCH_URL = process.env.OLLAMA_SEARCH_URL || 'https://ollama.com/a
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '';
 const DAILY_RESET_TIME_ZONE = process.env.DAILY_RESET_TIME_ZONE || 'Asia/Kolkata';
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-const KOKORO_BASE = normalizedBase(process.env.KOKORO_API_BASE_URL || 'http://127.0.0.1:8880/v1');
-const KOKORO_API_KEY = String(process.env.KOKORO_API_KEY || '').trim();
-const KOKORO_VOICES = [
-  { id:'af_bella', name:'Bella · American English' }, { id:'af_nicole', name:'Nicole · American English' }, { id:'af_sarah', name:'Sarah · American English' }, { id:'af_sky', name:'Sky · American English' }, { id:'af_nova', name:'Nova · American English' }, { id:'af_alloy', name:'Alloy · American English' }, { id:'af_jessica', name:'Jessica · American English' }, { id:'af_river', name:'River · American English' }, { id:'am_adam', name:'Adam · American English' }, { id:'am_michael', name:'Michael · American English' }, { id:'am_fenrir', name:'Fenrir · American English' }, { id:'am_puck', name:'Puck · American English' }, { id:'am_echo', name:'Echo · American English' }, { id:'am_eric', name:'Eric · American English' }, { id:'am_liam', name:'Liam · American English' }, { id:'am_onyx', name:'Onyx · American English' }, { id:'am_santa', name:'Santa · American English' },
-  { id:'bf_emma', name:'Emma · British English' }, { id:'bf_isabella', name:'Isabella · British English' }, { id:'bf_alice', name:'Alice · British English' }, { id:'bf_lily', name:'Lily · British English' }, { id:'bm_george', name:'George · British English' }, { id:'bm_lewis', name:'Lewis · British English' }, { id:'bm_daniel', name:'Daniel · British English' }, { id:'bm_fable', name:'Fable · British English' },
-  { id:'jf_alpha', name:'Alpha · Japanese' }, { id:'jf_gongitsune', name:'Gongitsune · Japanese' }, { id:'jf_nezumi', name:'Nezumi · Japanese' }, { id:'jf_tebukuro', name:'Tebukuro · Japanese' }, { id:'jm_kumo', name:'Kumo · Japanese' },
-  { id:'zf_xiaobei', name:'Xiaobei · Chinese' }, { id:'zf_xiaoni', name:'Xiaoni · Chinese' }, { id:'zf_xiaoxiao', name:'Xiaoxiao · Chinese' }, { id:'zf_xiaoyi', name:'Xiaoyi · Chinese' }, { id:'zm_yunjian', name:'Yunjian · Chinese' }, { id:'zm_yunxi', name:'Yunxi · Chinese' }, { id:'zm_yunxia', name:'Yunxia · Chinese' }, { id:'zm_yunyang', name:'Yunyang · Chinese' },
-  { id:'ef_dora', name:'Dora · Spanish' }, { id:'em_alex', name:'Alex · Spanish' }, { id:'em_santa', name:'Santa · Spanish' }, { id:'ff_siwis', name:'Siwis · French' }, { id:'hf_alpha', name:'Alpha · Hindi' }, { id:'hf_beta', name:'Beta · Hindi' }, { id:'hm_omega', name:'Omega · Hindi' }, { id:'hm_psi', name:'Psi · Hindi' }, { id:'if_sara', name:'Sara · Italian' }, { id:'im_nicola', name:'Nicola · Italian' }, { id:'pf_dora', name:'Dora · Brazilian Portuguese' }, { id:'pm_alex', name:'Alex · Brazilian Portuguese' }, { id:'pm_santa', name:'Santa · Brazilian Portuguese' }
-];
 // Optional "run code on the server" (Node.js / Python / shell with internet, npm and pip). OFF unless AGENT_RUN=true.
 const AGENT_RUN = String(process.env.AGENT_RUN || '').toLowerCase() === 'true';
 const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCase() === 'users' ? 'users' : 'local';
@@ -673,6 +664,55 @@ function bearerToken(req, body = {}) {
   const match = header.match(/^Bearer\s+(.+)$/i);
   return (match && match[1]) || body.token || '';
 }
+// Speech costs credits on the site owner's ElevenLabs account, so every visitor has a daily allowance.
+const eleven = require('./eleven').createEleven();
+const speechUsed = new Map();
+function takeSpeech(who, signedIn, characters) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (speechUsed.get('day') !== day) { speechUsed.clear(); speechUsed.set('day', day); }
+  const limit = signedIn ? Number(process.env.SPEECH_DAILY_USER) || 30000 : Number(process.env.SPEECH_DAILY_GUEST) || 3000;
+  const total = speechUsed.get('total') || 0, mine = speechUsed.get(who) || 0;
+  if (total + characters > (Number(process.env.SPEECH_DAILY_TOTAL) || 100000)) return 'Saarthi has used up today\u2019s voice allowance. Please try again tomorrow.';
+  if (mine + characters > limit) return signedIn ? 'You have used today\u2019s voice allowance. It resets tomorrow.' : 'Guests get a small voice allowance each day and yours is used up. Log in for more.';
+  speechUsed.set('total', total + characters); speechUsed.set(who, mine + characters);
+  return '';
+}
+async function handleVoice(req, res, url, route, body) {
+  const email = authEmail(req, body);
+  const signedIn = Boolean(email && db.users[email]);
+  const who = signedIn ? 'u:' + email : 'ip:' + clientIp(req);
+  try {
+    if (route === 'GET /api/eleven/config') return json(res, 200, { ready: eleven.enabled() });
+    if (rateLimited('voice:' + who, 90, 60000)) return json(res, 429, { error: 'Too many voice requests. Please wait a moment.' });
+    if (route === 'GET /api/eleven/voices') return json(res, 200, { voices: await eleven.voices() });
+    if (route === 'GET /api/eleven/library') return json(res, 200, await eleven.library(Object.fromEntries(url.searchParams)));
+    if (route === 'GET /api/eleven/models') return json(res, 200, { models: await eleven.models() });
+    if (route === 'POST /api/eleven/transcribe') {
+      const data = String(body.audio || '');
+      if (!data) return json(res, 400, { error: 'No audio received.' });
+      if (rateLimited('stt:' + who, signedIn ? 30 : 12, 60000)) return json(res, 429, { error: 'Too many voice messages. Please wait a moment.' });
+      return json(res, 200, { text: await eleven.transcribe(Buffer.from(data, 'base64'), String(body.mime || '').slice(0, 60), body.language) });
+    }
+    if (route === 'POST /api/eleven/speak' || route === 'POST /api/tts') {
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!text) return json(res, 400, { error: 'Enter the words you want spoken.' });
+      if (text.length > 5000) return json(res, 413, { error: 'Speech text is limited to 5,000 characters per clip.' });
+      if (!eleven.enabled()) return json(res, 503, { error: 'Voices are not set up yet on this server.' });
+      const refused = takeSpeech(who, signedIn, text.length);
+      if (refused) return json(res, 429, { error: refused });
+      const made = await eleven.speak({ ...body, text, voiceId: body.voiceId || body.voice }, { mayAddVoice: signedIn });
+      if (route === 'POST /api/eleven/speak') return json(res, 200, made);
+      const audio = Buffer.from(made.audio, 'base64');
+      res.writeHead(200, { 'Content-Type': made.mime, 'Content-Length': audio.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(audio);
+    }
+    return json(res, 404, { error: 'Not found.' });
+  } catch (err) {
+    console.warn('[voice]', redactSecrets(String(err && err.message || err)).slice(0, 200));
+    return json(res, err.status || 502, { error: err.status ? err.message : 'The voice service did not answer. Please try again.' });
+  }
+}
+
 function authEmail(req, body = {}) {
   return sessionEmail(bearerToken(req, body));
 }
@@ -2552,21 +2592,6 @@ const server = http.createServer(async (req, res) => {
       return json(res, 429, { error: 'Image creation is limited to 3 requests per minute per visitor. Please wait a moment and try again.' });
     }
 
-    if (route === 'GET /api/voices') {
-      let ready = false, available = null;
-      try {
-        const headers = KOKORO_API_KEY ? { Authorization: `Bearer ${KOKORO_API_KEY}` } : {};
-        const upstream = await fetch(`${KOKORO_BASE}/audio/voices`, { headers, signal: AbortSignal.timeout(1800) });
-        if (upstream.ok) {
-          const data = await upstream.json();
-          const list = Array.isArray(data) ? data : (data.voices || data.data || []);
-          const ids = new Set(list.map(v => typeof v === 'string' ? v : v && (v.id || v.voice_id || v.name)).filter(Boolean));
-          if (ids.size) { available = KOKORO_VOICES.filter(v => ids.has(v.id)); ready = true; }
-        }
-      } catch (_) {}
-      return json(res, 200, { ready, voices: available && available.length ? available : KOKORO_VOICES, defaultVoice: 'af_bella', provider: 'Kokoro-FastAPI' });
-    }
-
     // ---- Long AI video (Agnes Video): scenes are made one after another, matched frame-to-frame, and joined automatically ----
     if (route === 'GET /api/video/config') {
       return json(res, 200, { ready: require('./agnes-video').enabled(), aspects: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], resolutions: require('./agnes-video').flash ? ['360p', '480p', '720p'] : ['360p', '480p', '720p', '1080p'], maxSeconds: 120 });
@@ -2642,45 +2667,8 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, tf.pub(job));
     }
 
-    if (route === 'POST /api/tts') {
-      if (rateLimited(`tts:${clientIp(req)}`, 15, 60000)) return json(res, 429, { error: 'Voice generation is limited to 15 clips per minute. Please wait a moment.' });
-      const text = typeof body.text === 'string' ? body.text.trim() : '';
-      const voice = typeof body.voice === 'string' ? body.voice.trim() : 'af_bella';
-      if (!text) return json(res, 400, { error: 'Enter the words you want spoken.' });
-      if (text.length > 5000) return json(res, 413, { error: 'Speech text is limited to 5,000 characters per clip.' });
-      const vexyl = require('./vexyl');
-      if (vexyl.enabled()) { // preferred voice engine when configured; Kokoro below is the fallback
-        try {
-          const wav = await vexyl.synth(text, { lang: body.lang, style: body.style });
-          if (wav.length && wav.length < 40 * 1024 * 1024) { res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Content-Disposition': 'attachment; filename="saarthi-voice.wav"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end(wav); }
-        } catch (err) { console.warn('[VEXYL]', String(err.message).slice(0, 100)); }
-      }
-      const cfTts = require('./tts-cf');
-      if (cfTts.enabled() && cfTts.supports(text)) { // English voice with [tags]; Kokoro below is the fallback
-        try {
-          const mp3 = await cfTts.synth(text, voice, Array.isArray(body.parts) ? body.parts : null);
-          res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': mp3.length, 'Content-Disposition': 'attachment; filename="saarthi-voice.mp3"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-          return res.end(mp3);
-        } catch (err) { console.warn('[TTS_CF]', redactSecrets(String(err.message)).slice(0, 200)); }
-      }
-      if (!KOKORO_VOICES.some(v => v.id === voice)) return json(res, 400, { error: 'Choose a voice from the available voice list.' });
-      try {
-        const headers = { 'Content-Type': 'application/json', ...(KOKORO_API_KEY ? { Authorization: `Bearer ${KOKORO_API_KEY}` } : {}) };
-        const upstream = await fetch(`${KOKORO_BASE}/audio/speech`, { method: 'POST', headers, body: JSON.stringify({ model: 'kokoro', input: text, voice, response_format: 'mp3', speed: 1.0 }), signal: AbortSignal.timeout(90000) });
-        if (!upstream.ok) {
-          const detail = (await upstream.text()).slice(0, 300);
-          console.warn('[Kokoro]', upstream.status, detail);
-          return json(res, 503, { error: 'Kokoro could not create speech. Check the local service and model; see KOKORO.md for setup.' });
-        }
-        const audio = Buffer.from(await upstream.arrayBuffer());
-        if (!audio.length || audio.length > 25 * 1024 * 1024) return json(res, 502, { error: 'Kokoro returned an empty or oversized audio file.' });
-        res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': audio.length, 'Content-Disposition': 'attachment; filename="saarthi-voice.mp3"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-        return res.end(audio);
-      } catch (err) {
-        console.warn('[Kokoro unavailable]', err.message);
-        return json(res, 503, { error: 'Kokoro is not available. Start the local Kokoro-FastAPI service and try again; see KOKORO.md for setup.' });
-      }
-    }
+    // ---- Voices (ElevenLabs) ----
+    if (url.pathname.startsWith('/api/eleven/') || route === 'POST /api/tts') return await handleVoice(req, res, url, route, body);
 
     // ---- Word / Excel / PowerPoint files from an answer ----
     if (route === 'POST /api/export/office') {
@@ -3713,10 +3701,7 @@ server.listen(PORT, () => {
       const rd = r.body.getReader(); const first = await rd.read(); if (r.status === 402) apxDownUntil = Date.now() + 30 * 60000; console.log('[APX_PROBE] HTTP ' + r.status + ' first chunk ' + (Date.now() - t0) + 'ms ' + redactSecrets(Buffer.from(first.value || '').toString().replace(/\s+/g, ' ').slice(0, 160))); try { rd.cancel(); } catch (_) {}
     } catch (e) { console.log('[APX_PROBE] ' + String(e.message).slice(0, 100)); }
   }, 24000);
-  if (process.env.MODEL_PROBE !== 'false' && require('./tts-cf').enabled()) setTimeout(async () => { // does the voice engine answer?
-    try { const b = await require('./tts-cf').synth('Saarthi voice check.', 'af_bella'); console.log('[TTS_PROBE] ok ' + b.length + ' bytes'); }
-    catch (e) { console.log('[TTS_PROBE] ' + redactSecrets(String(e.message)).slice(0, 200)); }
-  }, 28000);
+  if (eleven.enabled()) setTimeout(() => eleven.voices().then(v => console.log('[VOICE_PROBE] ok, ' + v.length + ' voices')).catch(e => console.warn('[VOICE_PROBE] failed:', redactSecrets(String(e.message)).slice(0, 200))), 4000).unref();
   if (CF_IMAGES) cloudflare.check().then(r => console.log(r.ok ? 'Cloudflare image generation is ready.' : `Cloudflare image generation is not ready: ${r.reason}`)).catch(() => {});
   else if (IMAGE_PROVIDER === 'qwen-comfy') qwenComfy.check().then(r => console.log(r.ok ? 'Local Qwen-Image 2.1 ComfyUI is ready.' : 'Local Qwen-Image 2.1 is not configured or ComfyUI is unavailable.')).catch(() => {});
   else console.log(nvidiaImage.check().ok ? 'NVIDIA image generation is configured.' : 'NVIDIA image generation needs NVIDIA_API_KEY.');
