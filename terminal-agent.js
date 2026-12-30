@@ -39,6 +39,11 @@ function parseStep(text) {
 
 const DANGEROUS = [/\/proc\//, /\.env\b/, /db\.json/, /\/etc\/(?:passwd|shadow)/, /\bsudo\b/, /\bsu\s+-/, /rm\s+-[a-z]*r[a-z]*f?\s+\/(?!\w)/, /:\(\)\s*\{/, /\bmkfs\b/, /\bdd\s+if=/, /process\.env/, /\benv\b\s*(?:\||$)/, /\bprintenv\b/, /\bssh\b/, /\bnc\s+-/, /\/dev\/tcp/];
 function blocked(cmd) { return DANGEROUS.find(re => re.test(cmd)) ? 'That command touches something that is not allowed in the sandbox.' : ''; }
+function allowedUser(email, registered, allowlist) {
+  const who = String(email || '').trim().toLowerCase();
+  const allowed = Array.isArray(allowlist) ? allowlist.map(x => String(x || '').trim().toLowerCase()).filter(Boolean) : [];
+  return Boolean(who && registered && allowed.length && allowed.includes(who));
+}
 
 // Previous files are written back before each step because every step runs in a fresh folder.
 function restoreScript(files, command) {
@@ -56,4 +61,4 @@ function mergeFiles(files, fresh) {
   for (const f of m.values()) { total += f.b64.length; if (total > 8000000) break; out.push(f); }
   return out;
 }
-module.exports = { SYSTEM, parseStep, blocked, restoreScript, mergeFiles };
+module.exports = { SYSTEM, parseStep, blocked, restoreScript, mergeFiles, allowedUser };

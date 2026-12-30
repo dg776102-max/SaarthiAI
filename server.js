@@ -289,10 +289,8 @@ const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCa
 const AGENT_POWER_USERS = String(process.env.AGENT_POWER_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 function canUseServerRunner(email) {
-  // Every authenticated Saarthi account can use the terminal agent for now.
-  // Keep the authenticated-account check; do not expose execution to anonymous requests.
   const who = String(email || '').trim().toLowerCase();
-  return Boolean(who && db.users && db.users[who]);
+  return tagent.allowedUser(who, Boolean(who && db.users && db.users[who]), AGENT_RUN_USERS);
 }
 // A message that is itself a shell command: "$ cmd", "terminal: cmd", or "run `cmd` in the terminal".
 function typedCommand(task) {
@@ -3436,14 +3434,15 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
     }
 
     if (route === 'POST /api/agent/terminal') {
-      if (!AGENT_RUN) return json(res, 403, { error: 'Running code on the server is turned off.' });
+      if (!AGENT_RUN) return json(res, 503, { error: 'Agent Mode is disabled on this server. A private, isolated execution environment must be configured before remote terminal access can be enabled.' });
       let power = false;
       if (AGENT_RUN_ALLOW === 'local') {
-        if (!isLocalRequest(req)) return json(res, 403, { error: 'The terminal agent only works from the computer that hosts Saarthi.' });
+        if (!isLocalRequest(req)) return json(res, 403, { error: 'Agent Mode is configured for local-only access. The public Render website needs an explicit account allowlist.' });
       } else {
         const who = body.isGuest === true ? '' : String(authEmail(req, body) || '').toLowerCase();
         if (!who) return json(res, 403, { error: 'Please sign in to use the terminal agent.' });
-        if (!canUseServerRunner(who)) return json(res, 403, { error: 'Server-side command execution is restricted to the primary account or configured allowlisted accounts.' });
+        if (!AGENT_RUN_USERS.length) return json(res, 503, { error: 'Remote Agent Mode has no approved account allowlist. Configure AGENT_RUN_USERS for the owner account.' });
+        if (!canUseServerRunner(who)) return json(res, 403, { error: 'This account is not approved for remote Agent Mode.' });
         if (rateLimited(`tagent:${who}`, 30, 3600000)) return json(res, 429, { error: 'You have used your 30 terminal-agent runs for this hour.' });
         power = AGENT_POWER_USERS.includes(who);
       }
@@ -3453,10 +3452,18 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
       const emit = o => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch (_) {} };
       const gone = new AbortController(); res.on('close', () => gone.abort());
+      // Keep Render's streaming proxy alive while the model is thinking or a tool is running.
+      const heartbeat = setInterval(() => { if (!gone.signal.aborted) { try { res.write(': keep-alive\\n\\n'); } catch (_) {} } }, 15000);
+      if (typeof heartbeat.unref === 'function') heartbeat.unref();
       const ask = async (messages) => {
         const tries = [];
-        if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'poolside/laguna-xs-2.1']);
-        if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'qwen/qwen4-35b-a3b']);
+        if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
+          tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'poolside/laguna-xs-2.1']);
+          tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'nvidia/nemotron-3.5-super-vl-120b-a12b']);
+          tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'nvidia/nemotron-3-ultra-550b-a55b']);
+          tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'nvidia/nemotron-3.5-lightning-30b-a3b']);
+          tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'qwen/qwen4-35b-a3b']);
+        }
         if (GEMINI_API_KEY) tries.push([GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_CODER_MODELS[0] || 'gemini-3.5-flash-lite']);
         let lastErr = 'No AI model is configured.';
         for (const [url, key, name] of tries) {
@@ -3565,6 +3572,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
         if (!typed && (step > MAX_STEPS || Date.now() >= DEADLINE)) emit({ final: true, summary: 'Stopped after ' + (step - 1) + ' steps. Check the log above for what was done and what is left.', steps: step - 1, files: sendFiles() });
       } catch (e) { emit({ error: String(e && e.message || e).slice(0, 200) }); }
       finally {
+        clearInterval(heartbeat);
         if (canSave) { try { const r = await ws.saveDir(owner, workdir); emit({ saved: r.saved, skipped: r.skipped, full: !!r.full }); } catch (e) { console.warn('[workspace]', String(e.message || e).slice(0, 120)); } }
         try { fs.rmSync(workdir, { recursive: true, force: true }); } catch (_) {}
       }

@@ -22,6 +22,12 @@ test('parses web research actions and final answers', () => {
   assert.deepEqual(agent.parseStep('FINAL: Done and verified.'), { type: 'final', summary: 'Done and verified.' });
 });
 
+test('remote agent access requires an explicit registered-account allowlist', () => {
+  assert.equal(agent.allowedUser('owner@example.com', true, ['owner@example.com']), true);
+  assert.equal(agent.allowedUser('other@example.com', true, ['owner@example.com']), false);
+  assert.equal(agent.allowedUser('owner@example.com', false, ['owner@example.com']), false);
+  assert.equal(agent.allowedUser('owner@example.com', true, []), false);
+});
 test('blocks common secret and destructive command access', () => {
   assert.ok(agent.blocked('cat .env'));
   assert.ok(agent.blocked('sudo rm -rf /'));
