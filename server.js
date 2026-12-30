@@ -556,7 +556,7 @@ function safeUser(user, email) {
   return out;
 }
 function defaultSettings() {
-  return { language: 'auto', theme: 'system', accentColor: '#e8871e', memory: '', saveHistory: true, webSearch: false, pastChats: true };
+  return { language: 'auto', theme: 'system', accentColor: '#e8871e', memory: '', saveHistory: true, webSearch: false, pastChats: true, responseStyle: 'friendly', responseLength: 'default', emojiLevel: 'default', warmth: 'default', voiceReplies: false };
 }
 function normalizeSettings(settings) {
   const defaults = defaultSettings();
@@ -569,7 +569,12 @@ function normalizeSettings(settings) {
   const saveHistory = typeof value.saveHistory === 'boolean' ? value.saveHistory : defaults.saveHistory;
   const webSearch = typeof value.webSearch === 'boolean' ? value.webSearch : defaults.webSearch;
   const pastChats = typeof value.pastChats === 'boolean' ? value.pastChats : defaults.pastChats;
-  return { language, theme, accentColor, memory, saveHistory, webSearch, pastChats };
+  const responseStyle = ['quirky','candid','professional','friendly','emotional','human'].includes(value.responseStyle) ? value.responseStyle : 'friendly';
+  const responseLength = ['less','default','more'].includes(value.responseLength) ? value.responseLength : 'default';
+  const emojiLevel = ['less','default','more'].includes(value.emojiLevel) ? value.emojiLevel : 'default';
+  const warmth = ['less','default','more'].includes(value.warmth) ? value.warmth : 'default';
+  const voiceReplies = typeof value.voiceReplies === 'boolean' ? value.voiceReplies : false;
+  return { language, theme, accentColor, memory, saveHistory, webSearch, pastChats, responseStyle, responseLength, emojiLevel, warmth, voiceReplies };
 }
 // Charges the flat per-answer cost (only when DAILY_POINTS_ENABLED=true). Returns the numbers to show in the page.
 function chargePoints(user, cost, completed = true) {
@@ -710,8 +715,17 @@ async function handleVoice(req, res, url, route, body) {
     }
     if (rateLimited('voice:' + who, 90, 60000)) return json(res, 429, { error: 'Too many voice requests. Please wait a moment.' });
     if (route === 'GET /api/eleven/voices') return json(res, 200, { voices: await cartesia.voices({limit:100}) });
-    if (route === 'GET /api/eleven/library') return json(res, 200, { voices: await cartesia.voices({limit:100}), more: false, total: 100 });
-    if (route === 'GET /api/eleven/models') return json(res, 200, { models: [{id:'sonic-3.6',name:'Cartesia Sonic 3.6',about:'Expressive low-latency speech generation',style:true,tags:true,boost:false,languages:[]}] });
+    if (route === 'GET /api/eleven/library') {
+      const page = await cartesia.library({
+        limit: Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 60)),
+        starting_after: url.searchParams.get('starting_after') || '',
+        q: url.searchParams.get('search') || url.searchParams.get('q') || '',
+        language: url.searchParams.get('language') || '',
+        gender: url.searchParams.get('gender') || ''
+      });
+      return json(res, 200, page);
+    }
+    if (route === 'GET /api/eleven/models') return json(res, 200, { models: [{id:'sonic-3.6',name:'Saarthi Voice 1',about:'Saarthi’s expressive voice model, powered by Cartesia Sonic 3.6',style:true,tags:true,boost:false,languages:['en','hi','pa','ta','te','bn','mr','gu']}] });
     if (route === 'POST /api/eleven/transcribe' || route === 'POST /api/transcribe') {
       const data = String(body.audio || '');
       if (!data) return json(res, 400, { error: 'No audio received.' });

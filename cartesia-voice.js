@@ -14,13 +14,24 @@ function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fetchImpl=fetch}={}
   if(!res.ok){let msg='Cartesia request failed ('+res.status+').';try{const j=await res.json();msg=j.message||j.error?.message||msg}catch(_){}throw Object.assign(new Error(String(msg).slice(0,300)),{status:res.status===429?429:502});}
   return res;
  }
- async function voices(params={}){
-  const q=new URLSearchParams({limit:String(Math.min(100,Math.max(1,Number(params.limit)||100)))});
+ function mapVoice(v){
+  const gender=({masculine:'male',feminine:'female',gender_neutral:'neutral'})[v.gender]||v.gender||'';
+  return {id:v.id,name:v.name,gender,accent:v.accent||v.country||'',language:v.language||'',description:v.description||v.tagline||'',labels:[v.language||'',v.country||'',v.is_public?'Public':''].filter(Boolean),preview:v.preview_file_url||'',owner:v.is_owner?'Cartesia':'',category:v.is_public?'premade':'custom'};
+ }
+ async function library(params={}){
+  const q=new URLSearchParams({limit:String(Math.min(100,Math.max(1,Number(params.limit)||60)))});
   if(params.starting_after)q.set('starting_after',String(params.starting_after));
+  if(params.q)q.set('q',String(params.q).slice(0,120));
+  if(params.language)q.set('language',String(params.language).slice(0,20));
+  const gender=({male:'masculine',female:'feminine',neutral:'gender_neutral'})[params.gender]||params.gender;
+  if(gender)q.set('gender',String(gender));
+  if(typeof params.is_owner==='boolean')q.set('is_owner',String(params.is_owner));
+  q.append('expand[]','preview_file_url');
   const r=await request('/voices?'+q.toString());
   const data=await r.json();const list=Array.isArray(data)?data:(data.data||data.voices||[]);
-  return list.map(v=>({id:v.id,name:v.name,gender:v.gender||'',accent:v.accent||v.country||'',language:v.language||'',description:v.description||v.tagline||'',labels:[v.language||'',v.country||'',v.is_public?'Public':''].filter(Boolean),preview:v.preview_file_url||'',owner:v.is_owner?'Cartesia':'',category:v.is_public?'premade':'custom'}));
+  return {voices:list.map(mapVoice),more:Boolean(data.has_more),nextPage:data.next_page||list.at(-1)?.id||null,total:Number.isFinite(Number(data.total))?Number(data.total):null};
  }
+ async function voices(params={}){return (await library({...params,limit:params.limit||100})).voices;}
  async function speak(input={}){
   const transcript=String(input.text||'').trim();if(!transcript)throw Object.assign(new Error('Enter the words you want spoken.'),{status:400});
   const voiceId=String(input.voiceId||input.voice||'').trim();if(!voiceId)throw Object.assign(new Error('Choose a Cartesia voice first.'),{status:400});
@@ -54,6 +65,6 @@ function createCartesia({apiKey=process.env.CARTESIA_API_KEY,fetchImpl=fetch}={}
   const r=await request('/v1/agents/websocket/'+encodeURIComponent(agentId)+'/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config_overrides:config})});
   return r.json();
  }
- return {enabled,voices,speak,transcribe,agents,createAgentSession,TTS_MODEL,STT_MODEL};
+ return {enabled,voices,library,speak,transcribe,agents,createAgentSession,TTS_MODEL,STT_MODEL};
 }
 module.exports={createCartesia,API,VERSION,TTS_MODEL,STT_MODEL,MAX_AUDIO_BYTES};

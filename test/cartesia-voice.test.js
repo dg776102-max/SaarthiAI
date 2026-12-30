@@ -10,8 +10,15 @@ test('Cartesia Sonic sends configured voice, speed and emotion and returns MP3',
  assert.equal(out.mime,'audio/mpeg');assert.equal(Buffer.from(out.audio,'base64').length,3);
 });
 test('Cartesia voice listing maps public voice metadata',async()=>{
- const c=createCartesia({apiKey:'k',fetchImpl:async()=>new Response(JSON.stringify({data:[{id:'v1',name:'Katie',language:'en',country:'US',tagline:'Warm'}]}),{status:200})});
- const [v]=await c.voices();assert.equal(v.id,'v1');assert.equal(v.name,'Katie');assert.equal(v.language,'en');
+ const c=createCartesia({apiKey:'k',fetchImpl:async()=>new Response(JSON.stringify({data:[{id:'v1',name:'Katie',language:'en',country:'US',gender:'feminine',tagline:'Warm'}]}),{status:200})});
+ const [v]=await c.voices();assert.equal(v.id,'v1');assert.equal(v.name,'Katie');assert.equal(v.language,'en');assert.equal(v.gender,'female');
+});
+test('Cartesia voice library applies language/search filters and returns pagination cursor',async()=>{
+ let requested='';
+ const c=createCartesia({apiKey:'k',fetchImpl:async url=>{requested=String(url);return new Response(JSON.stringify({data:[{id:'pa1',name:'Punjabi Voice',language:'pa',gender:'feminine',preview_file_url:'https://cdn.example/voice.mp3'}],has_more:true,next_page:'pa1'}),{status:200})}});
+ const page=await c.library({limit:60,language:'pa',gender:'female',q:'Punjabi'});
+ assert.match(requested,/language=pa/);assert.match(requested,/gender=feminine/);assert.match(requested,/q=Punjabi/);
+ assert.equal(page.voices[0].language,'pa');assert.equal(page.voices[0].gender,'female');assert.equal(page.voices[0].preview,'https://cdn.example/voice.mp3');assert.equal(page.more,true);assert.equal(page.nextPage,'pa1');
 });
 test('Cartesia batch transcription uploads audio as multipart and returns transcript',async()=>{
  let req;const c=createCartesia({apiKey:'k',fetchImpl:async(url,opts)=>{req={url,opts};return new Response(JSON.stringify({text:'Hello from Cartesia',language:'en'}),{status:200})}});
