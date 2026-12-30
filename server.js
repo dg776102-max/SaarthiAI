@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const builtin = require('./builtin'); // built-in painter + coder library (used as the offline backup)
+const crawler = require('./crawler'); // canonical robots.txt and XML sitemap responses
 const { isCodingRequest } = require('./coding'); // Claude-owned coding detector; router calls this hook
 const { createOllamaClient, collectKeys, isKeyProblemText } = require('./ollama'); // Ollama client with backup API keys
 const urlreview = require('./urlreview'); // read + safety-check links
@@ -2613,9 +2614,8 @@ const server = http.createServer(async (req, res) => {
   // Serve crawler files before reading/parsing a request body. Search engines need
   // these endpoints to be fast, deterministic, and independent of API middleware.
   if (req.method === 'GET' || req.method === 'HEAD') {
-    const origin = 'https://saarthi-ai-aa0w.onrender.com';
     if (url.pathname === '/robots.txt') {
-      const body = 'User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n';
+      const body = crawler.robotsTxt();
       res.writeHead(200, {
         'Content-Type': 'text/plain; charset=utf-8',
         'Content-Length': Buffer.byteLength(body),
@@ -2625,10 +2625,7 @@ const server = http.createServer(async (req, res) => {
       return req.method === 'HEAD' ? res.end() : res.end(body);
     }
     if (url.pathname === '/sitemap.xml') {
-      const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-        '  <url><loc>' + origin + '/</loc></url>\n' +
-        '</urlset>\n';
+      const body = crawler.sitemapXml();
       res.writeHead(200, {
         'Content-Type': 'application/xml; charset=utf-8',
         'Content-Length': Buffer.byteLength(body),
