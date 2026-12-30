@@ -1613,7 +1613,7 @@ async function send(){
   while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const frames=buffer.split('\n\n');buffer=frames.pop()||'';for(const frame of frames){const lines=frame.split('\n').filter(line=>line.startsWith('data:'));for(const line of lines)handleEvent(line.slice(5).trim())}}
   if(buffer.trim()){for(const line of buffer.split('\n').filter(line=>line.startsWith('data:')))handleEvent(line.slice(5).trim())}
   assistantMessage.text=responseText||'The model returned an empty response. Please try again.';box.dataset.copyText=assistantMessage.text;const runTask=window.__takeRun?window.__takeRun(assistantMessage):'';renderClarifications(body,assistantMessage.text);finishBubble(box);if(window.__afterReply)window.__afterReply(box,assistantMessage,{runTask,untrusted:sources.length>0||Boolean(userMsg.ctx||userMsg.sentImages)});if(sources.length)renderSources(slot,sources);assistantMessage.elapsedMs=assistantMessage.elapsedMs??(performance.now()-started);if(elapsed)elapsed.textContent='Processed '+(assistantMessage.elapsedMs/1000).toFixed(1)+'s';assistantMessage.at=Date.now();ensureFoot(box);if(panel){panel.finish();assistantMessage.task=panel.snapshot()}
-  if(speakNextReply){speakNextReply=false;const spoken=assistantMessage.text.replace(/```[\s\S]*?```/g,'').replace(/[#*_>`]/g,' ').replace(/\s+/g,' ').trim().slice(0,liveOn?700:5000);try{if(liveOn)$('cameraStatus').textContent='Saarthi: '+spoken.slice(0,220);await speakText(spoken)}catch(e){console.warn('Spoken reply failed:',e.message)}if(liveOn)liveListen()}
+  if(speakNextReply){speakNextReply=false;const spoken=assistantMessage.text.replace(/```[\s\S]*?```/g,'').replace(/[#*_>`]/g,' ').replace(/\s+/g,' ').trim().slice(0,liveOn?700:5000);try{if(liveOn)$('cameraStatus').textContent='Saarthi: '+spoken.slice(0,220);if(window.__saarthiBrowserSpeak)await window.__saarthiBrowserSpeak(spoken);else if(window.speechSynthesis&&spoken){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(spoken);u.lang=/[\u0900-\u097F]/.test(spoken)?'hi-IN':(/[\u0A00-\u0A7F]/.test(spoken)?'pa-IN':(navigator.language||'en-IN'));speechSynthesis.speak(u)}}catch(e){console.warn('Spoken reply failed:',e.message)}if(liveOn)liveListen()}
   if(!isGuest&&settings.saveHistory){await persistChat()}
  }catch(e){
   const stopped=Boolean(e&&e.name==='AbortError');
@@ -1678,15 +1678,16 @@ window.addEventListener('pageshow',e=>{if(e.persisted&&isGuest)location.reload()
   const mic=document.createElement('button');mic.type='button';mic.id='micBtn';mic.title='Speak instead of typing';mic.setAttribute('aria-label','Voice typing');
   mic.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   send.parentNode.insertBefore(mic,send);
-  let rec=null,base='';
-  const stop=()=>{try{rec&&rec.stop()}catch(_){}rec=null;mic.classList.remove('on')};
+  let rec=null,base='',autoSend=false,heard='';
+  const stop=(sendAfter=false)=>{autoSend=Boolean(sendAfter);try{rec&&rec.stop()}catch(_){if(autoSend&&heard.trim()){window.__saarthiBrowserVoiceReply=true;speakNextReply=true;send()}autoSend=false}mic.classList.remove('on')};
   mic.onclick=()=>{
-   if(rec){stop();return}
-   rec=new SR();let lang='en-IN';try{if(typeof settings!=='undefined'&&settings.language&&settings.language!=='auto')lang=settings.language}catch(_){}
-   rec.lang=lang;rec.interimResults=true;rec.continuous=true;base=q.value&&!/\s$/.test(q.value)?q.value+' ':q.value;
-   rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;q.value=base+t;q.dispatchEvent(new Event('input',{bubbles:true}))};
-   rec.onerror=()=>stop();rec.onend=()=>{rec=null;mic.classList.remove('on')};
-   try{rec.start();mic.classList.add('on')}catch(_){stop()}
+   if(rec){stop(true);return}
+   heard='';autoSend=true;rec=new SR();let lang='en-IN';try{if(typeof settings!=='undefined'&&settings.language&&settings.language!=='auto')lang=settings.language}catch(_){}
+   rec.lang=lang;rec.interimResults=true;rec.continuous=false;base=q.value&&!/\s$/.test(q.value)?q.value+' ':q.value;
+   rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;heard=t.trim();q.value=base+t;q.dispatchEvent(new Event('input',{bubbles:true}))};
+   rec.onerror=()=>{autoSend=false;rec=null;mic.classList.remove('on')};
+   rec.onend=()=>{rec=null;mic.classList.remove('on');if(autoSend&&heard.trim()){autoSend=false;window.__saarthiBrowserVoiceReply=true;speakNextReply=true;send()}else autoSend=false};
+   try{rec.start();mic.classList.add('on')}catch(_){autoSend=false;stop(false)}
   };
  }
 
@@ -2136,6 +2137,14 @@ window.addEventListener('pageshow',e=>{if(e.persisted&&isGuest)location.reload()
 (function(){
   if(!window.__hubTool)return;
   const $=id=>document.getElementById(id);
+  // Main chat speech uses built-in browser/device voices. API-backed voice generation
+  // remains reserved for explicit Voice Studio actions.
+  window.__saarthiBrowserSpeak=function(text){
+   if(!window.speechSynthesis||!String(text||'').trim())return Promise.resolve();
+   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(text).slice(0,5000)),t=u.text;
+   u.lang=/[\u0900-\u097F]/.test(t)?'hi-IN':(/[\u0A00-\u0A7F]/.test(t)?'pa-IN':(navigator.language||'en-IN'));
+   return new Promise(resolve=>{u.onend=resolve;u.onerror=resolve;speechSynthesis.speak(u)});
+  };
   function ask(prompt){const x=$('toolX');if(x)x.click();const h=$('hubSheet');if(h)h.classList.add('hide');const q=$('q');if(!q)return;q.value=prompt;q.dispatchEvent(new Event('input',{bubbles:true}));if(typeof send==='function')send()}
   window.__hubTool('📊','Presentation maker','Topic → slides → PowerPoint',box=>{
     box.innerHTML='<label>Topic</label><input id="ppT" placeholder="e.g. Solar energy in India"><label>Audience</label><input id="ppA" placeholder="e.g. school class, investors"><label>Slides</label><input id="ppN" type="number" min="4" max="20" value="8"><div class="row"><button class="pb" id="ppGo">Make slides</button></div><div class="tnote" style="margin-top:8px;font-size:12px;opacity:.7">When the answer appears, tap <b>PowerPoint</b> under it to download the .pptx.</div>';
