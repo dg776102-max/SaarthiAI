@@ -751,6 +751,27 @@ async function handleVoice(req, res, url, route, body) {
   }
 }
 
+const pluginIcons = new Map();
+async function pluginIcon(id) {
+  if (pluginIcons.has(id)) return pluginIcons.get(id);
+  const def = require('./plugins').DEFS.find(d => d.id === id);
+  if (!def) return null;
+  const file = path.join(__dirname, 'static', 'plugin-icons', id + '.svg');
+  let icon = null;
+  if (fs.existsSync(file)) icon = { type: 'image/svg+xml', bytes: fs.readFileSync(file) };
+  else {
+    // No bundled picture: ask for the service's own site icon once and keep it.
+    const site = { windsor: 'windsor.ai' }[id];
+    try {
+      const r = site && await fetch('https://www.google.com/s2/favicons?sz=128&domain=' + site, { signal: AbortSignal.timeout(8000) });
+      const type = r && r.ok ? String(r.headers.get('content-type') || '') : '';
+      if (/^image\/(png|jpeg|x-icon|vnd\.microsoft\.icon|webp|gif)/.test(type)) icon = { type, bytes: Buffer.from(await r.arrayBuffer()) };
+    } catch (_) { /* the page shows the first letter instead */ }
+  }
+  if (icon) pluginIcons.set(id, icon);
+  return icon;
+}
+
 function authEmail(req, body = {}) {
   return sessionEmail(bearerToken(req, body));
 }
@@ -2863,6 +2884,14 @@ const server = http.createServer(async (req, res) => {
       const bytes = fs.readFileSync(file);
       res.writeHead(200, { 'Content-Type': types[path.extname(file)], 'Content-Length': bytes.length, 'Cache-Control': url.pathname === '/sw.js' ? 'no-cache' : 'public, max-age=86400', ...(url.pathname === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}) });
       return res.end(bytes);
+    }
+    // Plugin pictures come from this server, so they also load where third-party image hosts are blocked.
+    const iconId = req.method === 'GET' && /^\/plugin-icon\/([a-z]{2,20})$/.exec(url.pathname);
+    if (iconId) {
+      const icon = await pluginIcon(iconId[1]);
+      if (!icon) return json(res, 404, { error: 'Not found.' });
+      res.writeHead(200, { 'Content-Type': icon.type, 'Content-Length': icon.bytes.length, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
+      return res.end(icon.bytes);
     }
     if (route === 'POST /api/feedback') {
       if (rateLimited(`fb:${clientIp(req)}`, 6, 60000)) return json(res, 429, { error: 'Please wait a minute before sending more feedback.' });

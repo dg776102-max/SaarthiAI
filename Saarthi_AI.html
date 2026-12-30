@@ -3070,7 +3070,7 @@ async function call(path,body){
  const res=await fetch(path,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});
  const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||'That did not work. Try again.');return data;
 }
-function logo(p){const l=E('span','plg-logo',p.name[0]);if(p.site){const i=E('img');i.alt='';i.loading='lazy';i.src='https://www.google.com/s2/favicons?sz=128&domain='+p.site;i.onerror=()=>i.remove();l.append(i)}return l}
+function logo(p){const l=E('span','plg-logo',p.name[0]);if(p.id){const i=E('img');i.alt='';i.src='/plugin-icon/'+p.id;i.onerror=()=>i.remove();l.append(i)}return l}
 function form(p,card,fields,label,submit){
  card.querySelector('.plg-extra').replaceChildren();card.querySelector('.vrow').hidden=true;
  const f=E('form'),note=E('p'),inputs={};note.setAttribute('role','status');
