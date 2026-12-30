@@ -54,6 +54,26 @@ test('social plugins publish supported video posts through their own APIs', asyn
   await assert.rejects(q.send('tiktok',{token:'test-token'},{message:'Caption',mediaUrl:'http://127.0.0.1/video.mp4',mediaType:'video'}),/public HTTPS/);
 });
 
+test('TikTok and Facebook accept bounded local media uploads', async () => {
+  const calls=[];
+  const q=createPlugins({secret:'a-long-test-secret-value',fetchImpl:async(url,opts={})=>{
+    calls.push({url:String(url),opts});
+    if(String(url).includes('/video/init/'))return {ok:true,json:async()=>({data:{upload_url:'https://upload.example/video'}})};
+    if(String(url)==='https://upload.example/video')return {ok:true,status:200};
+    if(String(url).includes('/videos'))return {ok:true,json:async()=>({id:'fb_local_video'})};
+    return {ok:true,status:200,json:async()=>({id:'ok'})};
+  }});
+  const mediaBase64=Buffer.from('test-video-bytes').toString('base64');
+  await q.send('tiktok',{token:'test-token'},{message:'A caption #shorts',mediaBase64,mediaMime:'video/mp4',mediaName:'clip.mp4',mediaType:'video'});
+  assert.ok(calls.some(x=>x.url.includes('/video/init/')));
+  const put=calls.find(x=>x.url==='https://upload.example/video');
+  assert.equal(put.opts.method,'PUT');assert.equal(put.opts.headers['Content-Range'],'bytes 0-15/16');
+  await q.send('facebook',{token:'test-token',pageId:'123456'},{message:'Page video',mediaBase64,mediaMime:'video/mp4',mediaName:'clip.mp4',mediaType:'video'});
+  const fb=calls.find(x=>x.url.includes('/123456/videos'));
+  assert.ok(fb);assert.ok(fb.opts.body instanceof FormData);
+  await assert.rejects(q.send('tiktok',{token:'test-token'},{message:'Caption',mediaBase64:'not base64!!!',mediaType:'video'}),/smaller than 20 MB/);
+});
+
 test('social plugins read only from their own services and drop unsafe links', async () => {
   const urls = [];
   const q = createPlugins({ secret: 'a-long-test-secret-value', fetchImpl: async url => { urls.push(url); return { ok: true, status: 200, json: async () => ({ access_token: 't', items: [{ id: 'v', snippet: { title: 'c', resourceId: { videoId: 'v' } }, statistics: {}, contentDetails: { relatedPlaylists: { uploads: 'UU' } } }], data: url.includes('/media?') ? [{ permalink: 'javascript:alert(1)' }] : {} }) }; } });
