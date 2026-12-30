@@ -5,7 +5,7 @@ const {createCartesia,TTS_MODEL,STT_MODEL,VERSION,MAX_AUDIO_BYTES}=require('../c
 test('Cartesia Sonic sends configured voice, speed and emotion and returns MP3',async()=>{
  let req;const c=createCartesia({apiKey:'test-key',fetchImpl:async(url,opts)=>{req={url,opts,body:JSON.parse(opts.body)};return new Response(Buffer.from([1,2,3]),{status:200,headers:{'Content-Type':'audio/mpeg'}})}});
  const out=await c.speak({text:'Hello',voiceId:'voice-123',speed:.25,emotion:['positivity:high','curiosity']});
- assert.equal(req.url,'https://api.cartesia.ai/tts/bytes');assert.equal(req.opts.headers.Authorization,'Bearer test-key');assert.equal(req.opts.headers['Cartesia-Version'],VERSION);
+ assert.equal(req.url,'https://api.cartesia.ai/tts/bytes');assert.equal(req.opts.headers['X-API-Key'],'test-key');assert.equal(req.opts.headers['Cartesia-Version'],VERSION);
  assert.equal(req.body.model_id,TTS_MODEL);assert.equal(req.body.voice.id,'voice-123');assert.equal(req.body.voice.__experimental_controls.speed,.25);assert.deepEqual(req.body.voice.__experimental_controls.emotion,['positivity:high','curiosity']);
  assert.equal(out.mime,'audio/mpeg');assert.equal(Buffer.from(out.audio,'base64').length,3);
 });
