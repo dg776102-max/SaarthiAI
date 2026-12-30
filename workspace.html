@@ -148,6 +148,39 @@ const paid=(data.invoices||[]).filter(x=>x.status==='Paid').reduce((n,x)=>n+(Num
 const rows=[['FAQs in knowledge base',count('faqs')],['Bookings recorded',count('bookings')],['Active leads',activeLeads],['Won leads',won],['Open handoffs',(data.handoffs||[]).filter(x=>x.status!=='Resolved').length],['Open reminders',due],['Unpaid / overdue invoices',unpaid],['Paid invoice total',paid.toLocaleString(undefined,{maximumFractionDigits:2})],['Campaigns / social drafts',count('campaigns')],['Reviews tracked',count('reviews')]];
 return '<section class="panel"><h2>Workspace activity</h2><div class="grid">'+rows.map(x=>'<div class="metric"><div class="label">'+esc(x[0])+'</div><div class="num">'+esc(x[1])+'</div></div>').join('')+'</div><p class="muted" style="margin-top:14px">These figures summarize records entered in Saarthi. They are not live payment, delivery, or channel analytics.</p></section><section class="panel"><h2>Next actions</h2><div class="list"><div class="item"><div><h3>Follow up active leads</h3><p>'+activeLeads+' lead(s) are not marked won or lost.</p></div><button class="btn" data-jump="leads">Open leads</button></div><div class="item"><div><h3>Review pending reminders</h3><p>'+due+' reminder(s) are not marked done.</p></div><button class="btn" data-jump="reminders">Open reminders</button></div><div class="item"><div><h3>Check outstanding invoices</h3><p>'+unpaid+' invoice(s) are unpaid or overdue.</p></div><button class="btn" data-jump="invoices">Open invoices</button></div></div></section>';
 }
+async function renderVoiceAgents(){
+ $('#content').innerHTML='<section class="panel"><h2>Cartesia Managed Voice Agents</h2><p class="muted">Use your deployed Cartesia agents for customer support, bookings, sales and other business conversations. Cartesia handles transcription, turn-taking and speech.</p><div class="status" id="agentStatus">Loading agents…</div><div class="list" id="agentList"></div></section>';
+ try{const r=await api('/api/cartesia/agents');const list=r.agents||[];$('#agentStatus').textContent=list.length?list.length+' agent(s) available':'No Cartesia Managed Agents found.';$('#agentList').innerHTML=list.map(a=>'<div class="item"><div><h3>'+esc(a.name)+'</h3><p>'+esc(a.description||'Cartesia Managed Voice Agent')+'</p><span class="tag">'+esc(a.status)+'</span></div><div class="right"><button class="btn primary" data-agent-start="'+esc(a.id)+'">Start voice session</button></div></div>').join('')}catch(e){$('#agentStatus').textContent=e.message}
+}
+let agentCall=null;
+async function startManagedAgent(id,button){
+ if(agentCall){stopManagedAgent();return}button.disabled=true;button.textContent='Connecting…';
+ try{
+  const session=await api('/api/cartesia/agents/'+encodeURIComponent(id)+'/session',{method:'POST',body:JSON.stringify({})});
+  if(!session.url||!session.token)throw Error('Cartesia did not return a browser session token.');
+  const AC=window.AudioContext||window.webkitAudioContext,ctx=new AC({sampleRate:44100});await ctx.resume();
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const ws=new WebSocket(session.url+'?cartesia_version=2026-08-14&access_token='+encodeURIComponent(session.token));
+  const s={ws,ctx,stream,button,playing:[],next:ctx.currentTime};agentCall=s;
+  const status=$('#agentStatus');status.textContent='Connecting to Cartesia agent…';
+  ws.onopen=()=>ws.send(JSON.stringify({type:'session_create',audio:{input_format:'pcm_44100',output_delivery:'speaking_pace'}}));
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
+   if(m.type==='session_ready'){
+    status.textContent='Connected · Speak naturally. Tap End session when finished.';
+    s.source=ctx.createMediaStreamSource(stream);s.proc=ctx.createScriptProcessor(4096,1,1);s.mute=ctx.createGain();s.mute.gain.value=0;
+    s.proc.onaudioprocess=ev=>{if(ws.readyState!==1)return;const f=ev.inputBuffer.getChannelData(0),p=new Int16Array(f.length);for(let i=0;i<f.length;i++)p[i]=Math.max(-1,Math.min(1,f[i]))*32767;const u=new Uint8Array(p.buffer);let b='';for(let i=0;i<u.length;i++)b+=String.fromCharCode(u[i]);ws.send(JSON.stringify({type:'audio_input',audio:btoa(b)}))};
+    s.source.connect(s.proc);s.proc.connect(s.mute);s.mute.connect(ctx.destination);return;
+   }
+   if(m.type==='audio_output'){const b=atob(m.audio||''),p=new Int16Array(b.length/2);for(let i=0;i<p.length;i++)p[i]=b.charCodeAt(i*2)|(b.charCodeAt(i*2+1)<<8);const buf=ctx.createBuffer(1,p.length,44100),ch=buf.getChannelData(0);for(let i=0;i<p.length;i++)ch[i]=p[i]/32768;const src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination);const at=Math.max(ctx.currentTime,s.next);src.start(at);s.next=at+buf.duration;s.playing.push(src);src.onended=()=>s.playing=s.playing.filter(x=>x!==src);return}
+   if(m.type==='audio_output_clear'){s.playing.forEach(x=>{try{x.stop()}catch(_){}});s.playing=[];s.next=ctx.currentTime;return}
+   if(m.type==='turn_ended'&&m.text)status.textContent='Connected · '+String(m.text).slice(0,240);
+   if(m.type==='error')status.textContent='Agent error: '+(m.message||'Unknown error');
+  };
+  ws.onclose=()=>{if(agentCall===s)stopManagedAgent()};ws.onerror=()=>{status.textContent='Cartesia voice connection error.'};
+  button.textContent='End session';button.disabled=false;
+ }catch(e){if(agentCall)stopManagedAgent();$('#agentStatus').textContent=e.message;button.disabled=false;button.textContent='Start voice session'}
+}
+function stopManagedAgent(){const s=agentCall;if(!s)return;agentCall=null;try{s.ws.close(1000,'session completed')}catch(_){}try{s.proc&&s.proc.disconnect()}catch(_){}try{s.source&&s.source.disconnect()}catch(_){}try{s.mute&&s.mute.disconnect()}catch(_){}s.stream.getTracks().forEach(t=>t.stop());s.playing.forEach(x=>{try{x.stop()}catch(_){}});s.ctx.close().catch(()=>{});if(s.button){s.button.textContent='Start voice session';s.button.disabled=false}const status=$('#agentStatus');if(status)status.textContent='Voice session ended.'}
 function render(){const title=tab==='overview'?'Business overview':tab==='reports'?'Reports':tab==='connections'?'Plugins':tab==='voice'?'Voice agents':meta[tab].title;$('#pageTitle').textContent=title;$('#welcome').textContent=tab==='overview'?'':tab==='connections'?'Connect the services you already use':'Manage '+title.toLowerCase()+' in one place';document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));$('.top').style.display=tab==='overview'?'none':'';$('#content').innerHTML=tab==='overview'?askBox()+renderOverview():tab==='reports'?renderReports():tab==='connections'?renderConnections():tab==='voice'?renderVoiceAgents():renderList(tab);$('#addTop').style.display=['overview','reports','connections','voice'].includes(tab)?'none':'inline-block'}
 function openForm(k,idx){mode='record';$('#save').textContent='Save record';editing=idx==null?null:idx;const m=meta[k],item=editing==null?{}:data[k][editing];$('#modalTitle').textContent=(editing==null?'Add ':'Edit ')+m.singular;$('#fields').innerHTML=m.fields.map(f=>{const val=esc(item[f[0]]||'');if(f[2]==='textarea')return '<div class="field"><label>'+f[1]+'</label><textarea name="'+f[0]+'">'+val+'</textarea></div>';if(f[2]==='select')return '<div class="field"><label>'+f[1]+'</label><select name="'+f[0]+'">'+f[3].map(v=>'<option '+(item[f[0]]===v?'selected':'')+'>'+v+'</option>').join('')+'</select></div>';const inputType=['date','due','next'].includes(f[0])?(tab==='invoices'?'date':'datetime-local'):'text';return '<div class="field"><label>'+f[1]+'</label><input type="'+inputType+'" name="'+f[0]+'" value="'+val+'" '+(f[0]==='amount'||f[0]==='rating'?'inputmode="decimal"':'')+'></div>'}).join('');$('#formStatus').textContent='';$('#modal').classList.add('open')}
 let mode='record',connecting='';
