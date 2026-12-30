@@ -666,6 +666,7 @@ function bearerToken(req, body = {}) {
 }
 // Google Gemini powers SaarthiVoice speech generation.
 const googleVoice = require('./google-voice').createGoogleVoice();
+const voiceInput = require('./eleven').createEleven();
 const speechUsed = new Map();
 function takeSpeech(who, signedIn, characters) {
   const day = new Date().toISOString().slice(0, 10);
@@ -691,7 +692,7 @@ async function handleVoice(req, res, url, route, body) {
       const data = String(body.audio || '');
       if (!data) return json(res, 400, { error: 'No audio received.' });
       if (rateLimited('stt:' + who, signedIn ? 30 : 12, 60000)) return json(res, 429, { error: 'Too many voice messages. Please wait a moment.' });
-      return json(res, 200, { text: await eleven.transcribe(Buffer.from(data, 'base64'), String(body.mime || '').slice(0, 60), body.language) });
+      return json(res, 200, { text: await voiceInput.transcribe(Buffer.from(data, 'base64'), String(body.mime || '').slice(0, 60), body.language) });
     }
     if (route === 'POST /api/eleven/speak' || route === 'POST /api/tts') {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
