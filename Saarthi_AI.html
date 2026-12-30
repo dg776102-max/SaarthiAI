@@ -1506,7 +1506,7 @@ async function send(){
 	 if(!ready.length&&window.__webIntent){const wi=window.__webIntent(text);if(wi){q.value='';window.__webTools(wi.mode,wi.query,wi.url);return}}
 	 if(!coding&&!ready.length&&window.__voiceIntent){const v=window.__voiceIntent(text);if(v){if(v.say)return sendVoice(text,v.say.slice(0,5000));q.value='';window.__voiceStudio();return}}
 	 if(window.__agentIntent&&window.__agentIntent(text,ready))return window.__agentRun(text,ready);
-	 if(!text)text=ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
+	 if(!text)text=ready.some(a=>a.transcribed)?'Please show the transcript of the attached audio exactly, preserving its spoken language.':ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
 	 const musicText=coding||ready.some(a=>a.kind==='image')?'':musicTextFromRequest(text);if(musicText&&!voiceTextFromRequest(text)){return sendVoice(text,text.slice(0,500),'music')}
 	 const spokenText=coding||ready.some(a=>a.kind==='image')?'':voiceTextFromRequest(text);if(spokenText){if(spokenText.length>5000){flashTray('Voice text is limited to 5,000 characters per clip.');return}return sendVoice(text,spokenText)}
 	 /* /simplify: ask Saarthi to explain its newest answer again in much simpler words */
