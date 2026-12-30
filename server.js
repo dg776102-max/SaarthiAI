@@ -2613,7 +2613,7 @@ const server = http.createServer(async (req, res) => {
   // Serve crawler files before reading/parsing a request body. Search engines need
   // these endpoints to be fast, deterministic, and independent of API middleware.
   if (req.method === 'GET' || req.method === 'HEAD') {
-    const origin = 'https://saarthi-ai-aa0w.onrender.com';
+    const origin = 'https://saarthi-ai.onrender.com';
     if (url.pathname === '/robots.txt') {
       const body = 'User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n';
       res.writeHead(200, {
