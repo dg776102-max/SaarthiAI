@@ -101,7 +101,7 @@ header{display:flex;align-items:center;gap:8px;padding:10px 16px}
 .m.a .who{font-size:12px;color:var(--mu);margin-bottom:2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.m.a .who b{color:var(--ac)}
 .m.a .elapsed{font-size:11px;color:var(--mu)}
 .m.a .copy{margin-left:auto;border:1px solid var(--bd);background:var(--card);border-radius:7px;padding:2px 8px;font-size:11px;color:var(--mu)}
-.m p{margin:0 0 10px}.m ul,.m ol{margin:0 0 10px;padding-left:22px}
+.m p{margin:0 0 10px}.m .kw-em{color:#fff;font-weight:750;text-shadow:0 0 .55px currentColor,0 0 8px rgba(255,255,255,.16)}:root:not([data-theme="dark"]) .m .kw-em{color:#17243a;text-shadow:0 0 .35px currentColor}@media(prefers-color-scheme:light){:root:not([data-theme="dark"]):not([data-theme="light"]) .m .kw-em{color:#17243a}}.m ul,.m ol{margin:0 0 10px;padding-left:22px}
 .m h3,.m h4{font-family:Georgia,serif;font-weight:600;margin:14px 0 6px}
 .m code{background:var(--side);padding:1px 5px;border-radius:5px;font-size:13px}
 .m pre{background:var(--side);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow-x:auto}.m pre code{background:none;padding:0}
@@ -959,7 +959,9 @@ $('chatSearchX').onclick=()=>{$('chatSearch').value='';list();$('chatSearch').fo
 $('chatSearch').onkeydown=e=>{if(e.key==='Escape'){e.target.value='';list()}};
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='k'&&!$('app').classList.contains('hide')){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches)$('side').classList.add('open');else{$('app').classList.remove('collapsed');store.set('sa_side_collapsed',false)}$('chatSearch').focus();$('chatSearch').select()}});
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-function inline(s){return esc(s).replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,'<img class="mdimg" src="$2" alt="$1" loading="lazy" referrerpolicy="no-referrer">').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>')}
+const KEYWORD_STOP=new Set(('the a an and or but if then than to of in on at by for from with without as is are was were be been being it its this that these those they them their he she we you i me my our your what which who when where why how can could should would will do does did have has had not no yes very more most some any all also just into over under about after before between through\n el la los las un una unos unas y o pero si de del en por para con sin como es son era fue ser estar esto esta estos esas que cual quien cuando donde porque no si yo tu usted nosotros ellos ellas le les lo\n le la les des un une et ou mais de du des dans pour avec sans est sont être avoir je tu il elle nous vous ils elles ce cette ces qui que quoi où quand pourquoi pas plus très').split(/\\s+/u));
+function emphasizeKeywords(text){const tokens=String(text).match(/[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}'’\\-]*/gu)||[],counts=new Map();for(const w of tokens){const k=w.toLocaleLowerCase();if(w.length>=3&&!KEYWORD_STOP.has(k)&&!/^\\d+$/.test(w))counts.set(k,(counts.get(k)||0)+1)}const chosen=new Set();const sentences=String(text).split(/(?<=[.!?。！？؟؛])\\s+|\\n/u);for(const sentence of sentences){const words=sentence.match(/[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}'’\\-]*/gu)||[];const ranked=words.filter(w=>w.length>=3&&!KEYWORD_STOP.has(w.toLocaleLowerCase())&&!/^\\d+$/.test(w)).sort((a,b)=>b.length-a.length||(counts.get(b.toLocaleLowerCase())||0)-(counts.get(a.toLocaleLowerCase())||0));ranked.slice(0,Math.min(2,ranked.length)).forEach(w=>chosen.add(w.toLocaleLowerCase()))}return esc(text).replace(/[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}'’\\-]*/gu,w=>chosen.has(w.toLocaleLowerCase())?'<strong class="kw-em">'+w+'</strong>':w)}
+function inline(s){return emphasizeKeywords(s).replace(/!\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g,'<img class="mdimg" src="$2" alt="$1" loading="lazy" referrerpolicy="no-referrer">').replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>').replace(/\\*\\*([^*]+)\\*\\*/g,'<b>$1</b>').replace(/(^|[^*])\\*([^*\\n]+)\\*/g,'$1<i>$2</i>')}
 function cleanFileName(n){n=String(n||'').replace(/\\/g,'/').split('/').filter(x=>x&&x!=='.'&&x!=='..').join('/').replace(/[^\w.\-\/ ]/g,'_').slice(0,100);return n}
 function parseFence(head){head=String(head||'').trim();let lang='',file='';const m=/(?:filename|file|title|name|path)\s*[=:]\s*["']?([^"'\s]+)["']?/i.exec(head);if(m)file=cleanFileName(m[1]);const first=head.split(/\s+/)[0]||'';const lf=/^([\w+#.-]+):([\w.\-\/]+\.\w+)$/.exec(first);if(lf){lang=lf[1];if(!file)file=cleanFileName(lf[2])}else if(!/[=]/.test(first))lang=first.replace(/[^\w+#.-]/g,'').slice(0,20);return{lang,file}}
 function barGraph(code){const rows=[];let title='';for(const line of String(code).split('\n')){const m=/^\s*[-*]?\s*(.+?)\s*[:|=]\s*(-?[\d,]*\.?\d+)\s*(.{0,12})$/.exec(line);if(m)rows.push({l:m[1],v:parseFloat(m[2].replace(/,/g,'')),t:m[2]+(m[3]?' '+m[3].trim():'')});else if(!rows.length&&line.trim())title=line.replace(/^\s*title\s*:\s*/i,'').trim()}
@@ -3238,8 +3240,8 @@ const save=()=>SS('sa_elcfg',cfg);
 const changed=[];
 function setVoice(v){voice={id:v.id,name:v.name,owner:v.owner||'',gender:v.gender||'',accent:v.accent||'',language:v.language||'',description:v.description||'',labels:Array.isArray(v.labels)?v.labels:[],preview:v.preview||'',category:v.category||''};SS('sa_el',voice);changed.forEach(f=>f())}
 async function current(){const list=await loadVoices();if(!list.length)throw new Error('No Saarthi voices are available. Check that CARTESIA_API_KEY is configured.');const selected=voice&&list.find(v=>v.id===voice.id);if(selected)return selected;setVoice(list[0]);return voice}
-const studioModel=async()=>{const list=await loadModels();return list[0].id};
-const request=(text,v,model)=>({text,voiceId:v.id,gender:v.gender||'',language:v.language||cfg.language||'',modelId:'sonic-3.6',speed:Number(cfg.speed)||0,emotion:Array.isArray(cfg.emotion)?cfg.emotion:[]});
+const studioModel=async()=>{const list=await loadModels();if(!Array.isArray(list)||!list.length)throw new Error('No voice models are available. Check the Cartesia configuration.');const selected=list.find(m=>m.id===cfg.model)||list[0];cfg.model=selected.id;save();return selected.id};
+const request=(text,v,model)=>({text,voiceId:v.id,gender:v.gender||'',language:v.language||cfg.language||'',modelId:model||cfg.model,speed:Number(cfg.speed)||0,emotion:Array.isArray(cfg.emotion)?cfg.emotion:[]});
 const bytes=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
 /* character timings from the voice service -> words; [tags] are directions, not words */
 function words(a){
@@ -3382,7 +3384,7 @@ async function makeVideo(){
 async function build(){
  root=E('div','hide');root.id='vx';root.setAttribute('role','dialog');root.setAttribute('aria-label','Voice studio');
  root.innerHTML='<div class="vw"><div class="vh"><b>SaarthiVoice</b><button type="button" class="vb pri" id="vx-call">Start voice call</button><button type="button" class="vb ico" id="vx-close" aria-label="Close voice studio">✕</button></div>'+
- '<div class="vbox"><textarea id="vx-text" maxlength="5000" aria-label="Script" placeholder="Type or paste your script."></textarea><div class="vrow"><button type="button" class="vb" id="vx-voice">Choose a voice</button><select id="vx-model" aria-label="Voice model" disabled><option>Cartesia Sonic 3.6</option></select><span class="vnote" id="vx-count" style="margin:0 0 0 auto">0 / 5000</span><button type="button" class="vb pri" id="vx-go">Generate</button></div></div>'+
+ '<div class="vbox"><textarea id="vx-text" maxlength="5000" aria-label="Script" placeholder="Type or paste your script."></textarea><div class="vrow"><button type="button" class="vb" id="vx-voice">Choose a voice</button><select id="vx-model" aria-label="Voice model"><option value="">Loading voice models…</option></select><span class="vnote" id="vx-count" style="margin:0 0 0 auto">0 / 5000</span><button type="button" class="vb pri" id="vx-go">Generate</button></div></div>'+
  '<p class="vnote" id="vx-note" role="status"></p><div id="vx-takes"></div>'+
  '<details class="vsec" open><summary>Audio tags</summary><div id="vx-tags"></div></details>'+
  '<details class="vsec"><summary>Voice settings</summary><div id="vx-set"></div></details>'+
@@ -3397,7 +3399,7 @@ async function build(){
 }
 async function fill(){
  const note=t=>$v('#vx-note').textContent=t;
- try{await current();chipLabel();const list=await loadModels(),sel=$v('#vx-model');sel.replaceChildren(...list.map(m=>new Option(m.name,m.id)));sel.value=await studioModel();sel.onchange=()=>{cfg.model=sel.value;save();paintSettings()};await paintSettings()}
+ try{await current();chipLabel();const list=await loadModels(),sel=$v('#vx-model');if(!Array.isArray(list)||!list.length)throw new Error('No voice models are available.');sel.replaceChildren(...list.map(m=>new Option(m.name||m.id,m.id)));sel.value=await studioModel();sel.onchange=()=>{cfg.model=sel.value;save();paintSettings()};await paintSettings()}
  catch(e){note(e.message)}
 }
 window.__voiceStudio=say=>{if(!root)build();root.classList.remove('hide');if(say){$v('#vx-text').value=say;count()}fill();const s=document.getElementById('side');if(s)s.classList.remove('open')};
