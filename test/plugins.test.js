@@ -35,6 +35,24 @@ test('every plugin sends only to its own service', async () => {
   }
 });
 
+test('social plugins publish supported video posts through their own APIs', async () => {
+  const calls=[];
+  const q=createPlugins({secret:'a-long-test-secret-value',googleClientId:'client',googleClientSecret:'secret',fetchImpl:async(url,opts={})=>{
+    calls.push({url:String(url),opts});
+    if(String(url).includes('/v2/post/publish/video/init/'))return {ok:true,json:async()=>({data:{publish_id:'pub_1'}})};
+    if(String(url).includes('/videos'))return {ok:true,json:async()=>({id:'fb_video_1'})};
+    if(String(url).includes('/media'))return {ok:true,json:async()=>({id:'ig_container_1'})};
+    return {ok:true,status:200,json:async()=>({id:'ok'})};
+  }});
+  await q.send('tiktok',{token:'test-token'},{message:'Caption #test',mediaUrl:'https://cdn.example/video.mp4',mediaType:'video'});
+  assert.match(calls[0].url,/open\.tiktokapis\.com\/v2\/post\/publish\/video\/init/);
+  await q.send('facebook',{token:'test-token',pageId:'123456'},{message:'Caption',subject:'Title',mediaUrl:'https://cdn.example/video.mp4',mediaType:'video'});
+  assert.match(calls.at(-1).url,/graph\.facebook\.com\/v23\.0\/123456\/videos/);
+  await q.send('instagram',{token:'test-token',userId:'123456'},{message:'Caption',mediaUrl:'https://cdn.example/video.mp4',mediaType:'reel'});
+  assert.ok(calls.some(x=>x.url.includes('/media')));
+  await assert.rejects(q.send('tiktok',{token:'test-token'},{message:'Caption',mediaUrl:'http://127.0.0.1/video.mp4',mediaType:'video'}),/public HTTPS/);
+});
+
 test('social plugins read only from their own services and drop unsafe links', async () => {
   const urls = [];
   const q = createPlugins({ secret: 'a-long-test-secret-value', fetchImpl: async url => { urls.push(url); return { ok: true, status: 200, json: async () => ({ access_token: 't', items: [{ id: 'v', snippet: { title: 'c', resourceId: { videoId: 'v' } }, statistics: {}, contentDetails: { relatedPlaylists: { uploads: 'UU' } } }], data: url.includes('/media?') ? [{ permalink: 'javascript:alert(1)' }] : {} }) }; } });

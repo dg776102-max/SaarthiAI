@@ -3145,7 +3145,15 @@ const server = http.createServer(async (req, res) => {
         if (!plugins.enabled || !Object.hasOwn(saved, id)) return json(res, 400, { error: 'Connect this plugin first.' });
         if (rateLimited('plugin-send:' + email, 40, 3600000)) return json(res, 429, { error: 'Sending limit reached. Please try again later.' });
         try {
-          await plugins.send(id, plugins.open(email, id, saved[id]), { to: String(body.to || '').trim().slice(0, 254), subject: String(body.subject || '').trim().slice(0, 180), message: String(body.message || '').trim().slice(0, 8000) });
+          await plugins.send(id, plugins.open(email, id, saved[id]), {
+            to: String(body.to || '').trim().slice(0, 254),
+            subject: String(body.subject || '').trim().slice(0, 180),
+            message: String(body.message || '').trim().slice(0, 8000),
+            mediaUrl: String(body.mediaUrl || '').trim().slice(0, 2000),
+            mediaType: String(body.mediaType || 'text').slice(0, 20),
+            tags: String(body.tags || '').slice(0, 1000),
+            privacyStatus: String(body.privacyStatus || 'private').slice(0, 20)
+          });
         } catch (err) { return json(res, 400, { error: /unable to authenticate/i.test(err.message) ? 'Please connect this plugin again.' : String(err.message).slice(0, 200) }); }
         return json(res, 200, { success: true });
       }

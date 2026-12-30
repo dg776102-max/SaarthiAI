@@ -38,14 +38,14 @@ const DEFS = [
     fields: [['url', 'Webhook URL', true, /^https:\/\/hook\.(eu1|eu2|us1|us2)\.make\.com\/[A-Za-z0-9]{15,100}$/]] },
   { id: 'ntfy', name: 'Phone alerts (ntfy)', kind: 'post', about: 'Free push alerts to your own phone with the ntfy app.', link: 'https://ntfy.sh',
     fields: [['topic', 'Your secret topic name (12+ characters)', true, /^[A-Za-z0-9_-]{12,64}$/]] },
-  { id: 'youtube', name: 'YouTube', kind: 'social', about: 'Connect your Google account to view your channel numbers and latest videos.', link: 'https://console.cloud.google.com/apis/credentials', fields: [], oauth: true },
+  { id: 'youtube', name: 'YouTube', kind: 'social', about: 'View your channel and upload videos or Shorts after granting YouTube upload access.', link: 'https://console.cloud.google.com/apis/credentials', fields: [], oauth: true },
   { id: 'ytstudio', name: 'YouTube Studio', kind: 'social', about: 'Connect your Google account to view private YouTube analytics. Authorization happens on Google.', link: 'https://console.cloud.google.com/apis/credentials', fields: [], oauth: true },
-  { id: 'instagram', name: 'Instagram', kind: 'social', about: 'See your profile and posts, and publish a picture with a caption.', link: 'https://developers.facebook.com/apps',
+  { id: 'instagram', name: 'Instagram', kind: 'social', about: 'See your profile and publish feed photos or Reels from a public media URL.', link: 'https://developers.facebook.com/apps',
     fields: [['token', 'Access token (professional account)', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
   { id: 'igstudio', name: 'Instagram Studio', kind: 'social', about: 'Insights for the last 28 days and your best posts.', link: 'https://developers.facebook.com/apps',
     fields: [['token', 'Access token with insights permission', true, /^[A-Za-z0-9_-]{20,600}$/], ['userId', 'Instagram user ID', false, /^\d{5,25}$/]] },
-  { id: 'tiktok', name: 'TikTok', kind: 'social', about: 'See your followers, likes and latest videos.', link: 'https://developers.tiktok.com/apps',
-    fields: [['token', 'Access token (user.info and video.list)', true, /^[A-Za-z0-9._!*-]{20,600}$/]] },
+  { id: 'tiktok', name: 'TikTok', kind: 'social', about: 'See your account and publish videos using TikTok Content Posting API.', link: 'https://developers.tiktok.com/apps',
+    fields: [['token', 'Access token (user.info, video.list and video.publish)', true, /^[A-Za-z0-9._!*-]{20,600}$/]] },
   { id: 'github', name: 'GitHub', kind: 'developer', about: 'Connect your GitHub account securely to view your profile and repositories. Authorization happens on GitHub.', link: 'https://github.com/settings/applications', fields: [], oauth: true }
 ];
 const SITES = { brevo: 'brevo.com', resend: 'resend.com', whatsapp: 'whatsapp.com', twilio: 'twilio.com', telegram: 'telegram.org', slack: 'slack.com', discord: 'discord.com', sendgrid: 'sendgrid.com', mailgun: 'mailgun.com', facebook: 'facebook.com', teams: 'teams.microsoft.com', googlechat: 'chat.google.com', sheets: 'sheets.google.com', notion: 'notion.so', zapier: 'zapier.com', make: 'make.com', ntfy: 'ntfy.sh', youtube: 'youtube.com', ytstudio: 'studio.youtube.com', instagram: 'instagram.com', igstudio: 'business.instagram.com', tiktok: 'tiktok.com' };
@@ -161,10 +161,19 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     throw new Error('This plugin only sends.');
   }
 
-  async function send(id, v, { to = '', subject = '', message = '' }) {
+  async function send(id, v, { to = '', subject = '', message = '', mediaUrl = '', mediaType = 'text', tags = '', privacyStatus = 'private' }) {
     const def = byId(id);
     if (!def) throw new Error('Unknown plugin.');
-    if (!message) throw new Error('Write a message first.');
+    if (!message) throw new Error('Write a caption or message first.');
+    const media = String(mediaUrl || '').trim();
+    if (media) {
+      let u; try { u = new URL(media); } catch (_) { throw new Error('Enter a valid public HTTPS media URL.'); }
+      const host = u.hostname.toLowerCase();
+      if (u.protocol !== 'https:' || u.username || u.password || host === 'localhost' || host.endsWith('.local') || /^(127\\.|10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)/.test(host)) throw new Error('Media must be hosted at a public HTTPS URL.');
+    }
+    const mediaKind = String(mediaType || 'text').toLowerCase();
+    const tagList = [...new Set(String(tags || '').split(/[,#\\s]+/).map(x => x.replace(/^#/, '').trim()).filter(x => /^[\\p{L}\\p{N}_-]{1,30}$/u.test(x)))].slice(0, 30);
+    const description = message.slice(0, 5000);
     let number = '';
     if (def.kind === 'email' && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error('Enter a valid customer email address.');
     if (def.kind === 'phone') {
@@ -172,13 +181,59 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
       if (!/^\+\d{8,15}$/.test(number)) throw new Error('Enter the phone number with its country code, like +919812345678.');
     }
     const title = subject || 'Message';
-    if (def.kind === 'social') {
-      if (id !== 'instagram') throw new Error('This plugin only reads.');
-      if (!/^https:\/\/\S{8,1000}$/.test(to)) throw new Error('Paste the web address (https) of the picture to publish.');
-      const base = igBase(v) + v.userId, h = { 'Content-Type': 'application/json', Authorization: `Bearer ${v.token}` };
-      const made = await json(`${base}/media`, { method: 'POST', headers: h, body: JSON.stringify({ image_url: to, caption: message.slice(0, 2200) }) });
-      return post(`${base}/media_publish`, { creation_id: made.id }, { Authorization: h.Authorization });
+    if (id === 'youtube') {
+      if (!media) throw new Error('Add a public HTTPS video URL. YouTube Shorts are uploaded as videos; YouTube classifies eligible vertical videos as Shorts.');
+      if (mediaKind === 'community') throw new Error('YouTube Community posts are not supported by the public YouTube Data API. Video and Shorts uploads are supported.');
+      let accessToken = v.accessToken || '';
+      if (Number(v.expiresAt || 0) < Date.now() + 60000) {
+        if (!googleClientId || !googleClientSecret || !v.refreshToken) throw new Error('Reconnect Google to refresh your YouTube upload permission.');
+        const refreshed = await json('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: googleClientId, client_secret: googleClientSecret, refresh_token: v.refreshToken, grant_type: 'refresh_token' }).toString() });
+        accessToken = refreshed.access_token || '';
+      }
+      if (!accessToken) throw new Error('Reconnect Google and grant YouTube upload access.');
+      const file = await fetchImpl(media, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(120000) });
+      if (!file.ok) throw new Error('Saarthi could not download the video from that URL.');
+      const bytes = await file.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > 256 * 1024 * 1024) throw new Error('YouTube video must be between 1 byte and 256 MB for this uploader.');
+      const mime = String(file.headers?.get?.('content-type') || 'video/mp4').split(';')[0];
+      const metadata = { snippet: { title: title.slice(0, 100), description, tags: tagList }, status: { privacyStatus: ['public','unlisted','private'].includes(privacyStatus) ? privacyStatus : 'private' } };
+      const form = new FormData();
+      form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+      form.append('media', new Blob([bytes], { type: mime }), 'saarthi-upload.' + (mime.split('/')[1] || 'mp4'));
+      const uploaded = await json('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status', { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form });
+      return uploaded;
     }
+    if (id === 'instagram') {
+      if (!media) throw new Error('Add a public HTTPS image or video URL for Instagram.');
+      const base = igBase(v) + v.userId, h = { 'Content-Type': 'application/json', Authorization: `Bearer ${v.token}` };
+      const video = ['video','reel','short'].includes(mediaKind);
+      const payload = video ? { media_type: 'REELS', video_url: media, caption: description.slice(0, 2200), share_to_feed: true } : { image_url: media, caption: description.slice(0, 2200) };
+      const made = await json(`${base}/media`, { method: 'POST', headers: h, body: JSON.stringify(payload) });
+      if (!made.id) throw new Error('Instagram did not create a media container. Check the account permissions and media URL.');
+      if (video) {
+        let ready = false;
+        for (let i = 0; i < 12; i++) {
+          const status = await json(`${base}/${made.id}?fields=status_code`, { headers: h });
+          if (status.status_code === 'FINISHED') { ready = true; break; }
+          if (status.status_code === 'ERROR' || status.status_code === 'EXPIRED') throw new Error('Instagram could not process this Reel video.');
+          await new Promise(resolve => setTimeout(resolve, 1500));
+        }
+        if (!ready) throw new Error('Instagram is still processing this Reel. Try again in a moment.');
+      }
+      return json(`${base}/media_publish`, { method: 'POST', headers: h, body: JSON.stringify({ creation_id: made.id }) });
+    }
+    if (id === 'tiktok') {
+      if (!media) throw new Error('Add a public HTTPS video URL for TikTok. TikTok must be able to fetch it from a verified domain.');
+      if (!['video','reel','short'].includes(mediaKind)) throw new Error('TikTok publishing currently supports video posts.');
+      return json('https://open.tiktokapis.com/v2/post/publish/video/init/', { method: 'POST', headers: { Authorization: `Bearer ${v.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ post_info: { title: description.slice(0, 150), privacy_level: 'SELF_ONLY', disable_comment: false, disable_duet: false, disable_stitch: false }, source_info: { source: 'PULL_FROM_URL', video_url: media } }) });
+    }
+    if (id === 'facebook' && media) {
+      const h = { Authorization: `Bearer ${v.token}` };
+      if (['video','reel','short'].includes(mediaKind)) return json(`https://graph.facebook.com/v23.0/${v.pageId}/videos`, { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ file_url: media, title: title.slice(0, 100), description }) });
+      return json(`https://graph.facebook.com/v23.0/${v.pageId}/photos`, { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ url: media, caption: description }) });
+    }
+    if (def.kind === 'social') throw new Error('This social provider does not support publishing through its current connection.');
+    if (id === 'facebook') return post(`https://graph.facebook.com/v23.0/${v.pageId}/feed`, { message: description }, { Authorization: `Bearer ${v.token}` });
     if (id === 'brevo') return post('https://api.brevo.com/v3/smtp/email', { sender: { email: v.from }, to: [{ email: to }], subject: title, textContent: message }, { 'api-key': v.apiKey });
     if (id === 'resend') return post('https://api.resend.com/emails', { from: v.from, to: [to], subject: title, text: message }, { Authorization: `Bearer ${v.apiKey}` });
     if (id === 'whatsapp') return post(`https://graph.facebook.com/v23.0/${v.numberId}/messages`, { messaging_product: 'whatsapp', to: number.slice(1), type: 'text', text: { body: message.slice(0, 4000) } }, { Authorization: `Bearer ${v.token}` });
@@ -188,7 +243,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     if (id === 'discord') return post(v.url, { content: message.slice(0, 2000), allowed_mentions: { parse: [] } });
     if (id === 'sendgrid') return post('https://api.sendgrid.com/v3/mail/send', { personalizations: [{ to: [{ email: to }] }], from: { email: v.from }, subject: title, content: [{ type: 'text/plain', value: message }] }, { Authorization: `Bearer ${v.apiKey}` });
     if (id === 'mailgun') return call(`https://api.mailgun.net/v3/${v.domain}/messages`, { method: 'POST', headers: { ...mailgunAuth(v), 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ from: v.from, to, subject: title, text: message }).toString() });
-    if (id === 'facebook') return post(`https://graph.facebook.com/v23.0/${v.pageId}/feed`, { message }, { Authorization: `Bearer ${v.token}` });
+    if (id === 'facebook') return post(`https://graph.facebook.com/v23.0/${v.pageId}/feed`, { message: description }, { Authorization: `Bearer ${v.token}` });
     if (id === 'teams') return post(v.url, { type: 'message', text: message.slice(0, 4000), attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: { type: 'AdaptiveCard', version: '1.4', body: [{ type: 'TextBlock', text: message.slice(0, 4000), wrap: true }] } }] });
     if (id === 'googlechat') return post(v.url, { text: message.slice(0, 4000) });
     // Apps Script answers a successful POST with a redirect, which is not followed.
@@ -214,7 +269,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     if (id === 'twilio') return call(`https://api.twilio.com/2010-04-01/Accounts/${v.sid}.json`, { headers: twilioAuth(v) });
   }
 
-  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), oauthProvider: d.id === 'github' ? 'github' : (d.id === 'ytstudio' || d.id === 'youtube') ? 'google' : '', sends: d.kind !== 'social' && d.kind !== 'developer' || d.id === 'instagram', reads: d.kind === 'social' || d.kind === 'developer', connected: Boolean((saved || {})[d.id]),
+  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), oauthProvider: d.id === 'github' ? 'github' : (d.id === 'ytstudio' || d.id === 'youtube') ? 'google' : '', sends: d.kind !== 'developer' && (d.kind !== 'social' || ['youtube','instagram','tiktok'].includes(d.id)), reads: d.kind === 'social' || d.kind === 'developer', connected: Boolean((saved || {})[d.id]),
     fields: d.fields.map(([name, label, hidden]) => ({ name, label, hidden })) }));
 
   return { enabled, seal, open, check, verify, send, read, catalog };
