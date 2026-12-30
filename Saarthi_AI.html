@@ -662,57 +662,20 @@ header{min-height:0}
 
 .video-recorder{width:min(720px,94vw);max-height:92vh;overflow:auto;padding:20px 22px}.video-recorder h2{margin:0 0 6px}.video-recorder .hint{margin:0 0 14px}.video-screen{width:100%;aspect-ratio:16/9;max-height:52vh;object-fit:contain;background:#090b10;border-radius:18px;border:1px solid var(--bd)}.video-statusrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 2px;color:var(--mu);font-size:13px}.video-live{display:inline-flex;align-items:center;gap:7px}.video-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#8d99ad}.video-recorder.is-recording .video-live{color:#c52b31}.video-recorder.is-recording .video-live::before{background:#e5484d;animation:recordpulse 1s infinite}.video-timer{font-variant-numeric:tabular-nums;font-weight:700;color:var(--tx)}@keyframes recordpulse{50%{opacity:.3;transform:scale(.8)}}.video-controls{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}.video-controls button{min-height:44px;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:10px 16px;border-radius:999px;font:inherit;font-weight:600;cursor:pointer}.video-controls button:disabled{opacity:.45;cursor:default}.video-controls .record-start{background:#d93b45;color:white;border-color:#d93b45;min-width:148px}.video-controls .record-start::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-right:8px}.video-controls .record-stop{background:#292d38;color:#fff;border-color:#292d38}.video-controls .record-stop::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:white;margin-right:8px}.video-controls .analyze{background:var(--ac);color:var(--acx);border-color:var(--ac)}.video-disclosure{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--ac) 7%,var(--card));font-size:12.5px;color:var(--mu);line-height:1.5}.video-output{display:none}.video-output.on{display:block}.video-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.video-foot button{border-radius:10px;padding:9px 12px;font-weight:600}
 @media(max-width:560px){.video-recorder{padding:16px 13px}.video-controls{gap:7px}.video-controls button{padding:9px 12px;font-size:13px}}
+#authBtns{display:flex;gap:8px;margin-left:auto;flex:none}
+#authBtns button{border-radius:999px;padding:8px 15px;font:600 13.5px/1.2 inherit;font-family:inherit;white-space:nowrap;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+#authBtns #hLogin{background:var(--ac);border-color:var(--ac);color:var(--acx,#fff)}
+#authBtns.hide{display:none}
+@media(max-width:560px){html body #authBtns:not(.hide)~*{margin-left:0}html body header:has(#authBtns:not(.hide)) .top-brand span{display:none!important}}
+@media(max-width:560px){#authBtns span{display:none}#authBtns button{padding:8px 12px}html body.ux #main>header #lim,#lim{display:none}}
+#authNote{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:300;width:max-content;max-width:88vw;background:#14213d;color:#fff;border-radius:14px;padding:11px 16px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s}
+#authNote.on{opacity:1}
 </style><link rel="icon" type="image/png" href="data:image/png;base64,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"><link rel="preload" href="/display.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ui.woff2" as="font" type="font/woff2" crossorigin><style>html:not(.ux-ready) body{visibility:hidden}</style><script>setTimeout(function(){document.documentElement.classList.add("ux-ready")},4000)</script></head><body>
-<div id="auth">
- <div class="box">
-  <img class="logoimg" id="authLogo" alt="Saarthi AI - Made by Indians, made for Indians" width="180" height="180">
-  <div class="logo auth-brand">Saarthi <b>AI</b></div>
-  <p class="sub">Your guide for every question</p>
-  <div id="vbox" class="hide">
-   <div class="note" id="vnote">Enter the sign-in code sent to your email address.</div>
-   <input id="vcode" inputmode="numeric" maxlength="6" placeholder="6-digit verification code" autocomplete="one-time-code">
-   <button class="pri" id="vgo">Verify &amp; continue</button>
-   <div style="display:flex;gap:8px;margin-top:8px">
-    <button id="vresend" style="flex:1;border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:8px">Send new code</button>
-    <button id="vback" style="flex:1;border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:8px">Back</button>
-   </div>
-  </div>
-  <div id="fbox">
-   <div class="tabs"><button id="tl" class="on">Log in</button><button id="ts">Sign up</button></div>
-   <input id="nm" class="hide" placeholder="Full name" autocomplete="name" maxlength="80">
-   <input id="em" type="email" placeholder="Email address" autocomplete="email" maxlength="254">
-   <input id="pw" type="password" placeholder="Password (at least 8 characters)" autocomplete="current-password" minlength="8" maxlength="128">
-   <div class="pass-hint" id="passHint" aria-live="polite"></div>
-   <button class="pri" id="go">Log in</button>
-   <button type="button" id="forgotLink" style="background:none;border:0;color:var(--ac,#e8871e);margin-top:8px;font-size:13px;cursor:pointer">Forgot password?</button>
-   <div class="auth-hint" id="gOr" style="display:none">or</div>
-   <div id="gBtn" style="display:flex;justify-content:center;min-height:44px"></div>
-   <button type="button" class="pri hide" id="clerkBtn">Continue with Google, Facebook or X</button>
-  </div>
-  <div id="rbox" class="hide">
-   <div class="note" id="rnote">Enter your email and we will send a 6-digit reset code.</div>
-   <input id="rem" type="email" placeholder="Email address" autocomplete="email" maxlength="254">
-   <button class="pri" id="rsend">Send reset code</button>
-   <div id="rstep2" class="hide">
-    <input id="rcode" inputmode="numeric" maxlength="6" placeholder="6-digit reset code" autocomplete="one-time-code">
-    <input id="rpw" type="password" placeholder="New password (at least 8 characters)" autocomplete="new-password" minlength="8" maxlength="128">
-    <button class="pri" id="rgo">Change password</button>
-   </div>
-   <button id="rback" style="width:100%;margin-top:8px;border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:8px">Back to log in</button>
-  </div>
-  <div class="err" id="err" role="alert"></div>
-  <div id="guestArea">
-   <div class="auth-hint">or continue without an account</div>
-   <button class="auth-secondary" id="guestBtn">Guest · chats won't be saved</button>
-  </div>
- </div>
-</div>
-
 <div id="app" class="hide">
  <aside id="side">
   <div class="brand"><div class="logo"><img class="logomini" id="sideLogo" alt="" width="36" height="36"><span>Saarthi <b>AI</b></span></div><button class="icobtn" id="sideClose" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button></div>
   <button class="nb" id="new">+ New chat</button>
-   <button class="nb" id="workspaceBtn" onclick="location.href='/workspace'">▦ Business workspace</button>
+   <button class="nb" id="workspaceBtn">▦ Business workspace</button>
   <div class="sbox"><input id="chatSearch" type="search" placeholder="Search chats…  (Ctrl K)" aria-label="Search your chats" autocomplete="off" spellcheck="false"><button id="chatSearchX" class="hide" type="button" aria-label="Clear search" title="Clear search">✕</button></div>
   <div id="list"></div>
   <button class="nb" id="settingsBtn">⚙ Settings</button>
@@ -723,6 +686,7 @@ header{min-height:0}
    <button id="menu" aria-label="Open sidebar" title="Open sidebar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
    <select id="voiceSelect" class="voice-select" aria-label="Speech voice" title="Choose the voice for generated speech"><option value="af_bella">Bella · American English</option><option value="af_nicole">Nicole · American English</option><option value="af_sarah">Sarah · American English</option><option value="af_sky">Sky · American English</option><option value="af_nova">Nova · American English</option><option value="af_alloy">Alloy · American English</option><option value="af_jessica">Jessica · American English</option><option value="af_river">River · American English</option><option value="am_adam">Adam · American English</option><option value="am_michael">Michael · American English</option><option value="am_fenrir">Fenrir · American English</option><option value="am_puck">Puck · American English</option><option value="am_echo">Echo · American English</option><option value="am_eric">Eric · American English</option><option value="am_liam">Liam · American English</option><option value="am_onyx">Onyx · American English</option><option value="am_santa">Santa · American English</option><option value="bf_emma">Emma · British English</option><option value="bf_isabella">Isabella · British English</option><option value="bf_alice">Alice · British English</option><option value="bf_lily">Lily · British English</option><option value="bm_george">George · British English</option><option value="bm_lewis">Lewis · British English</option><option value="bm_daniel">Daniel · British English</option><option value="bm_fable">Fable · British English</option><option value="jf_alpha">Alpha · Japanese</option><option value="jf_gongitsune">Gongitsune · Japanese</option><option value="jf_nezumi">Nezumi · Japanese</option><option value="jf_tebukuro">Tebukuro · Japanese</option><option value="jm_kumo">Kumo · Japanese</option><option value="zf_xiaobei">Xiaobei · Chinese</option><option value="zf_xiaoni">Xiaoni · Chinese</option><option value="zf_xiaoxiao">Xiaoxiao · Chinese</option><option value="zf_xiaoyi">Xiaoyi · Chinese</option><option value="zm_yunjian">Yunjian · Chinese</option><option value="zm_yunxi">Yunxi · Chinese</option><option value="zm_yunxia">Yunxia · Chinese</option><option value="zm_yunyang">Yunyang · Chinese</option><option value="ef_dora">Dora · Spanish</option><option value="em_alex">Alex · Spanish</option><option value="em_santa">Santa · Spanish</option><option value="ff_siwis">Siwis · French</option><option value="hf_alpha">Alpha · Hindi</option><option value="hf_beta">Beta · Hindi</option><option value="hm_omega">Omega · Hindi</option><option value="hm_psi">Psi · Hindi</option><option value="if_sara">Sara · Italian</option><option value="im_nicola">Nicola · Italian</option><option value="pf_dora">Dora · Brazilian Portuguese</option><option value="pm_alex">Alex · Brazilian Portuguese</option><option value="pm_santa">Santa · Brazilian Portuguese</option></select><select id="bvoiceSelect" class="voice-select" aria-label="Browser voice" title="Browser voice used to read answers aloud"><option value="auto">Browser voice · auto</option></select>
    <span id="lim"></span>
+   <div id="authBtns" class="hide"><button type="button" id="hLogin">Log in</button><button type="button" id="hSignup">Sign up<span> for free</span></button></div>
   </header>
   <div id="msgs"><div class="wrap" id="chat"></div></div>
   <div id="inp">
@@ -830,7 +794,6 @@ const FALLBACK_MODELS=[
 ];
 let MODELS=FALLBACK_MODELS;
 let user=null, token=null, isGuest=false, chats=[], cur=null, busy=false, authMode='login', pendingEmail='', settings={language:'auto',theme:'system',accentColor:DEFAULT_AC,memory:'',saveHistory:true,webSearch:false};
-const err=t=>{$('err').textContent=t||'';$('err').style.color=''};
 const safeId=()=>('chat_'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'_'+Math.random().toString(36).slice(2))).replace(/[^a-zA-Z0-9_-]/g,'_');
 const api=async(path,options={})=>{
  const headers={'Content-Type':'application/json',...(options.headers||{})};
@@ -879,92 +842,49 @@ function voiceTextFromRequest(text){
  if(said)spoken=said[1].trim().replace(/["”']+$/,'');
  return spoken;
 }
-function setMode(m){authMode=m;err();$('passHint').textContent='';$('tl').classList.toggle('on',m==='login');$('ts').classList.toggle('on',m==='signup');$('nm').classList.toggle('hide',m==='login');$('go').textContent=m==='login'?'Log in':'Create account';$('pw').autocomplete=m==='login'?'current-password':'new-password';$('fbox').classList.remove('hide');$('vbox').classList.add('hide');$('rbox').classList.add('hide');$('guestArea').classList.remove('hide')}
-$('tl').onclick=()=>setMode('login');$('ts').onclick=()=>setMode('signup');
-$('pw').addEventListener('input',()=>{
- const bad=authMode==='signup'&&$('pw').value.length>0&&$('pw').value.length<8;
- $('passHint').textContent=bad?'Password must be at least 8 characters.':'';
- $('pw').setAttribute('aria-invalid',bad?'true':'false');
-});
-async function authSubmit(){
- err();const email=$('em').value.trim().toLowerCase(),password=$('pw').value,name=$('nm').value.trim();
- if(!/^\S+@\S+\.\S+$/.test(email))return err('Enter a valid email address.');
- if(authMode==='signup'&&password.length<8){$('passHint').textContent='Password must be at least 8 characters.';return err('Password must be at least 8 characters.');}
- if(password.length>128)return err('Password must be 128 characters or fewer.');
- if(authMode==='signup'&&!name)return err('Enter your name.');
- $('go').disabled=true;
- try{
-  const data=await api(authMode==='signup'?'/api/auth/register':'/api/auth/login',{method:'POST',body:JSON.stringify({email,password,name})});
-  // 2-step verification: the password was right, so the server emailed a code instead of logging us in yet.
-  if(data.needsCode){showCodeStep(data.email||email,data.message);return}
-  token=data.token;store.set('sa_token',token);await startAccount(data.user);
- }catch(e){err(e.message)}finally{$('go').disabled=false}
-}
-function showCodeStep(email,message){
- pendingEmail=email;err();$('vnote').textContent=(message||('We sent a 6-digit code to '+email+'.'))+' Enter it below to finish signing in. It expires in 10 minutes.';
- $('fbox').classList.add('hide');$('guestArea').classList.add('hide');$('vbox').classList.remove('hide');$('vcode').value='';$('vcode').focus();
-}
-$('go').onclick=authSubmit;
-$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')authSubmit()});
-$('em').addEventListener('keydown',e=>{if(e.key==='Enter')authSubmit()});
-$('vback').onclick=()=>{pendingEmail='';$('vbox').classList.add('hide');$('fbox').classList.remove('hide');$('guestArea').classList.remove('hide');err()};
-$('vresend').onclick=async()=>{if(!pendingEmail)return;err();try{await api('/api/auth/code',{method:'POST',body:JSON.stringify({email:pendingEmail})});$('vnote').textContent='A new code has been sent to '+pendingEmail+'. It expires in 10 minutes.'}catch(e){$('vnote').textContent=e.message}};
-$('vcode').addEventListener('keydown',e=>{if(e.key==='Enter')$('vgo').click()});
-$('vgo').onclick=async()=>{
- if(!pendingEmail)return;const code=$('vcode').value.trim();if(!/^\d{6}$/.test(code))return err('Enter the 6-digit code.');
- $('vgo').disabled=true;try{const data=await api('/api/auth/verify',{method:'POST',body:JSON.stringify({email:pendingEmail,code})});token=data.token;store.set('sa_token',token);pendingEmail='';await startAccount(data.user)}catch(e){err(e.message)}finally{$('vgo').disabled=false}
-};
-$('guestBtn').onclick=()=>startGuest();
-// ---- Google sign-in + forgot password ----
+// Signing in is done by Clerk. Visitors start as guests, with Log in and Sign up at the top right.
 (function(){
- const show=(id,on)=>$(id).classList.toggle('hide',!on);
- $('forgotLink').onclick=()=>{err();show('fbox',false);show('guestArea',false);show('rbox',true);$('rem').value=$('em').value;show('rstep2',false);$('rsend').classList.remove('hide');$('rnote').textContent='Enter your email and we will send a 6-digit reset code.'};
- $('rback').onclick=()=>{err();show('rbox',false);show('fbox',true);show('guestArea',true)};
- $('rsend').onclick=async()=>{err();const email=$('rem').value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(email))return err('Enter a valid email address.');
-  $('rsend').disabled=true;try{const d=await api('/api/auth/forgot',{method:'POST',body:JSON.stringify({email})});$('rnote').textContent=d.message+' It expires in 10 minutes.';show('rstep2',true);$('rsend').textContent='Send a new code'}catch(e){err(e.message)}finally{$('rsend').disabled=false}};
- $('rgo').onclick=async()=>{err();const email=$('rem').value.trim().toLowerCase(),code=$('rcode').value.trim(),password=$('rpw').value;
-  if(!/^\d{6}$/.test(code))return err('Enter the 6-digit code.');if(password.length<8)return err('Password must be at least 8 characters.');
-  $('rgo').disabled=true;try{const d=await api('/api/auth/reset',{method:'POST',body:JSON.stringify({email,code,password})});$('rback').click();$('em').value=email;$('pw').value='';err(d.message);$('err').style.color='#2e9e5b'}catch(e){err(e.message)}finally{$('rgo').disabled=false}};
- async function onGoogle(resp){err();try{const data=await api('/api/auth/google',{method:'POST',body:JSON.stringify({credential:resp.credential})});token=data.token;store.set('sa_token',token);await startAccount(data.user)}catch(e){err(e.message)}}
- async function loadGoogle(cfg){try{if(!cfg.googleClientId)return;
-  await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
-  google.accounts.id.initialize({client_id:cfg.googleClientId,callback:onGoogle,ux_mode:'popup',auto_select:false});
-  google.accounts.id.renderButton($('gBtn'),{theme:'outline',size:'large',width:280,text:'continue_with',shape:'pill'});$('gOr').style.display='block'}catch(_){/* Google blocked or offline: email login still works */}}
- // Clerk (Google, X, username…). If it cannot load, the Google button and email login still work.
- const addScript=(src,attrs)=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.crossOrigin='anonymous';Object.entries(attrs||{}).forEach(([k,v])=>sc.setAttribute(k,v));sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
- let exchanging=false;
+ const addScript=(src,attrs)=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.crossOrigin='anonymous';Object.entries(attrs||{}).forEach(([k,v])=>sc.setAttribute(k,v));sc.onload=ok;sc.onerror=()=>{sc.remove();no(new Error('load'))};document.head.appendChild(sc)});
+ let exchanging=false,loading=null;
  async function clerkSession(){
-  if(exchanging||token||isGuest||!window.Clerk.session)return;exchanging=true;err();
+  if(exchanging||token||store.get('sa_token',null)||!window.Clerk.session)return;exchanging=true;
   try{const data=await api('/api/auth/clerk',{method:'POST',body:JSON.stringify({token:await window.Clerk.session.getToken()})});
-   token=data.token;store.set('sa_token',token);window.Clerk.closeSignIn&&window.Clerk.closeSignIn();window.Clerk.closeSignUp&&window.Clerk.closeSignUp();await startAccount(data.user)}
-  catch(e){err(e.message);try{await window.Clerk.signOut()}catch(_){}}finally{exchanging=false}
+   store.set('sa_token',data.token);location.reload()}
+  catch(e){exchanging=false;notify(e.message);try{await window.Clerk.signOut()}catch(_){}}
  }
- async function loadClerk(pk){
-  const api0='https://'+atob(pk.split('_')[2]).replace(/\$$/,'');
-  await addScript(api0+'/npm/@clerk/ui@1/dist/ui.browser.js');
-  await addScript(api0+'/npm/@clerk/clerk-js@6/dist/clerk.browser.js',{'data-clerk-publishable-key':pk});
-  await window.Clerk.load({ui:{ClerkUI:window.__internal_ClerkUICtor}});
-  if(store.get('sa_clerk_out',false)){try{await window.Clerk.signOut()}catch(_){}store.set('sa_clerk_out',false)}
-  $('clerkBtn').onclick=()=>{err();if(window.Clerk.session)return clerkSession();authMode==='signup'?window.Clerk.openSignUp():window.Clerk.openSignIn()};
-  $('clerkBtn').classList.remove('hide');$('gBtn').style.display='none';$('gOr').style.display='block';
-  window.Clerk.addListener(()=>{clerkSession()});
+ function loadClerk(){
+  return loading||(loading=(async()=>{
+   const cfg=await api('/api/auth/config'),pk=cfg.clerkPublishableKey;if(!pk)throw new Error('off');
+   const host='https://'+atob(pk.split('_')[2]).replace(/\$$/,'');
+   await addScript(host+'/npm/@clerk/ui@1/dist/ui.browser.js');
+   await addScript(host+'/npm/@clerk/clerk-js@6/dist/clerk.browser.js',{'data-clerk-publishable-key':pk});
+   await window.Clerk.load({ui:{ClerkUI:window.__internal_ClerkUICtor}});
+   if(store.get('sa_clerk_out',false)){try{await window.Clerk.signOut()}catch(_){}store.set('sa_clerk_out',false)}
+   window.Clerk.addListener(()=>{clerkSession()});
+  })().catch(e=>{loading=null;throw e}));
  }
- (async()=>{let cfg;try{cfg=await api('/api/auth/config')}catch(_){return}
-  if(cfg.clerkPublishableKey){try{await loadClerk(cfg.clerkPublishableKey);return}catch(_){/* fall back to Google below */}}
-  await loadGoogle(cfg)})();
+ window.__signIn=async up=>{
+  try{await loadClerk();if(window.Clerk.session)return clerkSession();up?window.Clerk.openSignUp():window.Clerk.openSignIn()}
+  catch(_){notify('Sign-in could not load. Check your connection and try again.')}
+ };
+ function notify(text){let n=$('authNote');if(!n){n=document.createElement('div');n.id='authNote';n.setAttribute('role','alert');document.body.appendChild(n)}n.textContent=text;n.classList.add('on');clearTimeout(n._t);n._t=setTimeout(()=>n.classList.remove('on'),6000)}
+ window.__authNote=notify;
+ $('hLogin').onclick=()=>window.__signIn(false);$('hSignup').onclick=()=>window.__signIn(true);
+ $('workspaceBtn').onclick=()=>{if(isGuest)return window.__signIn(false);location.href='/workspace'};
+ loadClerk().catch(()=>{});
 })();
 
 
 async function startAccount(account){
  isGuest=false;user={...account};settings={...settings,...(account.settings||{})};
- $('auth').classList.add('hide');$('app').classList.remove('hide');$('who').textContent=(user.name||'Account')+' · '+user.email;$('out').textContent='Log out';$('out').classList.remove('hide');
+ $('app').classList.remove('hide');$('authBtns').classList.add('hide');$('who').textContent=(user.name||'Account')+' · '+user.email;$('out').textContent='Log out';$('out').classList.remove('hide');
  applySettings();await Promise.all([loadModels(),loadChats(),refreshAccount()]);
  let savedModel=store.get('sa_model_'+user.email,'swift');if(savedModel==='image')savedModel='photo';if(MODELS.some(m=>m.id===savedModel))$('model').value=savedModel;
  if(!cur)newChat();updateLimit();
 }
 function startGuest(){
  token=null;isGuest=true;user={name:'Guest',email:''};settings={language:'auto',theme:'system',accentColor:DEFAULT_AC,memory:'',saveHistory:false,webSearch:false};chats=[];cur=null;$('chat').replaceChildren();$('list').replaceChildren();if(!['auto','low','medium'].includes($('effort').value)){$('effort').value='auto';store.set('sa_effort','auto')}
- $('auth').classList.add('hide');$('app').classList.remove('hide');$('who').textContent='Guest · chats are temporary';$('out').textContent='Exit guest';$('out').classList.remove('hide');
+ $('app').classList.remove('hide');$('authBtns').classList.remove('hide');$('who').textContent='Guest · chats are temporary';$('out').textContent='Log in';$('out').classList.remove('hide');
  applySettings();loadModels().finally(()=>{newChat();updateLimit()});
 }
 async function loadModels(){try{const data=await api('/api/models');if(Array.isArray(data.models)&&data.models.length)MODELS=data.models.filter(m=>m&&m.id!=='photo'&&m.id!=='image');const selected=$('model').value;const options=MODELS.map(m=>`<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');$('model').innerHTML=options;if(MODELS.some(m=>m.id===selected))$('model').value=selected;updateComposerModelHint();}catch(e){$('lim').textContent='Backend unavailable';updateComposerModelHint();}}
@@ -1155,7 +1075,7 @@ function bubble(role,text,model,opts={}){
  $('chat').append(d);return d;
 }
 function render(){const c=$('chat');c.innerHTML='';if(!cur)return;
- if(!cur.msgs.length){c.innerHTML='<div class="hello"><h1>Hello, <span id="hn"></span></h1><p>How can I help you today?</p><div class="sug" id="sug"></div></div>';$('hn').textContent=(user&&user.name?user.name:'there').split(' ')[0];[['🧠','Explain how the human brain works'],['🌊','Draw a diagram of the water cycle'],['🐍','Write a Python script that renames my files'],['🗺','Plan a 3-day trip to Jaipur']].forEach(([ic,t],n)=>{const b=document.createElement('button');b.style.setProperty('--d',(0.22+n*0.07)+'s');const e=document.createElement('span');e.textContent=ic;b.append(e,document.createTextNode(t));b.onclick=()=>{$('q').value=t;send()};$('sug').append(b)})}
+ if(!cur.msgs.length){c.innerHTML='<div class="hello"><h1>Hello, <span id="hn"></span></h1><p>How can I help you today?</p><div class="sug" id="sug"></div></div>';$('hn').textContent=(user&&user.name?user.name:'there').split(' ')[0];if(isGuest){const h=$('hn').parentNode;h.textContent='What can I help with?';h.dataset.g='1'};[['🧠','Explain how the human brain works'],['🌊','Draw a diagram of the water cycle'],['🐍','Write a Python script that renames my files'],['🗺','Plan a 3-day trip to Jaipur']].forEach(([ic,t],n)=>{const b=document.createElement('button');b.style.setProperty('--d',(0.22+n*0.07)+'s');const e=document.createElement('span');e.textContent=ic;b.append(e,document.createTextNode(t));b.onclick=()=>{$('q').value=t;send()};$('sug').append(b)})}
  else cur.msgs.forEach((m,i)=>{const b=bubble(m.role,m.text,m.model,{elapsedMs:m.elapsedMs,idx:i,files:m.files,images:m.role==='assistant'?m.images:m.sentImages});if(m.role==='assistant'){b._msg=m;if(m.work&&window.__restoreWork)window.__restoreWork(b,m.work);renderClarifications(b.querySelector('.body'),m.text,{submitted:cur.msgs.slice(i+1).some(x=>x.role==='user')});ensureFoot(b);if(m.task&&m.task.steps&&m.task.steps.length){const tp=makeTaskPanel(b.querySelector('.taskslot'),performance.now());tp.restore(m.task)}}});list();scroll()}
 /* edit one of your own messages: cancel, or save and get a fresh answer from that point on */
 function startEdit(d){
@@ -1740,18 +1660,20 @@ $('settingsSave').onclick=async()=>{
  try{if(!isGuest){settings={...settings,...await saveSettingsPatch(next)}}else settings={...settings,...next};applySettings();$('settingsStatus').textContent='Settings saved.';setTimeout(()=>$('settingsOverlay').classList.add('hide'),350)}catch(e){$('settingsStatus').textContent=e.message}
  finally{$('settingsSave').disabled=false}
 };
-window.addEventListener('pagehide',()=>{if(!isGuest)return;try{if(activeCtrl)activeCtrl.abort();chats=[];cur=null;$('chat').replaceChildren();$('list').replaceChildren();$('app').classList.add('hide');$('auth').classList.remove('hide')}catch(_){}});
+// Guest chats are cleared when the page is left, even if the browser brings the page back from memory.
+window.addEventListener('pageshow',e=>{if(e.persisted&&isGuest)location.reload()});
  $('out').onclick=async()=>{
+ if(isGuest)return window.__signIn(false);
  if(token){try{await api('/api/auth/logout',{method:'POST',body:JSON.stringify({})})}catch(_){}}
- if(!isGuest)store.set('sa_clerk_out',true);
+ store.set('sa_clerk_out',true);
  token=null;store.set('sa_token',null);isGuest=false;user=null;chats=[];cur=null;location.reload()
 };
 
 (async function init(){
 	 loadVoices();
 	 token=store.get('sa_token',null);
- if(!token){setMode('login');return}
- try{const data=await api('/api/auth/me');token=store.get('sa_token',null);await startAccount(data.user)}catch(e){if(e.status===401){store.set('sa_token',null);token=null;setMode('login')}else{setMode('login');err('Could not reach the Saarthi server. Your saved sign-in has been kept; start the server and refresh.')}}
+ if(!token){startGuest();return}
+ try{const data=await api('/api/auth/me');token=store.get('sa_token',null);await startAccount(data.user)}catch(e){if(e.status===401){store.set('sa_token',null);startGuest()}else{startGuest();window.__authNote('Could not reach the server, so you are a guest for now. Your sign-in is kept; refresh to try again.')}}
 })();
 </script>
 <script>
