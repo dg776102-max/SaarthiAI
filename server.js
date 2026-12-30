@@ -707,7 +707,7 @@ async function handleVoice(req, res, url, route, body) {
     }
     if (rateLimited('voice:' + who, 90, 60000)) return json(res, 429, { error: 'Too many voice requests. Please wait a moment.' });
     if (route === 'GET /api/eleven/voices') return json(res, 200, { voices: await cartesia.voices({limit:100}) });
-    if (route === 'GET /api/eleven/library') return json(res, 200, { voices: await googleVoice.voices(), more: false, total: 30 });
+    if (route === 'GET /api/eleven/library') return json(res, 200, { voices: await cartesia.voices({limit:100}), more: false, total: 30 });
     if (route === 'GET /api/eleven/models') return json(res, 200, { models: [{id:'sonic-3.6',name:'Cartesia Sonic 3.6',about:'Expressive low-latency speech generation',style:true,tags:true,boost:false,languages:[]}] });
     if (route === 'POST /api/eleven/transcribe' || route === 'POST /api/transcribe') {
       const data = String(body.audio || '');
@@ -719,7 +719,7 @@ async function handleVoice(req, res, url, route, body) {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       if (!text) return json(res, 400, { error: 'Enter the words you want spoken.' });
       if (text.length > 5000) return json(res, 413, { error: 'Speech text is limited to 5,000 characters per clip.' });
-      if (!googleVoice.enabled()) return json(res, 503, { error: 'SaarthiVoice is not configured. Add CARTESIA_API_KEY in Render.' });
+      if (!cartesia.enabled()) return json(res, 503, { error: 'SaarthiVoice is not configured. Add CARTESIA_API_KEY in Render.' });
       const refused = takeSpeech(who, signedIn, text.length);
       if (refused) return json(res, 429, { error: refused });
       const made = await cartesia.speak({ ...body, text, voiceId: body.voiceId || body.voice });
