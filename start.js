@@ -1,7 +1,9 @@
 'use strict';
 // Entry point: restores the saved database from Redis first (when REDIS_URL is set), then starts the server.
 const path = require('path');
-try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch (_) {}
+if (process.env.NODE_ENV !== 'production') {
+  try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch (_) {}
+}
 const persist = require('./persist');
 (async () => {
   if (persist.enabled()) {
