@@ -1439,7 +1439,7 @@ async function addFiles(list){
   if(file.size>20*1024*1024){a.status='error';a.error='Larger than 20 MB';atts.push(a);renderTray();continue}
   atts.push(a);renderTray();
   try{
-   if(isImg){a.dataUrl=await shrinkImage(file,1568,.86);a.thumb=await shrinkImage(file,120,.6);a.status='ready'}
+   if(isImg){a.dataUrl=await shrinkImage(file,1568,.86);a.thumb=await shrinkImage(file,120,.6);a.full=await shrinkImage(file,3200,.9);a.status='ready'}
    else if(isAudio){const data=await b64(file);const r=await api('/api/transcribe',{method:'POST',body:JSON.stringify({audio:data,mime:file.type||'audio/webm',isGuest})});a.text='[Cartesia Ink transcript]\n'+r.text;a.chars=r.text.length;a.transcribed=true;a.status='ready'}
    else{const data=await b64(file);const r=await api('/api/upload',{method:'POST',body:JSON.stringify({name:file.name,mime:file.type,data,isGuest})});a.text=r.text;a.chars=r.chars;a.truncated=r.truncated;a.status='ready'}
   }catch(e){a.status='error';a.error=(e&&e.message)||'Could not read this file';if(/image/i.test(a.error)||isImg)a.error='Could not open this picture'}
@@ -1560,9 +1560,10 @@ async function send(){
  busy=true;setSendMode(true);$('model').disabled=true;$('effort').disabled=true;q.value='';q.style.height='auto';$('cmds').classList.add('hide');
  const hello=$('chat').querySelector('.hello');if(hello)hello.remove(); /* the greeting and suggestions disappear after the first message */
  if(!cur.msgs.length){cur.title=text.slice(0,55);if(!isGuest&&!chats.some(c=>c.id===cur.id))chats.unshift(cur)}
- const mine=carry||{ctx:ready.filter(a=>a.kind==='file').map(a=>'\n\n<attached_file name="'+a.name.replace(/"/g,"'")+'">\n'+a.text+'\n</attached_file>'+(a.truncated?'\n(The file was longer; only the first part is shown.)':'')).join(''),files:ready.map(a=>({name:a.name,kind:a.kind,thumb:a.thumb})),images:ready.filter(a=>a.kind==='image').map(a=>a.dataUrl)};carry=null;atts=[];renderTray();
+ const mine=carry||{ctx:ready.filter(a=>a.kind==='file').map(a=>'\n\n<attached_file name="'+a.name.replace(/"/g,"'")+'">\n'+a.text+'\n</attached_file>'+(a.truncated?'\n(The file was longer; only the first part is shown.)':'')).join(''),files:ready.map(a=>({name:a.name,kind:a.kind,thumb:a.thumb})),images:ready.filter(a=>a.kind==='image').map(a=>a.dataUrl),full:ready.filter(a=>a.kind==='image').map(a=>a.full||a.dataUrl)};carry=null;atts=[];renderTray();
  const userMsg={role:'user',text,apiText,ctx:mine.ctx||'',files:mine.files&&mine.files.length?mine.files:undefined,sentImages:mine.images&&mine.images.length?mine.images:undefined};
  if(window.__planNote&&!createImage)window.__planNote(userMsg);
+ if(userMsg.sentImages&&mine.full)userMsg.zoomFrom=mine.full;
  cur.msgs.push(userMsg);cur.updatedAt=Date.now();bubble('user',text,undefined,{idx:cur.msgs.length-1,files:userMsg.files,images:userMsg.sentImages});
  const assistantMessage={role:'assistant',text:'',model:model.name,elapsedMs:null};cur.msgs.push(assistantMessage);let panel=null,imgPend=null;const box=bubble('assistant','',model.name,{pending:true});box._msg=assistantMessage;const body=box.querySelector('.body'),elapsed=box.querySelector('.elapsed'),slot=box.querySelector('.srchslot'),revslot=box.querySelector('.revslot');let responseText='',sources=[],statusText='';const galslot=box.querySelector('.galslot');const started=performance.now();activeCtrl=new AbortController();const timer=setInterval(()=>{if(elapsed)elapsed.textContent=(statusText?statusText+' · ':'Thinking · ')+((performance.now()-started)/1000).toFixed(1)+'s'},100);scroll();
  try{
@@ -1577,6 +1578,11 @@ async function send(){
    for(let k=hist.length-1;k>=Math.max(0,hist.length-12);k--){
     if(hist[k].role==='user'&&hist[k].sentImages&&hist[k].sentImages.length){sendImages=hist[k].sentImages;break}
    }
+  }
+  // A new photo is examined first, and the steps are shown in the reply.
+  if(userMsg.zoomFrom&&window.__analysePhotos){
+   const zoomed=await window.__analysePhotos(box,assistantMessage,userMsg.zoomFrom,sendImages.length);
+   if(zoomed.length){sendImages=sendImages.concat(zoomed);const last=all[all.length-1];last.display=last.display||text;last.content+='\n\n(Note from the app: the last '+zoomed.length+' picture(s) are zoomed parts of the attached photo, to help you read small writing. They are not separate photos.)'}
   }
   const payload={token,isGuest,model:modelId,imageTarget:imageTargetKey||undefined,effort:$('effort').value,noSearch:isSimplify||bareHonesty,honesty:honesty,factCheck:factCheck,deepResearch:deepResearch,images:sendImages.length?sendImages:undefined,conversationId:cur.id,title:cur.title,messages:all,settings:{language:settings.language,theme:settings.theme,accentColor:settings.accentColor,memory:(window.__withPersona?window.__withPersona(settings.memory):settings.memory),saveHistory:settings.saveHistory}};
   const response=await fetch('/api/chat',{method:'POST',signal:activeCtrl.signal,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(payload)});
@@ -1805,7 +1811,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted&&isGuest)location.reload()
  const tb=document.createElement('button');tb.id='toBottom';tb.type='button';tb.setAttribute('aria-label','Scroll to latest');tb.textContent='↓';document.body.appendChild(tb);
  const scroller=chat&&(chat.scrollHeight>chat.clientHeight+5||getComputedStyle(chat).overflowY!=='visible'?chat:(chat.parentElement||chat));
  const sc=()=>{const el=getComputedStyle(chat).overflowY.match(/auto|scroll/)?chat:(chat.parentElement||chat);return el};
- const upd=()=>{const el=sc();tb.classList.toggle('show',el.scrollHeight-el.scrollTop-el.clientHeight>240)};
+ const upd=()=>{const el=sc(),bar=document.getElementById('bar');if(bar)tb.style.bottom=Math.max(90,innerHeight-bar.getBoundingClientRect().top+10)+'px';tb.classList.toggle('show',el.scrollHeight-el.scrollTop-el.clientHeight>240)};
  tb.onclick=()=>{const el=sc();el.scrollTo({top:el.scrollHeight,behavior:'smooth'})};
  [chat,chat&&chat.parentElement].forEach(el=>el&&el.addEventListener('scroll',upd,{passive:true}));setInterval(upd,1200);
 
@@ -2941,6 +2947,86 @@ document.documentElement.classList.add('ux-ready');
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();
 })();
 </script>
+<style id="ancss">
+.an{margin:0 0 12px;max-width:560px}
+.an .codedl{display:none}
+#callBtn{width:40px;height:40px;flex:none;border-radius:50%;border:0;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer;padding:0}
+#callBtn svg{width:20px;height:20px}
+html:has(#app) #callBtn:hover{background:color-mix(in srgb,#2f6fed 12%,transparent)}
+.an>summary{cursor:pointer;font-weight:600;font-size:14.5px;padding:4px 0;opacity:.85}
+.an-card{background:var(--card,#fff);border:1px solid var(--line,#dbe4f3);border-radius:18px;margin-top:10px;overflow:hidden;animation:vrise .35s ease both}
+.an-head{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;font-size:13px;font-weight:600}
+.an-head button,.an-head a{font:inherit;font-weight:500;background:none;border:0;color:inherit;opacity:.65;cursor:pointer;text-decoration:none}
+.an-card pre{margin:0;padding:6px 14px 14px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;white-space:pre;background:none;border:0;border-radius:0;color:inherit}
+.an-out{padding:10px 14px 12px;background:color-mix(in srgb,var(--sky,#4fb3ff) 8%,transparent);border-top:1px solid var(--line,#dbe4f3)}
+.an-out small{display:block;font-weight:700;opacity:.55;margin-bottom:4px}
+.an-out pre{padding:0;white-space:pre-wrap}
+.an-card img{display:block;width:100%;max-height:340px;object-fit:contain;background:#0d1526}
+/* answer tables, links and status badges */
+.m.a .body table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14.5px}
+.m.a .body th,.m.a .body td{border:0;border-bottom:1px solid var(--line,#dbe4f3);padding:11px 12px 11px 0;text-align:left;vertical-align:top}
+.m.a .body a{text-decoration:underline dotted;text-underline-offset:4px}
+.pill{display:inline-block;border-radius:999px;padding:2px 11px;font-size:13px;font-weight:500;white-space:nowrap}
+.pill.ok{background:#dcf3e4;color:#17803d}.pill.no{background:#fce6d9;color:#9a3f0b}.pill.bad{background:#fde2e4;color:#b3202f}.pill.wait{background:#fdf0c8;color:#85600a}
+</style>
+<script id="anjs">
+(()=>{
+const E=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+// These two functions are what actually runs; their source is what the reply shows.
+function openPhoto(source) {
+  return new Promise((done, fail) => {
+    const photo = new Image();
+    photo.onload = () => done(photo);
+    photo.onerror = fail;
+    photo.src = source;
+  });
+}
+function zoom(photo, left, top, width, height) {
+  const scale = Math.min(3, 1568 / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  canvas.getContext('2d').drawImage(photo, left, top, width, height,
+    0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.86);
+}
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+function cell(box,code,output){
+ const c=E('div','an-card'),head=E('div','an-head'),copy=E('button','','Copy'),pre=E('pre','',code);copy.type='button';copy.onclick=()=>navigator.clipboard?.writeText(code).then(()=>copy.textContent='Copied');head.append(E('span','','</> JavaScript'),copy);c.append(head,pre);
+ if(output){const o=E('div','an-out');o.append(E('small','','OUTPUT'),E('pre','',output));c.append(o)}box.append(c);
+}
+function picture(box,n,url){
+ const c=E('div','an-card'),head=E('div','an-head'),a=E('a','','Download'),img=E('img');a.href=url;a.download='analysis-'+n+'.jpg';head.append(E('span','','Analysis output '+n),a);img.src=url;img.alt='Zoomed part '+n+' of your photo';c.append(head,img);box.append(c);
+}
+window.__analysePhotos=async(reply,message,sources,sent)=>{
+ const body=reply.querySelector('.body');if(!body)return [];
+ const box=E('details','an'),title=E('summary','','Analysing photo…');box.open=true;box.append(title);body.before(box);
+ const extra=[],work=[];
+ try{
+  const photos=await Promise.all(sources.map(openPhoto));
+  const sizes=photos.map((p,i)=>'photo '+(i+1)+': '+p.width+' x '+p.height).join('\n');
+  const code=openPhoto.toString()+'\n\nconst photos = await Promise.all(sources.map(openPhoto));\nphotos.map(p => p.width + " x " + p.height);';
+  cell(box,code,sizes);work.push({title:'Opened the photo',command:code,output:sizes,ok:true});await pause(250);
+  let room=Math.max(0,4-sent);const parts=[];
+  photos.forEach(p=>{if(!room||Math.max(p.width,p.height)<700)return;
+   const wide=p.width>p.height,n=sources.length===1?Math.min(2,room):1;
+   // Two overlapping halves, so a line on the fold is not cut in two.
+   for(let i=0;i<n;i++){const share=n===1?1:0.55;parts.push({p,x:wide?i*p.width*0.45:p.width*0.04,y:wide?p.height*0.04:i*p.height*0.45,w:wide?p.width*share:p.width*0.92,h:wide?p.height*0.92:p.height*share});room--}});
+  if(parts.length){
+   const code2=zoom.toString()+'\n\n'+parts.map(a=>'zoom(photo, '+[a.x,a.y,a.w,a.h].map(Math.round).join(', ')+');').join('\n');
+   cell(box,code2);work.push({title:'Zoomed in to read the details',command:code2,output:parts.length+' zoomed pictures',ok:true});
+   for(const a of parts){await pause(250);const url=zoom(a.p,a.x,a.y,a.w,a.h);extra.push(url);picture(box,extra.length,url)}
+  }
+  title.textContent=extra.length?'Analysed photo, zoomed in '+extra.length+(extra.length>1?' times':' time'):'Analysed photo';
+ }catch(_){title.textContent='Could not zoom into this photo'}
+ message.work=(message.work||[]).concat(work);return extra;
+};
+/* words like Passed or Not connected in a table get a coloured badge */
+const PILLS=[['ok',/^(passed|pass|connected|succeeded|success|live|verified|configured|done|completed|active|yes|paid)$/i],['no',/^(not connected|not configured|disconnected|not verified|inactive|unpaid|no)$/i],['bad',/^(failed|fail|error|broken|rejected|offline)$/i],['wait',/^(pending|in progress|waiting|queued|partial|warning)$/i]];
+const badge=root=>root.querySelectorAll('.m.a .body td').forEach(td=>{if(td.querySelector('.pill'))return;const t=td.textContent.trim().replace(/^[✅❌⚠️⏳]\s*/u,''),hit=PILLS.find(p=>p[1].test(t));if(hit)td.replaceChildren(E('span','pill '+hit[0],t))});
+let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame(()=>{queued=0;badge(document)})}).observe(document.getElementById('chat'),{childList:true,subtree:true});
+})();
+</script>
 <style id="plgcss">
 #plg{position:fixed;inset:0;z-index:80;overflow-y:auto;overscroll-behavior:contain;color:var(--tx,#14213d);background:radial-gradient(700px 320px at 50% -60px,rgba(47,111,237,.18),transparent),var(--bg,#f6f9fe)}
 #plg.hide{display:none}
@@ -3415,6 +3501,8 @@ async function startCall(){
 }
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(pick&&!pick.classList.contains('hide'))closePick();else if(S)endCall()});
 window.__voiceCall=startCall;
+const sendBtn=document.getElementById('send');
+if(sendBtn){const b=E('button');b.type='button';b.id='callBtn';b.title='Voice call';b.setAttribute('aria-label','Start a voice call');b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>';b.onclick=startCall;sendBtn.before(b)}
 window.__voice={speak,stop:()=>{speakTurn++;stop()},speaking:()=>Boolean(now),make,current,pickByText,load:loadVoices,openPicker:openPick};
 })();
 </script>
