@@ -3166,6 +3166,7 @@ const server = http.createServer(async (req, res) => {
         try {
           const manifest = customConnectors.validateManifest(body.manifest);
           const tokenValue = String(body.token || '').trim().slice(0, 2000);
+          if (plugins.catalog({}).some(x => x.id === manifest.id)) return json(res, 409, { error: 'That ID is reserved by a built-in Saarthi integration. Choose another ID.' });
           const publish = body.publish === true;
           const collision = (db.publicPlugins || []).find(x => x.manifest.id === manifest.id && x.owner !== email);
           if (publish && collision) return json(res, 409, { error: 'That plugin ID is already published. Choose a different ID.' });
