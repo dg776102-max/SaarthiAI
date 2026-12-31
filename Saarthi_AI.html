@@ -101,7 +101,7 @@ header{display:flex;align-items:center;gap:8px;padding:10px 16px}
 .m.a .who{font-size:12px;color:var(--mu);margin-bottom:2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.m.a .who b{color:var(--ac)}
 .m.a .elapsed{font-size:11px;color:var(--mu)}
 .m.a .copy{margin-left:auto;border:1px solid var(--bd);background:var(--card);border-radius:7px;padding:2px 8px;font-size:11px;color:var(--mu)}
-.m p{margin:0 0 10px}.m .kw-em{color:#fff;font-weight:750;text-shadow:0 0 .55px currentColor,0 0 8px rgba(255,255,255,.16)}:root:not([data-theme="dark"]) .m .kw-em{color:#17243a;text-shadow:0 0 .35px currentColor}@media(prefers-color-scheme:light){:root:not([data-theme="dark"]):not([data-theme="light"]) .m .kw-em{color:#17243a}}.m ul,.m ol{margin:0 0 10px;padding-left:22px}
+.m p{margin:0 0 10px}.m .kw-em{color:inherit;font-weight:750;text-shadow:0 0 .4px currentColor}.m ul,.m ol{margin:0 0 10px;padding-left:22px}
 .m h3,.m h4{font-family:Georgia,serif;font-weight:600;margin:14px 0 6px}
 .m code{background:var(--side);padding:1px 5px;border-radius:5px;font-size:13px}
 .m pre{background:var(--side);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow-x:auto}.m pre code{background:none;padding:0}
@@ -962,14 +962,19 @@ const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>
 const KEYWORD_STOP=new Set((`the a an and or but if then than to of in on at by for from with without as is are was were be been being it its this that these those they them their he she we you i me my our your what which who when where why how can could should would will do does did have has had not no yes very more most some any all also just into over under about after before between through
  el la los las un una unos unas y o pero si de del en por para con sin como es son era fue ser estar esto esta estos esas que cual quien cuando donde porque no si yo tu usted nosotros ellos ellas le les lo
  le la les des un une et ou mais de du des dans pour avec sans est sont être avoir je tu il elle nous vous ils elles ce cette ces qui que quoi où quand pourquoi pas plus très`).split(/\s+/u));
-function emphasizeKeywords(text){
+function emphasizeKeywords(text,html){
  const tokens=String(text).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu)||[],counts=new Map();
  for(const w of tokens){const k=w.toLocaleLowerCase();if(w.length>=3&&!KEYWORD_STOP.has(k)&&!/^\d+$/.test(w))counts.set(k,(counts.get(k)||0)+1)}
  const chosen=new Set(),sentences=String(text).split(/(?<=[.!?。！？؟؛])\s+|\n/u);
  for(const sentence of sentences){const words=sentence.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu)||[],ranked=words.filter(w=>w.length>=3&&!KEYWORD_STOP.has(w.toLocaleLowerCase())&&!/^\d+$/.test(w)).sort((a,b)=>b.length-a.length||(counts.get(b.toLocaleLowerCase())||0)-(counts.get(a.toLocaleLowerCase())||0));ranked.slice(0,Math.min(2,ranked.length)).forEach(w=>chosen.add(w.toLocaleLowerCase()))}
- return esc(text).replace(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu,w=>chosen.has(w.toLocaleLowerCase())?'<strong class="kw-em">'+w+'</strong>':w)
+ // Runs on the finished HTML, so tags, entities, links, code and web addresses are left untouched.
+ let skip=0;
+ return String(html).split(/(<[^>]*>|&#?\w+;|https?:\/\/[^\s<]+)/).map((part,i)=>{
+  if(i%2){if(/^<(a|code)[\s>]/i.test(part))skip++;else if(/^<\/(a|code)>/i.test(part))skip--;return part}
+  return skip>0?part:part.replace(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu,w=>chosen.has(w.toLocaleLowerCase())?'<strong class="kw-em">'+w+'</strong>':w)
+ }).join('')
 }
-function inline(s){return emphasizeKeywords(s).replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,'<img class="mdimg" src="$2" alt="$1" loading="lazy" referrerpolicy="no-referrer">').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>')}
+function inline(s){return emphasizeKeywords(s,esc(s).replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,'<img class="mdimg" src="$2" alt="$1" loading="lazy" referrerpolicy="no-referrer">').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>'))}
 function cleanFileName(n){n=String(n||'').replace(/\\/g,'/').split('/').filter(x=>x&&x!=='.'&&x!=='..').join('/').replace(/[^\w.\-\/ ]/g,'_').slice(0,100);return n}
 function parseFence(head){head=String(head||'').trim();let lang='',file='';const m=/(?:filename|file|title|name|path)\s*[=:]\s*["']?([^"'\s]+)["']?/i.exec(head);if(m)file=cleanFileName(m[1]);const first=head.split(/\s+/)[0]||'';const lf=/^([\w+#.-]+):([\w.\-\/]+\.\w+)$/.exec(first);if(lf){lang=lf[1];if(!file)file=cleanFileName(lf[2])}else if(!/[=]/.test(first))lang=first.replace(/[^\w+#.-]/g,'').slice(0,20);return{lang,file}}
 function barGraph(code){const rows=[];let title='';for(const line of String(code).split('\n')){const m=/^\s*[-*]?\s*(.+?)\s*[:|=]\s*(-?[\d,]*\.?\d+)\s*(.{0,12})$/.exec(line);if(m)rows.push({l:m[1],v:parseFloat(m[2].replace(/,/g,'')),t:m[2]+(m[3]?' '+m[3].trim():'')});else if(!rows.length&&line.trim())title=line.replace(/^\s*title\s*:\s*/i,'').trim()}
