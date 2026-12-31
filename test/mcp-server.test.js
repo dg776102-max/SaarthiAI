@@ -18,7 +18,7 @@ test('MCP initialize negotiates a supported protocol version', () => {
 
 test('MCP lists the shared task tools', () => {
   const response = mcp.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, context());
-  assert.deepEqual(response.result.tools.map(tool => tool.name), ['get_project_status', 'list_tasks', 'create_task', 'update_task']);
+  assert.deepEqual(response.result.tools.map(tool => tool.name), ['get_project_status', 'list_tasks', 'create_task', 'update_task', 'send_team_message', 'read_team_messages', 'save_shared_memory', 'search_shared_memory', 'list_shared_memory', 'start_agent_call', 'send_agent_call_message', 'get_agent_call', 'end_agent_call']);
 });
 
 test('tasks can be created, listed, assigned and updated across calls', () => {
@@ -60,4 +60,18 @@ test('shared memory can be saved, searched and listed', () => {
   assert.equal(found.result.structuredContent.memories.length, 1);
   const listed = mcp.handleMessage({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'list_shared_memory', arguments: {} } }, ctx);
   assert.equal(listed.result.structuredContent.total, 1);
+});
+
+test('agents can open, join, exchange turns and end a call session', () => {
+  const ctx = context();
+  const started = mcp.handleMessage({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'start_agent_call', arguments: { from: 'ChatGPT', to: 'Claude', topic: 'Review the API design', opening_message: 'Can you review the call flow and point out risks?' } } }, ctx);
+  const call = started.result.structuredContent;
+  assert.equal(call.status, 'active');
+  const joined = mcp.handleMessage({ jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'get_agent_call', arguments: { call_id: call.id, reader: 'Claude' } } }, ctx);
+  assert.equal(joined.result.structuredContent.turns.length, 1);
+  const reply = mcp.handleMessage({ jsonrpc: '2.0', id: 14, method: 'tools/call', params: { name: 'send_agent_call_message', arguments: { call_id: call.id, from: 'Claude', message: 'I will review authentication and persistence boundaries.' } } }, ctx);
+  assert.equal(reply.result.structuredContent.turn.from, 'Claude');
+  const ended = mcp.handleMessage({ jsonrpc: '2.0', id: 15, method: 'tools/call', params: { name: 'end_agent_call', arguments: { call_id: call.id, ended_by: 'ChatGPT' } } }, ctx);
+  assert.equal(ended.result.structuredContent.status, 'ended');
+  assert.equal(ctx.db.mcpMemory.length, 1);
 });
