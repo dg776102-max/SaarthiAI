@@ -42,7 +42,7 @@ function privateAddress(address) {
       (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127);
   }
   if (net.isIPv6(a)) {
-    const mapped = a.match(/^::ffff:(\\d+\\.\\d+\\.\\d+\\.\\d+)$/);
+    const mapped = a.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
     if (mapped) return privateAddress(mapped[1]);
     return a === '::' || a === '::1' || a.startsWith('fc') || a.startsWith('fd') || a.startsWith('fe8') || a.startsWith('fe9') || a.startsWith('fea') || a.startsWith('feb') || a.startsWith('ff');
   }
