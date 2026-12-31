@@ -638,6 +638,7 @@ function claimAccount(email, user) {
   delete user.loginCodeHash; delete user.loginCodeExpiresAt; delete user.twoStepUntil;
 }
 const plugins = require('./plugins').createPlugins({ secret: process.env.PLUGIN_SECRET_KEY, googleClientId: process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID, googleClientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET });
+const customConnectors = require('./custom-connectors');
 const githubOAuth = require('./github-oauth').createGithubOAuth({ clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET });
 const googleOAuth = require('./google-oauth').createGoogleOAuth({ clientId: process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET });
 const githubOAuthStates = new Map();
@@ -3112,7 +3113,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/workspace/plugins') || route === 'POST /api/workspace/send' || route === 'POST /api/workspace/assistant') {
       const email = authEmail(req, body);
       // Visitors may look through the plugins; connecting one needs an account.
-      if (route === 'GET /api/workspace/plugins' && !(email && db.users[email])) return json(res, 200, { ready: plugins.enabled, signedIn: false, plugins: plugins.catalog({}) });
+      if (route === 'GET /api/workspace/plugins' && !(email && db.users[email])) return json(res, 200, { ready: plugins.enabled, signedIn: false, plugins: plugins.catalog({}), customPlugins: [], publishedPlugins: (db.publicPlugins || []).map(x => x.manifest) });
       if (!email || !db.users[email]) return json(res, 401, { error: 'Please sign in to use your workspace.' });
       const user = db.users[email], saved = user.plugins || {};
       if (route === 'POST /api/workspace/plugins/oauth/google/start') {
@@ -3154,7 +3155,50 @@ const server = http.createServer(async (req, res) => {
         try { return json(res, 200, await plugins.read(id, plugins.open(email, id, saved[id]))); }
         catch (err) { return json(res, 400, { error: /unable to authenticate/i.test(err.message) ? 'Please connect this plugin again.' : String(err.message).slice(0, 200) }); }
       }
-      if (route === 'GET /api/workspace/plugins') return json(res, 200, { ready: plugins.enabled, signedIn: true, plugins: plugins.catalog(saved) });
+      if (route === 'GET /api/workspace/plugins') return json(res, 200, {
+        ready: plugins.enabled, signedIn: true, plugins: plugins.catalog(saved),
+        customPlugins: Object.values(user.customPlugins || {}).map(x => ({ ...x.manifest, connected: true, custom: true, published: Boolean(x.published) })),
+        publishedPlugins: (db.publicPlugins || []).filter(x => x.owner !== email).map(x => ({ ...x.manifest, custom: true, published: true, connected: Boolean((user.customPlugins || {})[x.manifest.id]) }))
+      });
+      if (route === 'POST /api/workspace/plugins/custom/save') {
+        if (!plugins.enabled) return json(res, 503, { error: 'Custom plugins need PLUGIN_SECRET_KEY to be configured on this server.' });
+        if (rateLimited('custom-plugin-save:' + email, 20, 3600000)) return json(res, 429, { error: 'Too many plugin changes. Please try again later.' });
+        try {
+          const manifest = customConnectors.validateManifest(body.manifest);
+          const tokenValue = String(body.token || '').trim().slice(0, 2000);
+          const publish = body.publish === true;
+          const collision = (db.publicPlugins || []).find(x => x.manifest.id === manifest.id && x.owner !== email);
+          if (publish && collision) return json(res, 409, { error: 'That plugin ID is already published. Choose a different ID.' });
+          (user.customPlugins ||= {})[manifest.id] = {
+            manifest, sealedToken: plugins.seal(email, 'custom:' + manifest.id, { token: tokenValue }),
+            published: publish, updatedAt: Date.now()
+          };
+          db.publicPlugins = Array.isArray(db.publicPlugins) ? db.publicPlugins : [];
+          db.publicPlugins = db.publicPlugins.filter(x => !(x.manifest.id === manifest.id && x.owner === email));
+          if (publish) db.publicPlugins.push({ manifest, owner: email, publishedAt: Date.now() });
+          saveDb();
+          return json(res, 200, { success: true, published: publish });
+        } catch (err) { return json(res, 400, { error: String(err.message || 'Invalid plugin manifest.').slice(0, 200) }); }
+      }
+      if (route === 'POST /api/workspace/plugins/custom/remove') {
+        const id = String(body.id || '');
+        if ((user.customPlugins || {})[id]) delete user.customPlugins[id];
+        db.publicPlugins = (db.publicPlugins || []).filter(x => !(x.manifest.id === id && x.owner === email));
+        saveDb();
+        return json(res, 200, { success: true });
+      }
+      if (route === 'POST /api/workspace/plugins/custom/run') {
+        const id = String(body.id || '');
+        const item = (user.customPlugins || {})[id];
+        if (!item) return json(res, 404, { error: 'Add this plugin to Your plugins first.' });
+        if (rateLimited('custom-plugin-run:' + email, 30, 3600000)) return json(res, 429, { error: 'Custom connector usage limit reached. Try again later.' });
+        const message = String(body.message || '').trim().slice(0, 8000);
+        if (!message) return json(res, 400, { error: 'Enter a message or payload first.' });
+        try {
+          const credentials = plugins.open(email, 'custom:' + id, item.sealedToken);
+          return json(res, 200, await customConnectors.runConnector(item.manifest, credentials.token, message));
+        } catch (err) { return json(res, 502, { error: String(err.message || 'Connector failed.').slice(0, 200) }); }
+      }
       if (route === 'POST /api/workspace/plugins/remove') {
         if (Object.hasOwn(saved, String(body.id))) { delete user.plugins[String(body.id)]; saveDb(); }
         return json(res, 200, { success: true });
