@@ -28,6 +28,20 @@ function ensureTasks(db) {
   return db.mcpTasks;
 }
 
+function ensureMessages(db) {
+  if (!Array.isArray(db.mcpMessages)) db.mcpMessages = [];
+  return db.mcpMessages;
+}
+
+function ensureMemory(db) {
+  if (!Array.isArray(db.mcpMemory)) db.mcpMemory = [];
+  return db.mcpMemory;
+}
+
+function includesQuery(value, query) {
+  return String(value || '').toLowerCase().includes(query);
+}
+
 function toolDefinitions() {
   return [
     {
@@ -79,7 +93,75 @@ function toolDefinitions() {
         required: ['task_id'],
         additionalProperties: false
       }
+    },    {
+      name: 'send_team_message',
+      description: 'Leave a persistent message for another Saarthi teammate or the whole team. This is the shared agent-to-agent mailbox; the recipient reads it with read_team_messages.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', minLength: 1, maxLength: 60 },
+          to: { type: 'string', minLength: 1, maxLength: 60, description: 'ChatGPT, Claude, human, or team.' },
+          subject: { type: 'string', maxLength: 160 },
+          message: { type: 'string', minLength: 1, maxLength: 5000 },
+          kind: { type: 'string', enum: ['thought_summary', 'progress', 'question', 'handoff', 'decision', 'general'] },
+          reply_to: { type: 'string', maxLength: 80 }
+        },
+        required: ['from', 'to', 'message'],
+        additionalProperties: false
+      }
+    },
+    {
+      name: 'read_team_messages',
+      description: 'Read messages addressed to you or the whole Saarthi team. Use this to check for teammate questions, handoffs, decisions and progress updates.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          reader: { type: 'string', minLength: 1, maxLength: 60 },
+          since: { type: 'integer', minimum: 0 },
+          limit: { type: 'integer', minimum: 1, maximum: 100 }
+        },
+        required: ['reader'],
+        additionalProperties: false
+      }
+    },
+    {
+      name: 'save_shared_memory',
+      description: 'Save a durable Saarthi project fact, technical decision, constraint, or agreed plan so both AI teammates can retrieve it later.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', minLength: 1, maxLength: 160 },
+          content: { type: 'string', minLength: 1, maxLength: 5000 },
+          tags: { type: 'array', items: { type: 'string', maxLength: 40 }, maxItems: 12 },
+          saved_by: { type: 'string', maxLength: 60 }
+        },
+        required: ['title', 'content'],
+        additionalProperties: false
+      }
+    },
+    {
+      name: 'search_shared_memory',
+      description: 'Search the persistent Saarthi project memory shared by ChatGPT, Claude and the human teammate.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', minLength: 1, maxLength: 300 },
+          limit: { type: 'integer', minimum: 1, maximum: 100 }
+        },
+        required: ['query'],
+        additionalProperties: false
+      }
+    },
+    {
+      name: 'list_shared_memory',
+      description: 'List recent shared Saarthi project memories and decisions.',
+      inputSchema: {
+        type: 'object',
+        properties: { limit: { type: 'integer', minimum: 1, maximum: 100 } },
+        additionalProperties: false
+      }
     }
+
   ];
 }
 
@@ -144,6 +226,71 @@ function callTool(name, args, context) {
     saveDb();
     return task;
   }
+
+  if (name === 'send_team_message') {
+    const from = cleanText(args.from, 60);
+    const to = cleanText(args.to, 60);
+    const message = cleanText(args.message, 5000);
+    if (!from || !to || !message) throw new Error('from, to and message are required.');
+    const messages = ensureMessages(db);
+    if (messages.length >= 2000) messages.splice(0, messages.length - 1999);
+    const item = {
+      id: crypto.randomUUID(), from, to,
+      subject: cleanText(args.subject, 160),
+      message,
+      kind: ['thought_summary', 'progress', 'question', 'handoff', 'decision', 'general'].includes(args.kind) ? args.kind : 'general',
+      replyTo: cleanText(args.reply_to, 80),
+      createdAt: Date.now()
+    };
+    messages.push(item);
+    saveDb();
+    return item;
+  }
+  if (name === 'read_team_messages') {
+    const reader = cleanText(args.reader, 60).toLowerCase();
+    if (!reader) throw new Error('reader is required.');
+    const since = Math.max(0, Number(args.since) || 0);
+    const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 50));
+    const found = ensureMessages(db).filter(item =>
+      (item.to.toLowerCase() === reader || item.to.toLowerCase() === 'team' || item.to.toLowerCase() === 'all') &&
+      item.createdAt > since
+    ).sort((a, b) => a.createdAt - b.createdAt).slice(0, limit);
+    return { messages: found, total: found.length, latest_timestamp: found.length ? found[found.length - 1].createdAt : since };
+  }
+  if (name === 'save_shared_memory') {
+    const title = cleanText(args.title, 160);
+    const content = cleanText(args.content, 5000);
+    if (!title || !content) throw new Error('title and content are required.');
+    const memories = ensureMemory(db);
+    const item = {
+      id: crypto.randomUUID(), title, content,
+      tags: Array.isArray(args.tags) ? [...new Set(args.tags.map(tag => cleanText(tag, 40)).filter(Boolean))].slice(0, 12) : [],
+      savedBy: cleanText(args.saved_by, 60, 'team') || 'team',
+      createdAt: Date.now(), updatedAt: Date.now()
+    };
+    memories.push(item);
+    if (memories.length > 1000) memories.splice(0, memories.length - 1000);
+    saveDb();
+    return item;
+  }
+  if (name === 'search_shared_memory') {
+    const query = cleanText(args.query, 300).toLowerCase();
+    if (!query) throw new Error('query is required.');
+    const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 30));
+    const words = query.split(/\\s+/).filter(Boolean);
+    const found = ensureMemory(db).map(item => {
+      const haystack = [item.title, item.content, ...(item.tags || [])].join(' ').toLowerCase();
+      const score = words.reduce((sum, word) => sum + (includesQuery(haystack, word) ? 1 : 0), 0);
+      return { item, score };
+    }).filter(entry => entry.score > 0).sort((a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt)
+      .slice(0, limit).map(entry => entry.item);
+    return { memories: found, total: found.length };
+  }
+  if (name === 'list_shared_memory') {
+    const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 30));
+    const found = ensureMemory(db).slice().sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
+    return { memories: found, total: found.length };
+  }
   throw new Error('Unknown tool: ' + name);
 }
 
@@ -164,7 +311,7 @@ function handleMessage(message, context) {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'saarthi-ai-team', title: 'Saarthi AI Team Workspace', version: '1.0.0' },
-      instructions: 'Shared task board for the Saarthi AI project. Use list_tasks before creating duplicate work; keep ownership and progress updated.'
+      instructions: 'Shared Saarthi AI team workspace. Check shared memory and messages at the start of a task, send concise progress/handoff/decision messages to teammates, and update the task board. Share summaries and decisions, not private hidden chain-of-thought.'
     });
   }
   if (message.method === 'ping') return resultResponse(id, {});
