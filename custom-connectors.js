@@ -55,6 +55,21 @@ async function assertPublicDestination(endpointUrl) {
   try { addresses = await dns.lookup(u.hostname, { all: true, verbatim: true }); } catch (_) { throw new Error('Connector host could not be resolved.'); }
   if (!addresses.length || addresses.some(x => privateAddress(x.address))) throw new Error('Connector endpoint resolves to a private or reserved network and was blocked.');
 }
+async function readResponseLimited(response, maxBytes = 32768) {
+  if (!response.body || typeof response.body.getReader !== 'function') return '';
+  const reader = response.body.getReader(), chunks = [];
+  let total = 0;
+  try {
+    while (total < maxBytes) {
+      const part = await reader.read();
+      if (part.done) break;
+      const chunk = Buffer.from(part.value).subarray(0, maxBytes - total);
+      chunks.push(chunk); total += chunk.length;
+      if (total >= maxBytes) { await reader.cancel().catch(() => {}); break; }
+    }
+  } finally { try { reader.releaseLock(); } catch (_) {} }
+  return Buffer.concat(chunks).toString('utf8');
+}
 async function runConnector(manifest, token, message, fetchImpl = (...args) => fetch(...args)) {
   const m = validateManifest(manifest);
   await assertPublicDestination(m.endpointUrl);
@@ -68,7 +83,7 @@ async function runConnector(manifest, token, message, fetchImpl = (...args) => f
       redirect: 'error', signal: AbortSignal.timeout(15000)
     });
   } catch (_) { throw new Error('Could not reach the connector endpoint. Check its URL and try again.'); }
-  const raw = await response.text().catch(() => '');
+  const raw = await readResponseLimited(response);
   if (!response.ok) throw new Error('Connector returned HTTP ' + response.status + '.');
   let result = raw;
   try { const parsed = JSON.parse(raw); result = typeof parsed === 'string' ? parsed : (parsed.message || parsed.text || parsed.result || JSON.stringify(parsed)); } catch (_) {}
