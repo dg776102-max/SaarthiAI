@@ -963,10 +963,12 @@ const KEYWORD_STOP=new Set((`the a an and or but if then than to of in on at by 
  el la los las un una unos unas y o pero si de del en por para con sin como es son era fue ser estar esto esta estos esas que cual quien cuando donde porque no si yo tu usted nosotros ellos ellas le les lo
  le la les des un une et ou mais de du des dans pour avec sans est sont être avoir je tu il elle nous vous ils elles ce cette ces qui que quoi où quand pourquoi pas plus très`).split(/\s+/u));
 function emphasizeKeywords(text,html){
- const tokens=String(text).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu)||[],counts=new Map();
- for(const w of tokens){const k=w.toLocaleLowerCase();if(w.length>=3&&!KEYWORD_STOP.has(k)&&!/^\d+$/.test(w))counts.set(k,(counts.get(k)||0)+1)}
- const chosen=new Set(),sentences=String(text).split(/(?<=[.!?。！？؟؛])\s+|\n/u);
- for(const sentence of sentences){const words=sentence.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu)||[],ranked=words.filter(w=>w.length>=3&&!KEYWORD_STOP.has(w.toLocaleLowerCase())&&!/^\d+$/.test(w)).sort((a,b)=>b.length-a.length||(counts.get(b.toLocaleLowerCase())||0)-(counts.get(a.toLocaleLowerCase())||0));ranked.slice(0,Math.min(2,ranked.length)).forEach(w=>chosen.add(w.toLocaleLowerCase()))}
+ const tokens=String(text).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu)||[],counts=new Map(),firstSeen=new Map();
+ for(const w of tokens){const k=w.toLocaleLowerCase();if(w.length>=3&&!KEYWORD_STOP.has(k)&&!/^\d+$/.test(w)){counts.set(k,(counts.get(k)||0)+1);if(!firstSeen.has(k))firstSeen.set(k,firstSeen.size)}}
+ // Scale the number of highlighted terms to the full reply, not each sentence.
+ const wordCount=tokens.length,limit=wordCount<=60?1:wordCount<=120?2:wordCount<=250?3:wordCount<=400?4:wordCount<=600?5:Math.min(10,Math.ceil(wordCount/100));
+ const ranked=[...counts.keys()].sort((a,b)=>(counts.get(b)-counts.get(a))||(Math.min(b.length,14)-Math.min(a.length,14))||(firstSeen.get(a)-firstSeen.get(b)));
+ const chosen=new Set(ranked.slice(0,limit));
  // Runs on the finished HTML, so tags, entities, links, code and web addresses are left untouched.
  let skip=0;
  return String(html).split(/(<[^>]*>|&#?\w+;|https?:\/\/[^\s<]+)/).map((part,i)=>{
