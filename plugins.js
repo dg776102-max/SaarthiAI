@@ -313,7 +313,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     if (id === 'twilio') return call(`https://api.twilio.com/2010-04-01/Accounts/${v.sid}.json`, { headers: twilioAuth(v) });
   }
 
-  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), oauthProvider: d.id === 'github' ? 'github' : (d.id === 'ytstudio' || d.id === 'youtube') ? 'google' : '', sends: d.kind !== 'developer' && d.kind !== 'data' && (d.kind !== 'social' || ['youtube','instagram','tiktok'].includes(d.id)), reads: ['social', 'developer', 'data'].includes(d.kind), connected: Boolean((saved || {})[d.id]),
+  const catalog = saved => DEFS.map(d => ({ id: d.id, name: d.name, author: d.author || 'Saarthi AI', kind: d.kind, about: d.about, link: d.link, site: SITES[d.id], oauth: Boolean(d.oauth), oauthProvider: d.id === 'github' ? 'github' : (d.id === 'ytstudio' || d.id === 'youtube') ? 'google' : '', sends: d.kind !== 'developer' && d.kind !== 'data' && (d.kind !== 'social' || ['youtube','instagram','tiktok'].includes(d.id)), reads: ['social', 'developer', 'data'].includes(d.kind), connected: Boolean((saved || {})[d.id]),
     fields: d.fields.map(([name, label, hidden]) => ({ name, label, hidden })) }));
 
   return { enabled, seal, open, check, verify, send, read, catalog };
