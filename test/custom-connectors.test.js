@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateManifest, publicHost, privateAddress } = require('../custom-connectors');
+const { validateManifest, publicHost, privateAddress, normalizeAttachment } = require('../custom-connectors');
 
 const good = { id: 'my-hook', name: 'My Hook', author: 'Dev', description: 'Send a message to my service.', websiteUrl: 'https://example.com', endpointUrl: 'https://api.example.com/hooks/saarthi', method: 'POST' };
 
@@ -26,4 +26,18 @@ test('requires a normal public DNS hostname', () => {
   assert.equal(publicHost('api.example.com'), true);
   assert.equal(publicHost('localhost'), false);
   assert.equal(publicHost('127.0.0.1'), false);
+});
+
+test('accepts a small file attachment and normalizes its metadata', () => {
+  const data = Buffer.from('hello custom connector').toString('base64');
+  const attachment = normalizeAttachment({ name: 'notes file.txt', mimeType: 'text/plain; charset=utf-8', base64: data });
+  assert.equal(attachment.name, 'notes_file.txt');
+  assert.equal(attachment.mimeType, 'text/plain');
+  assert.equal(attachment.size, Buffer.from(data, 'base64').length);
+  assert.equal(Buffer.from(attachment.base64, 'base64').toString(), 'hello custom connector');
+});
+test('rejects empty, malformed and oversized file attachments', () => {
+  assert.throws(() => normalizeAttachment({ name: 'empty.txt', base64: '' }));
+  assert.throws(() => normalizeAttachment({ name: 'bad.txt', base64: 'not base64!' }));
+  assert.throws(() => normalizeAttachment({ name: 'big.bin', base64: Buffer.alloc(1024 * 1024 + 1).toString('base64') }));
 });
