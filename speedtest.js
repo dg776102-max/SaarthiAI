@@ -3,7 +3,7 @@
 // It never changes which models Saarthi uses.
 const PROMPT = 'Write a Python function that merges overlapping intervals. Reply with the code only.';
 
-async function once({ url, key, model, fetchImpl = fetch, timeoutMs = 120000 }) {
+async function once({ url, key, model, fetchImpl = fetch, timeoutMs = 90000 }) {
   const t0 = Date.now();
   let first = 0, text = '';
   try {
@@ -28,7 +28,7 @@ async function once({ url, key, model, fetchImpl = fetch, timeoutMs = 120000 }) 
   } catch (e) { return { status: e && e.name === 'TimeoutError' ? 'timeout' : 'error', first, total: Date.now() - t0 }; }
 }
 
-async function speedTest({ url, key, models, log, rounds = 4, fetchImpl }) {
+async function speedTest({ url, key, models, log, rounds = 2, fetchImpl }) {
   const show = x => `status=${x.status} firstWord=${x.first || '-'}ms total=${x.total}ms chars=${x.chars || 0}`;
   for (const model of models) {
     for (let i = 1; i <= rounds; i++) log(`[SPEED] ${model} one-at-a-time #${i} ${show(await once({ url, key, model, fetchImpl }))}`);
