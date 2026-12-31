@@ -3416,7 +3416,7 @@ const cfg=Object.assign({model:'sonic-3.6',callModel:'sonic-3.6',speed:0,emotion
 const save=()=>SS('sa_elcfg',cfg);
 const changed=[];
 function setVoice(v){voice={id:v.id,name:v.name,owner:v.owner||'',gender:v.gender||'',accent:v.accent||'',language:v.language||'',description:v.description||'',labels:Array.isArray(v.labels)?v.labels:[],preview:v.preview||'',category:v.category||''};SS('sa_el',voice);changed.forEach(f=>f())}
-async function current(){const list=await loadVoices();if(!list.length)throw new Error('No Saarthi voices are available. Check that CARTESIA_API_KEY is configured.');const selected=voice&&list.find(v=>v.id===voice.id);if(selected)return selected;setVoice(list[0]);return voice}
+async function current(){const list=await loadVoices();if(voice&&voice.id){const selected=list.find(v=>v.id===voice.id);if(selected){setVoice(selected);return selected}return voice}if(!list.length)throw new Error('No Saarthi voices are available. Check that CARTESIA_API_KEY is configured.');setVoice(list[0]);return voice}
 const studioModel=async()=>{const list=await loadModels();if(!Array.isArray(list)||!list.length)throw new Error('No voice models are available. Check the Cartesia configuration.');const selected=list.find(m=>m.id===cfg.model)||list[0];cfg.model=selected.id;save();return selected.id};
 const request=(text,v,model)=>({text,voiceId:v.id,gender:v.gender||'',language:v.language||cfg.language||'',modelId:model||cfg.model,speed:Number(cfg.speed)||0,emotion:Array.isArray(cfg.emotion)?cfg.emotion:[]});
 const bytes=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
@@ -3463,18 +3463,21 @@ function pickByText(t){
 
 /* ---- voice picker: your voices, and the whole public library page by page ---- */
 let pick,preview=null;
+changed.push(()=>{if(!pick)return;pick.querySelectorAll('.vcard').forEach(card=>card.setAttribute('aria-current',String(card.querySelector('.t b')?.textContent===voice?.name&&card.dataset.voiceId===voice?.id)))});
+function previewScript(v){const language=String(v.language||((v.labels||[]).join(' '))||'').toLowerCase();if(/punjabi|\bpa(?:[-_][a-z]+)?\b/.test(language))return 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਇਹ ਪੰਜਾਬੀ ਆਵਾਜ਼ ਦਾ ਨਮੂਨਾ ਹੈ। ਮੈਂ ਤੁਹਾਡਾ ਸਵਾਗਤ ਕਰਦਾ ਹਾਂ।';if(/hindi|\bhi(?:[-_][a-z]+)?\b/.test(language))return 'नमस्ते! यह हिंदी आवाज़ का नमूना है। आपका स्वागत है।';if(/portuguese|\bpt(?:[-_][a-z]+)?\b/.test(language))return 'Olá! Esta é uma amostra de voz em português. Seja muito bem-vindo!';if(/english|\ben(?:[-_][a-z]+)?\b/.test(language))return 'Hello! This is an English voice preview. Welcome to Saarthi AI.';return 'Hello! This is a preview of the '+v.name+' voice.'}
+function stopPreview(){if(!preview)return;const a=preview;preview=null;try{a.pause()}catch(_){}if(a.btn)a.btn.textContent='▶';if(a._url)URL.revokeObjectURL(a._url)}
 async function hear(v,btn){
- if(preview){preview.pause();const same=preview.btn===btn;preview=null;if(same){btn.textContent='▶';return}}
+ if(preview){const same=preview.btn===btn;stopPreview();if(same)return}
  btn.textContent='…';
- try{const made=await call('/api/eleven/speak',request('Hello! This is a preview of the '+v.name+' voice.',v,await studioModel()));const a=new Audio(URL.createObjectURL(new Blob([bytes(made.audio)],{type:made.mime||'audio/wav'})));a.btn=btn;preview=a;btn.textContent='❚❚';a.onended=a.onerror=()=>{btn.textContent='▶';if(preview===a)preview=null};await a.play()}catch(e){btn.textContent='▶';const note=pick&&pick.querySelector('.vnote');if(note)note.textContent=e.message}
+ try{const made=await call('/api/eleven/speak',request(previewScript(v),v,await studioModel()));const url=URL.createObjectURL(new Blob([bytes(made.audio)],{type:made.mime||'audio/wav'})),a=new Audio(url);a._url=url;a.btn=btn;preview=a;btn.textContent='❚❚';const finish=()=>{if(a.btn)a.btn.textContent='▶';if(preview===a)preview=null;if(a._url){URL.revokeObjectURL(a._url);a._url=null}};a.onended=finish;a.onerror=finish;await a.play()}catch(e){btn.textContent='▶';const note=pick&&pick.querySelector('.vnote');if(note)note.textContent=e.message}
 }
 function card(v){
- const c=E('div','vcard');c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-current',voice&&voice.id===v.id);c.style.setProperty('--h',hue(v.id));
+ const c=E('div','vcard');c.tabIndex=0;c.dataset.voiceId=v.id;c.setAttribute('role','button');c.setAttribute('aria-current',String(!!(voice&&voice.id===v.id)));c.style.setProperty('--h',hue(v.id));
  const p=E('button','vplay','▶');p.type='button';p.setAttribute('aria-label','Hear '+v.name);p.disabled=false;p.onclick=ev=>{ev.stopPropagation();hear(v,p)};
  const t=E('span','t');t.append(E('b','',v.name),E('span','',[v.category==='premade'?'Premade':'',...v.labels].filter(Boolean).join(', ')),E('span','',String(v.description||'').slice(0,90)));
  c.append(p,t);const use=()=>{setVoice(v);closePick()};c.onclick=use;c.onkeydown=ev=>{if(ev.target===c&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();use()}};return c;
 }
-function closePick(){pick.classList.add('hide');if(preview){preview.pause();preview=null}}
+function closePick(){pick.classList.add('hide');stopPreview()}
 function openPick(){
  if(!pick){
   pick=E('div','hide');pick.id='vpick';pick.setAttribute('role','dialog');pick.setAttribute('aria-label','Choose a voice');
