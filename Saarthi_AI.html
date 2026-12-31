@@ -2886,7 +2886,9 @@ const signedIn=()=>typeof token!=='undefined'&&token&&!isGuest;
 const RUN_RE=/```saarthi-run[ \t]*\n([\s\S]*?)(?:```|$)/;
 window.__hideRun=t=>t.replace(RUN_RE,'').trim();
 window.__takeRun=msg=>{const m=RUN_RE.exec(msg.text);if(!m)return'';const task=m[1].trim().slice(0,4000);msg.text=window.__hideRun(msg.text)||'This needs the terminal.';return task};
-window.__agentIntent=t=>signedIn()&&!busy&&(/^\s*\$\s+\S/.test(t)||/^\s*(?:terminal|shell|bash)\s*:/i.test(t)||/^\s*(?:please\s+)?run\s+`[^`]+`/i.test(t)||/\b(?:use|using|open|in|on|with)\s+(?:the\s+|your\s+|a\s+)?terminal\b/i.test(t)||/\bterminal\s+(?:me|mein|se|par)\b/i.test(t)||/^\s*(?:please\s+)?(?:run|execute)\s+(?:this|the|a|my|some)\b[^\n]{0,40}\b(?:code|script|command|program)\b/i.test(t))&&!/^\s*(?:how|what|why|explain|kya|kaise)\b/i.test(t);
+const PLUGIN_NAMES='(?:slack|discord|telegram|github|youtube(?: studio)?|instagram|tiktok|facebook|windsor(?:\\.ai)?|whatsapp|notion|zapier|brevo|resend|sendgrid|mailgun|twilio|microsoft teams|google chat|google sheets?|ntfy)';
+const PLUGIN_RE=new RegExp('^\\s*plugin (?:list|read|send)\\b|\\b(?:use|using)\\b.{0,40}\\bplugins?\\b|^\\s*(?:please\\s+)?(?:post|send|publish|upload|share)\\b[\\s\\S]{0,200}?\\b(?:to|on|in|via)\\s+(?:my\\s+)?'+PLUGIN_NAMES+'\\b|^\\s*(?:please\\s+)?(?:check|show|read|get)\\s+my\\s+'+PLUGIN_NAMES+'\\b','i');
+window.__agentIntent=t=>signedIn()&&!busy&&(PLUGIN_RE.test(t)||/^\s*\$\s+\S/.test(t)||/^\s*(?:terminal|shell|bash)\s*:/i.test(t)||/^\s*(?:please\s+)?run\s+`[^`]+`/i.test(t)||/\b(?:use|using|open|in|on|with)\s+(?:the\s+|your\s+|a\s+)?terminal\b/i.test(t)||/\bterminal\s+(?:me|mein|se|par)\b/i.test(t)||/^\s*(?:please\s+)?(?:run|execute)\s+(?:this|the|a|my|some)\b[^\n]{0,40}\b(?:code|script|command|program)\b/i.test(t))&&!/^\s*(?:how|what|why|explain|kya|kaise)\b/i.test(t);
 window.__planNote=m=>{if(mode==='plan'&&!/^go ahead with that plan/i.test(m.text))m.apiText=(m.apiText||m.text)+'\n\n(Plan mode: reply only with a short numbered plan of what you would do. Do not do it yet and do not run anything.)'};
 const button=(text,cls,fn)=>{const b=el('button',cls);b.type='button';b.textContent=text;b.onclick=fn;return b};
 window.__afterReply=(box,msg,info)=>{const body=box.querySelector('.body');
@@ -2923,6 +2925,7 @@ if(j.status==='thinking')note.textContent='Thinking about step '+j.step;
 else if(j.status==='browsing')note.textContent=j.note||'Browsing';
 else if(j.command!==undefined){steps++;step(j.thought||'Step '+steps);note.textContent='Running step '+steps;code('Command',j.command);w={title:j.thought||'Step '+steps,command:String(j.command).slice(0,4000),output:'',ok:true};work.push(w)}
 else if(j.output!==undefined){code(j.ok?'Result':'Error, trying again',j.output,!j.ok);if(w){w.output=String(j.output).slice(-4000);w.ok=!!j.ok}}
+else if(j.confirm){const c=el('div','runcard','<p></p><pre></pre>');c.querySelector('p').textContent='Send this with '+j.confirm.name+'?';c.querySelector('pre').textContent=j.confirm.details;c.querySelector('pre').style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto';const acts=el('div','acts');const yes=button('Send it','go',async()=>{yes.disabled=true;try{const done=await api('/api/workspace/plugins/confirm',{method:'POST',body:JSON.stringify({token:j.confirm.token})});c.querySelector('p').textContent='Sent with '+j.confirm.name+'.'+(done.result?' '+done.result:'');acts.remove()}catch(e){c.querySelector('p').textContent=e.message;yes.disabled=false}});acts.append(yes,button('Not now','',()=>c.remove()));c.appendChild(acts);card.after(c);scroll()}
 else if(j.final){summary=j.summary;const p=el('div','body');p.innerHTML=md(j.summary);out.appendChild(p);(j.files||[]).forEach(f=>{if(f.b64)out.appendChild(dl(f))})}
 else if(j.error)throw new Error(j.error)}}
 head.textContent=steps?'Done in '+steps+' step'+(steps>1?'s':''):'Done';
@@ -3005,7 +3008,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </script>
 <style id="ancss">
 .an{margin:0 0 12px;max-width:560px}
-.an .codedl{display:none}
+.an .codedl,.work .codedl{display:none}
 #callBtn{width:40px;height:40px;flex:none;border-radius:50%;border:0;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer;padding:0}
 #callBtn svg{width:20px;height:20px}
 html:has(#app) #callBtn:hover{background:color-mix(in srgb,#2f6fed 12%,transparent)}
