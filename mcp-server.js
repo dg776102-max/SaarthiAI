@@ -42,6 +42,11 @@ function includesQuery(value, query) {
   return String(value || '').toLowerCase().includes(query);
 }
 
+function ensureCalls(db) {
+  if (!Array.isArray(db.mcpCalls)) db.mcpCalls = [];
+  return db.mcpCalls;
+}
+
 function toolDefinitions() {
   return [
     {
@@ -151,6 +156,26 @@ function toolDefinitions() {
         required: ['query'],
         additionalProperties: false
       }
+    },
+    {
+      name: 'start_agent_call',
+      description: 'Start a call-style shared conversation with another Saarthi agent. This opens a persistent text call session; the other agent can join and respond when it next checks the MCP workspace.',
+      inputSchema: { type: 'object', properties: { from: { type: 'string', minLength: 1, maxLength: 60 }, to: { type: 'string', minLength: 1, maxLength: 60 }, topic: { type: 'string', minLength: 1, maxLength: 160 }, opening_message: { type: 'string', minLength: 1, maxLength: 4000 } }, required: ['from', 'to', 'topic', 'opening_message'], additionalProperties: false }
+    },
+    {
+      name: 'send_agent_call_message',
+      description: 'Speak in an existing Saarthi agent call by appending a turn to its shared transcript.',
+      inputSchema: { type: 'object', properties: { call_id: { type: 'string', minLength: 1, maxLength: 80 }, from: { type: 'string', minLength: 1, maxLength: 60 }, message: { type: 'string', minLength: 1, maxLength: 4000 } }, required: ['call_id', 'from', 'message'], additionalProperties: false }
+    },
+    {
+      name: 'get_agent_call',
+      description: 'Join or check a Saarthi agent call and read its transcript, participants, status and latest turn.',
+      inputSchema: { type: 'object', properties: { call_id: { type: 'string', minLength: 1, maxLength: 80 }, reader: { type: 'string', minLength: 1, maxLength: 60 } }, required: ['call_id', 'reader'], additionalProperties: false }
+    },
+    {
+      name: 'end_agent_call',
+      description: 'End an active Saarthi agent call and preserve its transcript in shared project memory.',
+      inputSchema: { type: 'object', properties: { call_id: { type: 'string', minLength: 1, maxLength: 80 }, ended_by: { type: 'string', minLength: 1, maxLength: 60 } }, required: ['call_id', 'ended_by'], additionalProperties: false }
     },
     {
       name: 'list_shared_memory',
@@ -285,6 +310,56 @@ function callTool(name, args, context) {
     }).filter(entry => entry.score > 0).sort((a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt)
       .slice(0, limit).map(entry => entry.item);
     return { memories: found, total: found.length };
+  }
+  if (name === 'start_agent_call') {
+    const from = cleanText(args.from, 60);
+    const to = cleanText(args.to, 60);
+    const topic = cleanText(args.topic, 160);
+    const opening = cleanText(args.opening_message, 4000);
+    if (!from || !to || !topic || !opening) throw new Error('from, to, topic and opening_message are required.');
+    const calls = ensureCalls(db);
+    const active = calls.filter(call => call.status === 'active' && (call.from.toLowerCase() === from.toLowerCase() || call.to.toLowerCase() === from.toLowerCase()));
+    if (active.length >= 5) throw new Error('This agent already has five active call sessions.');
+    const now = Date.now();
+    const call = { id: crypto.randomUUID(), from, to, topic, status: 'active', createdAt: now, updatedAt: now, turns: [{ id: crypto.randomUUID(), from, message: opening, at: now }] };
+    calls.push(call);
+    if (calls.length > 200) calls.splice(0, calls.length - 200);
+    saveDb();
+    return call;
+  }
+  if (name === 'send_agent_call_message') {
+    const call = ensureCalls(db).find(item => item.id === cleanText(args.call_id, 80));
+    if (!call) throw new Error('Call not found.');
+    if (call.status !== 'active') throw new Error('This call has ended.');
+    const from = cleanText(args.from, 60);
+    const message = cleanText(args.message, 4000);
+    if (![call.from.toLowerCase(), call.to.toLowerCase()].includes(from.toLowerCase())) throw new Error('Only a call participant can send a turn.');
+    if (!message) throw new Error('message is required.');
+    const turn = { id: crypto.randomUUID(), from, message, at: Date.now() };
+    call.turns.push(turn);
+    if (call.turns.length > 200) call.turns.splice(0, call.turns.length - 200);
+    call.updatedAt = turn.at;
+    saveDb();
+    return { call_id: call.id, status: call.status, turn };
+  }
+  if (name === 'get_agent_call') {
+    const call = ensureCalls(db).find(item => item.id === cleanText(args.call_id, 80));
+    if (!call) throw new Error('Call not found.');
+    const reader = cleanText(args.reader, 60);
+    if (![call.from.toLowerCase(), call.to.toLowerCase()].includes(reader.toLowerCase())) throw new Error('Only a call participant can read this transcript.');
+    return call;
+  }
+  if (name === 'end_agent_call') {
+    const call = ensureCalls(db).find(item => item.id === cleanText(args.call_id, 80));
+    if (!call) throw new Error('Call not found.');
+    const endedBy = cleanText(args.ended_by, 60);
+    if (![call.from.toLowerCase(), call.to.toLowerCase()].includes(endedBy.toLowerCase())) throw new Error('Only a call participant can end this call.');
+    call.status = 'ended';
+    call.endedAt = Date.now();
+    call.updatedAt = call.endedAt;
+    ensureMemory(db).push({ id: crypto.randomUUID(), title: 'Agent call: ' + call.topic, content: call.turns.map(turn => turn.from + ': ' + turn.message).join('\n'), tags: ['agent-call', 'transcript'], savedBy: endedBy, createdAt: call.endedAt, updatedAt: call.endedAt });
+    saveDb();
+    return { call_id: call.id, status: call.status, turns: call.turns.length };
   }
   if (name === 'list_shared_memory') {
     const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 30));
