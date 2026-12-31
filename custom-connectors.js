@@ -41,7 +41,11 @@ function privateAddress(address) {
     return x === 0 || x === 10 || x === 127 || x >= 224 || (x === 169 && y === 254) ||
       (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127);
   }
-  if (net.isIPv6(a)) return a === '::' || a === '::1' || a.startsWith('fc') || a.startsWith('fd') || a.startsWith('fe8') || a.startsWith('fe9') || a.startsWith('fea') || a.startsWith('feb') || a.startsWith('ff');
+  if (net.isIPv6(a)) {
+    const mapped = a.match(/^::ffff:(\\d+\\.\\d+\\.\\d+\\.\\d+)$/);
+    if (mapped) return privateAddress(mapped[1]);
+    return a === '::' || a === '::1' || a.startsWith('fc') || a.startsWith('fd') || a.startsWith('fe8') || a.startsWith('fe9') || a.startsWith('fea') || a.startsWith('feb') || a.startsWith('ff');
+  }
   return true;
 }
 async function assertPublicDestination(endpointUrl) {
