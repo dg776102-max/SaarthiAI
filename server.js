@@ -3197,7 +3197,8 @@ const server = http.createServer(async (req, res) => {
         if (!message) return json(res, 400, { error: 'Enter a message or payload first.' });
         try {
           const credentials = plugins.open(email, 'custom:' + id, item.sealedToken);
-          return json(res, 200, await customConnectors.runConnector(item.manifest, credentials.token, message));
+          const attachment = body.attachment && typeof body.attachment === 'object' ? body.attachment : null;
+          return json(res, 200, await customConnectors.runConnector(item.manifest, credentials.token, message, attachment));
         } catch (err) { return json(res, 502, { error: String(err.message || 'Connector failed.').slice(0, 200) }); }
       }
       if (route === 'POST /api/workspace/plugins/remove') {
