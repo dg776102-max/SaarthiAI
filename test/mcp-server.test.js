@@ -18,7 +18,7 @@ test('MCP initialize negotiates a supported protocol version', () => {
 
 test('MCP lists the shared task tools', () => {
   const response = mcp.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, context());
-  assert.deepEqual(response.result.tools.map(tool => tool.name), ['get_project_status', 'list_tasks', 'create_task', 'update_task', 'send_team_message', 'read_team_messages', 'save_shared_memory', 'search_shared_memory', 'list_shared_memory', 'start_agent_call', 'send_agent_call_message', 'get_agent_call', 'end_agent_call']);
+  assert.deepEqual(response.result.tools.map(tool => tool.name), ['get_project_status', 'list_tasks', 'create_task', 'update_task', 'send_team_message', 'read_team_messages', 'save_shared_memory', 'search_shared_memory', 'start_agent_call', 'send_agent_call_message', 'get_agent_call', 'end_agent_call', 'list_shared_memory']);
 });
 
 test('tasks can be created, listed, assigned and updated across calls', () => {
