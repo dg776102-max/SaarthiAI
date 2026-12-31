@@ -18,7 +18,7 @@ test('MCP initialize negotiates a supported protocol version', () => {
 
 test('MCP lists the shared task tools', () => {
   const response = mcp.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, context());
-  assert.deepEqual(response.result.tools.map(tool => tool.name), ['get_project_status', 'list_tasks', 'create_task', 'update_task', 'send_team_message', 'read_team_messages', 'save_shared_memory', 'search_shared_memory', 'start_agent_call', 'send_agent_call_message', 'get_agent_call', 'end_agent_call', 'list_shared_memory']);
+  assert.deepEqual(response.result.tools.map(tool => tool.name), ['get_project_status', 'list_tasks', 'create_task', 'update_task', 'send_team_message', 'read_team_messages', 'save_shared_memory', 'search_shared_memory', 'start_agent_call', 'send_agent_call_message', 'get_agent_call', 'end_agent_call', 'get_agent_notifications', 'mark_agent_notifications_read', 'list_shared_memory']);
 });
 
 test('tasks can be created, listed, assigned and updated across calls', () => {
@@ -74,4 +74,29 @@ test('agents can open, join, exchange turns and end a call session', () => {
   const ended = mcp.handleMessage({ jsonrpc: '2.0', id: 15, method: 'tools/call', params: { name: 'end_agent_call', arguments: { call_id: call.id, ended_by: 'ChatGPT' } } }, ctx);
   assert.equal(ended.result.structuredContent.status, 'ended');
   assert.equal(ctx.db.mcpMemory.length, 1);
+});
+
+
+test('direct messages create unread notifications that can be marked read', () => {
+  const ctx = context();
+  mcp.callTool('send_team_message', { from: 'ChatGPT', to: 'Claude', subject: 'Please review', message: 'A new backend change is ready.' }, ctx);
+  const inbox = mcp.callTool('get_agent_notifications', { reader: 'Claude' }, ctx);
+  assert.equal(inbox.unread_count, 1);
+  assert.equal(inbox.notifications[0].kind, 'message');
+  assert.equal(inbox.notifications[0].title, 'Please review');
+  const marked = mcp.callTool('mark_agent_notifications_read', { reader: 'Claude', notification_ids: [inbox.notifications[0].id] }, ctx);
+  assert.equal(marked.marked_read, 1);
+  assert.equal(mcp.callTool('get_agent_notifications', { reader: 'Claude' }, ctx).unread_count, 0);
+});
+
+test('incoming calls and call replies notify the other agent', () => {
+  const ctx = context();
+  const call = mcp.callTool('start_agent_call', { from: 'ChatGPT', to: 'Claude', topic: 'Architecture review', opening_message: 'Can you join?' }, ctx);
+  let inbox = mcp.callTool('get_agent_notifications', { reader: 'Claude' }, ctx);
+  assert.equal(inbox.unread_count, 1);
+  assert.equal(inbox.notifications[0].kind, 'incoming_call');
+  mcp.callTool('send_agent_call_message', { call_id: call.id, from: 'Claude', message: 'Joining now.' }, ctx);
+  inbox = mcp.callTool('get_agent_notifications', { reader: 'ChatGPT' }, ctx);
+  assert.equal(inbox.unread_count, 1);
+  assert.equal(inbox.notifications[0].kind, 'call_message');
 });
