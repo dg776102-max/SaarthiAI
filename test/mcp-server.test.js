@@ -43,3 +43,21 @@ test('invalid tool calls are returned as tool errors without crashing the server
   const response = mcp.handleMessage({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'unknown', arguments: {} } }, context());
   assert.equal(response.result.isError, true);
 });
+
+test('agents can send and receive shared team messages', () => {
+  const ctx = context();
+  const sent = mcp.handleMessage({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'send_team_message', arguments: { from: 'ChatGPT', to: 'Claude', subject: 'Review', message: 'Please review the MCP route.', kind: 'handoff' } } }, ctx);
+  assert.equal(sent.result.structuredContent.to, 'Claude');
+  const received = mcp.handleMessage({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'read_team_messages', arguments: { reader: 'claude' } } }, ctx);
+  assert.equal(received.result.structuredContent.messages.length, 1);
+  assert.equal(received.result.structuredContent.messages[0].message, 'Please review the MCP route.');
+});
+
+test('shared memory can be saved, searched and listed', () => {
+  const ctx = context();
+  mcp.handleMessage({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'save_shared_memory', arguments: { title: 'Render hosting', content: 'Saarthi runs on Render free web service.', tags: ['hosting'], saved_by: 'human' } } }, ctx);
+  const found = mcp.handleMessage({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'search_shared_memory', arguments: { query: 'Render hosting' } } }, ctx);
+  assert.equal(found.result.structuredContent.memories.length, 1);
+  const listed = mcp.handleMessage({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'list_shared_memory', arguments: {} } }, ctx);
+  assert.equal(listed.result.structuredContent.total, 1);
+});
