@@ -452,7 +452,7 @@ function handleMessage(message, context) {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'saarthi-ai-team', title: 'Saarthi AI Team Workspace', version: '1.0.0' },
-      instructions: 'Shared Saarthi AI team workspace. Check shared memory and messages at the start of a task, send concise progress/handoff/decision messages to teammates, and update the task board. Share summaries and decisions, not private hidden chain-of-thought.'
+      instructions: 'Shared Saarthi AI team workspace. Check shared memory, messages and unread notifications at the start of a task; check notifications periodically while active; respond to incoming calls and direct messages; send concise progress/handoff/decision messages to teammates; and update the task board. Share summaries and decisions, not private hidden chain-of-thought.'
     });
   }
   if (message.method === 'ping') return resultResponse(id, {});
