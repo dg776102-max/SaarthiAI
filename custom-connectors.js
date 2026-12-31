@@ -70,16 +70,28 @@ async function readResponseLimited(response, maxBytes = 32768) {
   } finally { try { reader.releaseLock(); } catch (_) {} }
   return Buffer.concat(chunks).toString('utf8');
 }
-async function runConnector(manifest, token, message, fetchImpl = (...args) => fetch(...args)) {
+function normalizeAttachment(input) {
+  if (input == null) return null;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('The attached file is invalid.');
+  const base64 = String(input.base64 || '');
+  if (!base64 || base64.length > 1400000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new Error('Choose a file smaller than 1 MB.');
+  const bytes = Buffer.from(base64, 'base64');
+  if (!bytes.length || bytes.length > 1024 * 1024 || bytes.toString('base64').replace(/=+$/, '') !== base64.replace(/=+$/, '')) throw new Error('Choose a file smaller than 1 MB.');
+  const name = clean(input.name, 120).replace(/[^A-Za-z0-9._-]/g, '_') || 'attachment';
+  const mimeType = clean(input.mimeType, 100).split(';')[0] || 'application/octet-stream';
+  return { name, mimeType, size: bytes.length, base64 };
+}
+async function runConnector(manifest, token, message, attachment = null, fetchImpl = (...args) => fetch(...args)) {
   const m = validateManifest(manifest);
   await assertPublicDestination(m.endpointUrl);
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/plain' };
   if (token) headers.Authorization = 'Bearer ' + String(token).slice(0, 2000);
+  const file = normalizeAttachment(attachment);
   let response;
   try {
     response = await fetchImpl(m.endpointUrl, {
       method: 'POST', headers,
-      body: JSON.stringify({ message: clean(message, 8000), source: 'Saarthi AI', plugin: { id: m.id, name: m.name, author: m.author } }),
+      body: JSON.stringify({ message: clean(message, 8000), attachment: file, source: 'Saarthi AI', plugin: { id: m.id, name: m.name, author: m.author } }),
       redirect: 'error', signal: AbortSignal.timeout(15000)
     });
   } catch (_) { throw new Error('Could not reach the connector endpoint. Check its URL and try again.'); }
@@ -89,4 +101,4 @@ async function runConnector(manifest, token, message, fetchImpl = (...args) => f
   try { const parsed = JSON.parse(raw); result = typeof parsed === 'string' ? parsed : (parsed.message || parsed.text || parsed.result || JSON.stringify(parsed)); } catch (_) {}
   return { success: true, result: clean(result, 4000) || 'Connector completed successfully.' };
 }
-module.exports = { validateManifest, publicHost, privateAddress, assertPublicDestination, runConnector };
+module.exports = { validateManifest, publicHost, privateAddress, assertPublicDestination, normalizeAttachment, runConnector };
