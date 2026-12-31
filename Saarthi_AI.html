@@ -966,7 +966,7 @@ function emphasizeKeywords(text,html){
  const tokens=String(text).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’\-]*/gu)||[],counts=new Map(),firstSeen=new Map();
  for(const w of tokens){const k=w.toLocaleLowerCase();if(w.length>=3&&!KEYWORD_STOP.has(k)&&!/^\d+$/.test(w)){counts.set(k,(counts.get(k)||0)+1);if(!firstSeen.has(k))firstSeen.set(k,firstSeen.size)}}
  // Scale the number of highlighted terms to the full reply, not each sentence.
- const wordCount=tokens.length,limit=wordCount<=60?1:wordCount<=120?2:wordCount<=250?3:wordCount<=400?4:wordCount<=600?5:Math.min(10,Math.ceil(wordCount/100));
+ const wordCount=tokens.length,limit=wordCount<=60?1:wordCount<=120?2:wordCount<=250?3:wordCount<=400?4:wordCount<=600?5:Math.min(20,Math.ceil(wordCount/100));
  const ranked=[...counts.keys()].sort((a,b)=>(counts.get(b)-counts.get(a))||(Math.min(b.length,14)-Math.min(a.length,14))||(firstSeen.get(a)-firstSeen.get(b)));
  const chosen=new Set(ranked.slice(0,limit));
  // Runs on the finished HTML, so tags, entities, links, code and web addresses are left untouched.
@@ -1690,25 +1690,54 @@ window.addEventListener('pageshow',e=>{if(e.persisted&&isGuest)location.reload()
  #wakeBanner{position:fixed;left:12px;right:12px;top:12px;z-index:80;background:#1f2937;color:#fff;border-radius:14px;padding:12px 14px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);display:none}
  #wakeBanner.show{display:block}`;document.head.appendChild(css);
 
- /* --- 1. voice typing (mic next to send) --- */
+ /* --- 1. voice typing (native speech recognition with a server transcription fallback) --- */
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition,send=$('send'),q=$('q');
- if(SR&&send&&q){
+ if(send&&q){
   const mic=document.createElement('button');mic.type='button';mic.id='micBtn';mic.title='Speak instead of typing';mic.setAttribute('aria-label','Voice typing');
   mic.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   send.parentNode.insertBefore(mic,send);
-  let rec=null,base='',autoSend=false,heard='';
-  const stop=(sendAfter=false)=>{autoSend=Boolean(sendAfter);try{rec&&rec.stop()}catch(_){if(autoSend&&heard.trim()){window.__saarthiBrowserVoiceReply=true;speakNextReply=true;send()}autoSend=false}mic.classList.remove('on')};
-  mic.onclick=()=>{
-   if(rec){stop(true);return}
-   heard='';autoSend=true;rec=new SR();let lang='en-IN';try{if(typeof settings!=='undefined'&&settings.language&&settings.language!=='auto')lang=settings.language}catch(_){}
-   rec.lang=lang;rec.interimResults=true;rec.continuous=false;base=q.value&&!/\s$/.test(q.value)?q.value+' ':q.value;
+  let rec=null,stream=null,recorder=null,chunks=[],base='',autoSend=false,heard='',busy=false;
+  const langCode=()=>{try{if(typeof settings!=='undefined'&&settings.language&&settings.language!=='auto')return settings.language}catch(_){}return 'en-IN'};
+  const setBusy=on=>{busy=on;mic.disabled=on;mic.classList.toggle('on',on);mic.title=on?'Recording or processing voice…':'Speak instead of typing'};
+  const submitHeard=()=>{if(!heard.trim())return;autoSend=false;window.__saarthiBrowserVoiceReply=true;speakNextReply=true;send.click()};
+  const releaseStream=()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}};
+  const transcribeBlob=async(blob,mime)=>{
+   if(!blob||!blob.size)throw new Error('No audio was recorded. Tap the microphone and try again.');
+   if(blob.size>20*1024*1024)throw new Error('That recording is over 20 MB. Please record a shorter voice message.');
+   const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+   const response=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:btoa(binary),mime:(mime||blob.type||'audio/webm').split(';')[0]})});
+   let data={};try{data=await response.json()}catch(_){}
+   if(!response.ok)throw new Error(data.error||'Voice transcription failed. Please try again.');
+   const transcript=String(data.text||'').trim();if(!transcript)throw new Error('No speech was detected. Please try again.');
+   heard=transcript;q.value=base+transcript;q.dispatchEvent(new Event('input',{bubbles:true}));submitHeard();
+  };
+  const stopRecorder=()=>{if(!recorder||recorder.state==='inactive')return;try{recorder.stop();setBusy(true)}catch(_){releaseStream();recorder=null;setBusy(false);flashTray('Could not stop the microphone recording. Please try again.')}};
+  const startRecorder=async()=>{
+   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error('Voice typing is not supported by this browser. Try the latest Safari or Chrome over HTTPS.');
+   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+   const types=['audio/webm;codecs=opus','audio/webm','audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/ogg;codecs=opus'];
+   const mime=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
+   recorder=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);chunks=[];base=q.value&&!/\\s$/.test(q.value)?q.value+' ':q.value;heard='';
+   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+   recorder.onerror=()=>{releaseStream();recorder=null;setBusy(false);flashTray('Microphone recording failed. Check browser microphone permission and try again.')};
+   recorder.onstop=async()=>{const blob=new Blob(chunks,{type:recorder&&recorder.mimeType||mime||'audio/webm'});const actualMime=blob.type||mime||'audio/webm';recorder=null;chunks=[];releaseStream();try{await transcribeBlob(blob,actualMime)}catch(e){flashTray(e.message||'Could not transcribe that recording.')}finally{setBusy(false)}};
+   recorder.start();setBusy(true);mic.title='Tap again to finish recording and send';
+  };
+  const startNative=()=>{
+   heard='';autoSend=true;base=q.value&&!/\\s$/.test(q.value)?q.value+' ':q.value;rec=new SR();rec.lang=langCode();rec.interimResults=true;rec.continuous=false;
    rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;heard=t.trim();q.value=base+t;q.dispatchEvent(new Event('input',{bubbles:true}))};
-   rec.onerror=()=>{autoSend=false;rec=null;mic.classList.remove('on')};
-   rec.onend=()=>{rec=null;mic.classList.remove('on');if(autoSend&&heard.trim()){autoSend=false;window.__saarthiBrowserVoiceReply=true;speakNextReply=true;send()}else autoSend=false};
-   try{rec.start();mic.classList.add('on')}catch(_){autoSend=false;stop(false)}
+   rec.onerror=e=>{autoSend=false;rec=null;mic.classList.remove('on');if(e.error==='not-allowed'||e.error==='service-not-allowed'){flashTray('Allow microphone access in your browser settings, then try again.');return}startRecorder().catch(err=>flashTray(err.message||'Could not start voice typing.'))};
+   rec.onend=()=>{rec=null;mic.classList.remove('on');if(autoSend&&heard.trim())submitHeard();else autoSend=false};
+   try{rec.start();mic.classList.add('on');mic.title='Tap again to finish and send'}catch(_){autoSend=false;rec=null;startRecorder().catch(err=>flashTray(err.message||'Could not start voice typing.'))}
+  };
+  mic.onclick=()=>{
+   if(recorder&&recorder.state==='recording'){stopRecorder();return}
+   if(busy)return;
+   if(rec){autoSend=true;try{rec.stop()}catch(_){if(heard.trim())submitHeard()}return}
+   if(SR){startNative();return}
+   startRecorder().catch(err=>flashTray(err.message||'Could not start voice typing.'));
   };
  }
-
  /* --- 2. plus-menu extras: export, import, copy as Markdown --- */
  const menu=$('plusMenu');
  const addItem=(icon,title,sub,fn)=>{if(!menu)return;const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML='<span class="mi">'+icon+'</span><span><b>'+title+'</b><small>'+sub+'</small></span>';b.onclick=()=>{try{$('plusBtn').click()}catch(_){}fn()};menu.appendChild(b)};
