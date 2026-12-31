@@ -3298,7 +3298,7 @@ function uploadPluginForm(){
 }
 function paint(){
  const discover=root.querySelector('#plg-discover'),your=root.querySelector('#plg-your'),customPane=root.querySelector('#plg-custom-url'),uploadPane=root.querySelector('#plg-upload');
- [discover,your,customPane,uploadPane].forEach((p,i)=>p.hidden!== (['discover','your','custom-url','upload'][i]===view));
+ [discover,your,customPane,uploadPane].forEach((p,i)=>{p.hidden=( ['discover','your','custom-url','upload'][i]!==view );});
  root.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
  if(view==='discover'){
   const term=find.toLowerCase(),items=list.filter(p=>(!kind||(kind==='on'?p.connected:p.kind===kind))&&(p.name+' '+p.about+' '+(p.author||'')).toLowerCase().includes(term)).map(p=>({p,builtin:true}));
@@ -3307,7 +3307,7 @@ function paint(){
   root.querySelector('#plg-discover-grid').replaceChildren(...items.map((x,i)=>x.builtin?card(x.p,i):customCard(x.p,false,i)));
   root.querySelector('#plg-note').textContent=!ready?'Plugin storage is not configured. Add PLUGIN_SECRET_KEY in Render.':items.length?'':'No plugins match your search.';
  }else if(view==='your'){
-  root.querySelector('#plg-your-grid').replaceChildren(...custom.map(customCard).map((c)=>c));
+  root.querySelector('#plg-your-grid').replaceChildren(...custom.map((p,i)=>customCard(p,true,i)));
   root.querySelector('#plg-your-note').textContent=custom.length?'':'No custom plugins yet. Use Custom URL or Upload plugin to add one.';
  }else if(view==='custom-url'){
   if(!customPane.dataset.ready){customPane.append(customUrlForm());customPane.dataset.ready='1'}
