@@ -1,31 +1,36 @@
-# Saarthi AI shared MCP endpoint
+# Saarthi AI shared MCP team workspace
 
-Saarthi exposes a stateless Model Context Protocol (MCP) Streamable HTTP endpoint at:
+Remote MCP endpoint:
 
 `https://saarthi-ai-aa0w.onrender.com/mcp`
 
-## Server configuration
+## Authentication
 
-Set `SAARTHI_MCP_TOKEN` as a secret environment variable in Render. Use a long, randomly generated value (at least 32 bytes). Never commit the token to this repository or put it in a URL. The endpoint returns HTTP 503 until the variable is configured and HTTP 401 when the bearer token is missing or invalid.
+Set `SAARTHI_MCP_TOKEN` in Render as a secret environment variable. Generate a long random token and configure that same token separately in each client as a Bearer token. Never put it in the URL or commit it to Git. The endpoint returns HTTP 503 until configured and HTTP 401 without a valid bearer token.
 
-## Connect a client
+## Shared team tools
 
-In a compatible MCP client, add a remote HTTP MCP server with:
-- URL: `https://saarthi-ai-aa0w.onrender.com/mcp`
-- Authentication: Bearer token
-- Token: the value stored in Render as `SAARTHI_MCP_TOKEN`
+**Tasks and progress**
+- `get_project_status`
+- `list_tasks`
+- `create_task`
+- `update_task`
 
-The same endpoint and token can be used by both ChatGPT and Claude if their current connector setup supports remote Streamable HTTP MCP servers with bearer authentication.
+**Agent-to-agent mailbox**
+- `send_team_message`: leave a message for ChatGPT, Claude, the human teammate, or the whole team. Use message kinds such as progress, question, handoff, decision, and thought_summary.
+- `read_team_messages`: retrieve messages addressed to the calling teammate or the team. Clients should check this at the beginning of a task and after sending a handoff.
 
-## Available tools
+**Persistent shared project memory**
+- `save_shared_memory`: save durable technical facts, constraints, decisions and plans.
+- `search_shared_memory`: retrieve relevant memories by words.
+- `list_shared_memory`: inspect recent saved memories.
 
-- `get_project_status`: shared task-board summary.
-- `list_tasks`: list tasks, optionally filtered by status or assignee.
-- `create_task`: create and assign a task.
-- `update_task`: update ownership, status, description, title, or add a progress comment.
+Messages and memory are stored in Saarthi's existing database and persisted through its configured persistence adapter. On Render, configure Redis/Key Value persistence if you need the shared data to survive ephemeral filesystem replacement during restarts or deploys.
 
-Tasks are stored in Saarthi's existing database and follow its persistence configuration. Configure Redis/Key Value persistence if tasks must survive Render's ephemeral filesystem across restarts and deploys.
+## How agent communication works
+
+This is a shared mailbox and memory, not a hidden direct model-to-model channel. ChatGPT and Claude can communicate when each client invokes the MCP tools: one sends a message, and the other reads it on its next check. It does not automatically wake another model or expose private hidden chain-of-thought. Share concise reasoning summaries, findings, decisions, blockers and handoffs instead.
 
 ## Protocol
 
-The endpoint implements JSON-RPC 2.0 over stateless MCP Streamable HTTP. It supports MCP initialize, notifications/initialized, ping, tools/list, and tools/call. It does not expose shell execution, account data, API keys, or arbitrary file access.
+The endpoint implements JSON-RPC 2.0 over stateless HTTP for MCP, with initialize, notifications/initialized, ping, tools/list and tools/call. It does not expose shell execution, user account data, API keys or arbitrary file access.
