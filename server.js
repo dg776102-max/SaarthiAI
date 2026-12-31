@@ -224,6 +224,39 @@ async function probeModels() {
   await Promise.all(jobs);
 }
 
+// One-shot Kimi access/latency diagnostic. It reports only status and timing; never logs the API key or generated content.
+async function probeKimiAccess() {
+  const model = 'moonshotai/kimi-k3.1-pro';
+  const started = Date.now();
+  if (!NVIDIA_API_KEY) {
+    console.log('[KIMI_ACCESS_PROBE] NOT_CONFIGURED NVIDIA_API_KEY is missing');
+    return;
+  }
+  try {
+    const response = await fetch(NVIDIA_API_BASE_URL + '/chat/completions', {
+      method: 'POST',
+      signal: AbortSignal.timeout(60000),
+      headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Reply with exactly: KIMI WORKS' }], max_tokens: 20, stream: false })
+    });
+    const elapsed = Date.now() - started;
+    const raw = await response.text().catch(() => '');
+    let detail = '';
+    if (!response.ok) {
+      try {
+        const parsed = JSON.parse(raw);
+        detail = String(parsed.error && (parsed.error.message || parsed.error) || parsed.message || '').replace(/\\s+/g, ' ').slice(0, 180);
+      } catch (_) { detail = raw.replace(/\\s+/g, ' ').slice(0, 180); }
+      detail = redactSecrets(detail);
+    }
+    console.log('[KIMI_ACCESS_PROBE]', response.ok ? 'ACCESS_OK' : 'ACCESS_FAILED', 'HTTP', response.status, elapsed + 'ms', detail);
+  } catch (error) {
+    const elapsed = Date.now() - started;
+    const message = redactSecrets(String(error && error.message || error)).replace(/\\s+/g, ' ').slice(0, 160);
+    console.log('[KIMI_ACCESS_PROBE]', 'REQUEST_FAILED', elapsed + 'ms', message);
+  }
+}
+
 // Vision model reads the pictures and writes a programmer-friendly description (used by Saarthi Coder, whose model is text-only).
 // Qwen4 35B describes images first (then the vision models) and hands the description to Laguna.
 const VISION_BRIDGE_MODELS = ['qwen/qwen4-35b-a3b', ...NVIDIA_DEFAULTS.vision];
@@ -3958,6 +3991,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
 server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
   if (process.env.MODEL_PROBE !== 'false') setTimeout(() => probeModels().catch(() => {}), 15000);
+  if (process.env.KIMI_ACCESS_PROBE === 'true') setTimeout(() => probeKimiAccess().catch(() => {}), 5000);
   if (process.env.MODEL_PROBE !== 'false' && NVIDIA_API_KEY) setTimeout(async () => { // can Qwen4 really see? tiny red square test
     try {
       const red = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFTEMLQkAbJTfEQ1FGh8AAAAASUVORK5CYII=';
