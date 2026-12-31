@@ -879,7 +879,7 @@ async function refreshAccount(){if(isGuest||!token)return;try{const data=await a
 async function loadChats(){if(isGuest){chats=[];return}try{const data=await api('/api/chats');chats=(data.chats||[]).map(c=>({id:c.id,title:c.title||'New chat',updatedAt:Number(c.updatedAt)||0,pinned:!!c.pinned,saved:true,msgs:(c.messages||[]).map(m=>({role:m.role,text:m.content||'',model:m.role==='assistant'?(m.model==='Saarthi Imagine 2.1'?'Saarthi':(m.model||'Saarthi AI')):undefined,elapsedMs:m.elapsedMs||null,files:m.files,images:m.images,work:m.work,at:Number(m.at)||null,feedback:m.feedback||null,task:m.task||null}))}));chats.sort((a,b)=>(Number(b.updatedAt)||0)-(Number(a.updatedAt)||0));if(chats.length){cur=chats[0];render()}else{cur=null}}catch(e){if(!/turned off/i.test(e.message))console.error(e)}}
 function updateLimit(){
  const lim=$('lim');if(!lim)return;
- if(isGuest){lim.textContent='Guest · temporary chats';lim.title='Guest chats are temporary; the daily message cap protects shared AI usage.';return}
+ if(isGuest){lim.textContent='Guest · temporary chats';lim.style.whiteSpace='nowrap';lim.title='Guest chats are temporary; the daily message cap protects shared AI usage.';return}
  /* daily points only show when the server has DAILY_POINTS_ENABLED=true */
  if(user&&Number(user.pointsTotal)>0){
   const total=Number(user.pointsTotal),remaining=Math.max(0,Math.min(total,Number(user.pointsRemaining??total)));
@@ -1205,7 +1205,8 @@ let runHadReply=false;
 function setRunStat(state){const el=$('runstat');if(!el)return;if(!state){el.classList.remove('on');el.dataset.s='';return}el.dataset.s=state;el.querySelector('.rstext').textContent=state==='working'?'Working':state==='done'?'Task completed':'Needs your answer';el.classList.add('on')}
 const _ssm=setSendMode;
 setSendMode=function(g){_ssm(g);const b=$('send');if(b)b.classList.toggle('stopmode',!!g);
- if(g){runHadReply=true;setRunStat('working');document.querySelectorAll('.fups').forEach(x=>x.remove())}
+ if(g){runHadReply=true;window.__runFailed=false;setRunStat('working');document.querySelectorAll('.fups').forEach(x=>x.remove())}
+ else if(runHadReply&&window.__runFailed)setRunStat('');
  else if(runHadReply){const la=cur&&[...cur.msgs].reverse().find(m=>m.role==='assistant');const asks=!!(la&&/```saarthi-question/i.test(la.text||''));setRunStat(asks?'input':'done');if(la&&!asks)showFollowUps(la)}};
 async function showFollowUps(m){
  try{
@@ -1631,7 +1632,7 @@ async function send(){
   if(speakNextReply){speakNextReply=false;const spoken=assistantMessage.text.replace(/```[\s\S]*?```/g,'').replace(/[#*_>`]/g,' ').replace(/\s+/g,' ').trim().slice(0,liveOn?700:5000);try{if(liveOn)$('cameraStatus').textContent='Saarthi: '+spoken.slice(0,220);if(window.__saarthiBrowserSpeak)await window.__saarthiBrowserSpeak(spoken);else if(window.speechSynthesis&&spoken){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(spoken);u.lang=/[\u0900-\u097F]/.test(spoken)?'hi-IN':(/[\u0A00-\u0A7F]/.test(spoken)?'pa-IN':(navigator.language||'en-IN'));speechSynthesis.speak(u)}}catch(e){console.warn('Spoken reply failed:',e.message)}if(liveOn)liveListen()}
   if(!isGuest&&settings.saveHistory){await persistChat()}
  }catch(e){
-  const stopped=Boolean(e&&e.name==='AbortError');
+  const stopped=Boolean(e&&e.name==='AbortError');window.__runFailed=true;
   const networkFailure=!stopped&&/failed to fetch|networkerror|load failed|connection reset|connection was lost/i.test(String(e&&e.message||''));const failureText=networkFailure?'The connection to Saarthi was interrupted. Check your internet connection and try again; the server may still be processing the request.':('Saarthi could not complete the request. '+(e.message||'Check that the server and AI provider are configured.'));assistantMessage.text=responseText?(networkFailure?responseText+'\n\n'+failureText:responseText):(stopped?'(Stopped before Saarthi answered.)':failureText);box.dataset.copyText=assistantMessage.text;renderClarifications(body,assistantMessage.text,{streaming:true});finishBubble(box);assistantMessage.elapsedMs=performance.now()-started;if(elapsed)elapsed.textContent=(stopped?'Stopped after ':'Failed after ')+(assistantMessage.elapsedMs/1000).toFixed(1)+'s';if(panel){panel.finish(true);assistantMessage.task=panel.snapshot()}
   if(stopped&&responseText&&!isGuest&&settings.saveHistory)persistChat();
  }finally{clearInterval(timer);busy=false;activeCtrl=null;setSendMode(false);$('model').disabled=false;updateComposerModelHint();scroll();if(matchMedia('(pointer:fine)').matches)q.focus()}
