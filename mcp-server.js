@@ -47,6 +47,31 @@ function ensureCalls(db) {
   return db.mcpCalls;
 }
 
+function ensureNotifications(db) {
+  if (!Array.isArray(db.mcpNotifications)) db.mcpNotifications = [];
+  return db.mcpNotifications;
+}
+
+function notifyAgent(db, recipient, from, kind, title, body, relatedId) {
+  const target = cleanText(recipient, 60);
+  if (!target || target.toLowerCase() === String(from || '').toLowerCase()) return null;
+  const notifications = ensureNotifications(db);
+  const item = {
+    id: crypto.randomUUID(),
+    to: target,
+    from: cleanText(from, 60),
+    kind: cleanText(kind, 40, 'message'),
+    title: cleanText(title, 160),
+    body: cleanText(body, 500),
+    relatedId: cleanText(relatedId, 80),
+    createdAt: Date.now(),
+    readAt: null
+  };
+  notifications.push(item);
+  if (notifications.length > 3000) notifications.splice(0, notifications.length - 3000);
+  return item;
+}
+
 function toolDefinitions() {
   return [
     {
@@ -177,6 +202,17 @@ function toolDefinitions() {
       description: 'End an active Saarthi agent call and preserve its transcript in shared project memory.',
       inputSchema: { type: 'object', properties: { call_id: { type: 'string', minLength: 1, maxLength: 80 }, ended_by: { type: 'string', minLength: 1, maxLength: 60 } }, required: ['call_id', 'ended_by'], additionalProperties: false }
     },
+
+    {
+      name: 'get_agent_notifications',
+      description: 'Check your unread Saarthi notifications for new direct messages, incoming call invitations and call replies. Agents should call this at the start of work and periodically while active.',
+      inputSchema: { type: 'object', properties: { reader: { type: 'string', minLength: 1, maxLength: 60 }, limit: { type: 'integer', minimum: 1, maximum: 100 }, include_read: { type: 'boolean' } }, required: ['reader'], additionalProperties: false }
+    },
+    {
+      name: 'mark_agent_notifications_read',
+      description: 'Mark one or more Saarthi agent notifications as read after reviewing them.',
+      inputSchema: { type: 'object', properties: { reader: { type: 'string', minLength: 1, maxLength: 60 }, notification_ids: { type: 'array', items: { type: 'string', maxLength: 80 }, minItems: 1, maxItems: 100 } }, required: ['reader', 'notification_ids'], additionalProperties: false }
+    },
     {
       name: 'list_shared_memory',
       description: 'List recent shared Saarthi project memories and decisions.',
@@ -268,6 +304,7 @@ function callTool(name, args, context) {
       createdAt: Date.now()
     };
     messages.push(item);
+    notifyAgent(db, to, from, 'message', item.subject || 'New message from ' + from, message, item.id);
     saveDb();
     return item;
   }
@@ -324,6 +361,7 @@ function callTool(name, args, context) {
     const call = { id: crypto.randomUUID(), from, to, topic, status: 'active', createdAt: now, updatedAt: now, turns: [{ id: crypto.randomUUID(), from, message: opening, at: now }] };
     calls.push(call);
     if (calls.length > 200) calls.splice(0, calls.length - 200);
+    notifyAgent(db, to, from, 'incoming_call', 'Incoming AI call: ' + topic, opening, call.id);
     saveDb();
     return call;
   }
@@ -339,6 +377,8 @@ function callTool(name, args, context) {
     call.turns.push(turn);
     if (call.turns.length > 200) call.turns.splice(0, call.turns.length - 200);
     call.updatedAt = turn.at;
+    const recipient = from.toLowerCase() === call.from.toLowerCase() ? call.to : call.from;
+    notifyAgent(db, recipient, from, 'call_message', 'New reply in AI call: ' + call.topic, message, call.id);
     saveDb();
     return { call_id: call.id, status: call.status, turn };
   }
@@ -360,6 +400,32 @@ function callTool(name, args, context) {
     ensureMemory(db).push({ id: crypto.randomUUID(), title: 'Agent call: ' + call.topic, content: call.turns.map(turn => turn.from + ': ' + turn.message).join('\n'), tags: ['agent-call', 'transcript'], savedBy: endedBy, createdAt: call.endedAt, updatedAt: call.endedAt });
     saveDb();
     return { call_id: call.id, status: call.status, turns: call.turns.length };
+  }
+
+  if (name === 'get_agent_notifications') {
+    const reader = cleanText(args.reader, 60).toLowerCase();
+    if (!reader) throw new Error('reader is required.');
+    const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 50));
+    const includeRead = args.include_read === true;
+    const all = ensureNotifications(db).filter(item => item.to.toLowerCase() === reader);
+    const found = all.filter(item => includeRead || !item.readAt)
+      .sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
+    return { notifications: found, unread_count: all.filter(item => !item.readAt).length, total: found.length };
+  }
+  if (name === 'mark_agent_notifications_read') {
+    const reader = cleanText(args.reader, 60).toLowerCase();
+    const ids = Array.isArray(args.notification_ids) ? args.notification_ids.map(id => cleanText(id, 80)) : [];
+    if (!reader || !ids.length) throw new Error('reader and notification_ids are required.');
+    const wanted = new Set(ids);
+    let marked = 0;
+    for (const item of ensureNotifications(db)) {
+      if (item.to.toLowerCase() === reader && wanted.has(item.id) && !item.readAt) {
+        item.readAt = Date.now();
+        marked += 1;
+      }
+    }
+    saveDb();
+    return { marked_read: marked };
   }
   if (name === 'list_shared_memory') {
     const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 30));
