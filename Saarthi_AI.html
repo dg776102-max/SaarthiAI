@@ -1698,7 +1698,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted&&isGuest)location.reload()
   send.parentNode.insertBefore(mic,send);
   let rec=null,stream=null,recorder=null,chunks=[],base='',autoSend=false,heard='',busy=false;
   const langCode=()=>{try{if(typeof settings!=='undefined'&&settings.language&&settings.language!=='auto')return settings.language}catch(_){}return 'en-IN'};
-  const setBusy=on=>{busy=on;mic.disabled=on;mic.classList.toggle('on',on);mic.title=on?'Recording or processing voice…':'Speak instead of typing'};
+  const setBusy=on=>{busy=on;mic.disabled=on;mic.classList.toggle('on',on);if(!on)mic.title='Speak instead of typing'};
   const submitHeard=()=>{if(!heard.trim())return;autoSend=false;window.__saarthiBrowserVoiceReply=true;speakNextReply=true;send.click()};
   const releaseStream=()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}};
   const transcribeBlob=async(blob,mime)=>{
@@ -1721,7 +1721,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted&&isGuest)location.reload()
    recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
    recorder.onerror=()=>{releaseStream();recorder=null;setBusy(false);flashTray('Microphone recording failed. Check browser microphone permission and try again.')};
    recorder.onstop=async()=>{const blob=new Blob(chunks,{type:recorder&&recorder.mimeType||mime||'audio/webm'});const actualMime=blob.type||mime||'audio/webm';recorder=null;chunks=[];releaseStream();try{await transcribeBlob(blob,actualMime)}catch(e){flashTray(e.message||'Could not transcribe that recording.')}finally{setBusy(false)}};
-   recorder.start();setBusy(true);mic.title='Tap again to finish recording and send';
+   recorder.start();busy=false;mic.disabled=false;mic.classList.add('on');mic.title='Tap again to finish recording and send';
   };
   const startNative=()=>{
    heard='';autoSend=true;base=q.value&&!/\\s$/.test(q.value)?q.value+' ':q.value;rec=new SR();rec.lang=langCode();rec.interimResults=true;rec.continuous=false;
