@@ -3999,6 +3999,8 @@ server.listen(PORT, () => {
       const t = await r.text(); console.log('[VISION_PROBE] qwen4 HTTP ' + r.status + ' ' + t.replace(/\s+/g, ' ').slice(0, 200));
     } catch (e) { console.log('[VISION_PROBE] qwen4 ' + String(e.message).slice(0, 80)); }
   }, 25000);
+  if (process.env.MODEL_SPEED_TEST && NVIDIA_API_KEY) setTimeout(() => require('./speedtest').speedTest({ url: NVIDIA_API_BASE_URL, key: NVIDIA_API_KEY,
+    models: process.env.MODEL_SPEED_TEST.split(',').map(x => x.trim()).filter(Boolean).slice(0, 4), log: m => console.log(m) }).catch(() => {}), 60000);
   if (process.env.MODEL_BENCH === 'true' && NVIDIA_API_KEY) setTimeout(async () => {
     const bench = require('./bench');
     const log = x => console.log(redactSecrets(x));
