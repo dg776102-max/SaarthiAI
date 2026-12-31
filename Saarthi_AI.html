@@ -3113,20 +3113,53 @@ let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame((
 .plg-post span{min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .plg-post small{display:block;opacity:.65}
 @media(prefers-reduced-motion:reduce){.plg-fan .plg-logo,.plg-card{animation:none}}
+/* Chat composer alignment: keep the add control optically centered and immune to inherited button line-height. */
+.bar .plus{appearance:none;-webkit-appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;min-height:36px;min-width:36px;margin:0;padding:0;line-height:0;vertical-align:middle;align-self:center;position:relative;top:0;transform:none}
+.bar .plus svg{display:block;width:18px;height:18px;flex:none;margin:0}
+.barrow{min-height:40px;align-items:center}
+.barleft{display:flex;align-items:center;min-height:40px;gap:8px}
+#plg .vw{width:min(1040px,100%);margin:0 auto;padding:22px 22px 48px}
+#plg .vh{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:8px 0 14px;background:var(--bg,#f6f9fe)}
+#plg .vh>b{font-size:22px;font-weight:650}
+.plg-tabs{display:flex;gap:5px;padding:4px;border:1px solid var(--bd);border-radius:12px;background:var(--side);width:max-content;max-width:100%;margin:0 auto 18px}
+.plg-tabs button{border:0;background:transparent;border-radius:9px;padding:8px 15px;color:var(--mu);font-size:13px}
+.plg-tabs button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px #0002}
+.plg-author{display:block!important;font-size:12px!important;color:var(--mu);font-weight:400;margin-top:2px}
+.plg-card .top>div{min-width:0}
+.plg-card .top b{line-height:1.3}
+.plg-card .plg-extra{font-size:13px;overflow-wrap:anywhere}
+.plg-card .plg-extra textarea{width:100%;min-height:72px;border:1px solid var(--bd);border-radius:10px;padding:9px;background:var(--bg);color:var(--tx);font:inherit}
+.plg-build{max-width:720px;margin:12px auto;background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:18px}
+.plg-build h3{margin:0 0 5px;font-size:18px;font-weight:600}
+.plg-build>p{font-size:13px;color:var(--mu);margin:0 0 14px}
+.plg-build form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.plg-build label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mu)}
+.plg-build label.full{grid-column:1/-1}
+.plg-build input:not([type=checkbox]):not([type=file]),.plg-build textarea{width:100%;border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--bg);color:var(--tx);font:inherit;font-size:14px;min-width:0}
+.plg-build textarea{min-height:76px;resize:vertical}
+.plg-build input[type=file]{font-size:13px;max-width:100%}
+.plg-build .publish-check{display:flex;align-items:center;flex-direction:row;gap:8px}
+.plg-build .publish-check input{accent-color:var(--ac)}
+.plg-build .build-actions{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.plg-build .build-actions button{border:1px solid var(--bd);background:var(--side);border-radius:10px;padding:9px 14px}
+.plg-build .build-actions .pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.plg-build .build-note{grid-column:1/-1;min-height:18px;font-size:12px;color:var(--mu)}
+@media(max-width:620px){#plg .vw{padding:12px 12px 36px}.plg-tabs{width:100%;justify-content:center}.plg-tabs button{flex:1;padding:8px 6px;font-size:12px}.plg-build{padding:14px}.plg-build form{grid-template-columns:1fr}.plg-build label.full,.plg-build .build-actions,.plg-build .build-note{grid-column:1}}
+
 </style>
 <script id="plgjs">
-// Plugins: their own tab. Keys are saved on the server, encrypted; the page only ever sees names and results.
 (()=>{
+'use strict';
 const E=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
 const btn=(text,cls,fn)=>{const b=E('button',cls||'vb',text);b.type='button';b.onclick=fn;return b};
 const KINDS=[['','All'],['on','Connected'],['social','Social'],['email','Email'],['phone','Messages'],['post','Posts and alerts'],['developer','Developer'],['data','Data']];
-let root,list=[],signedIn=false,ready=true,kind='',find='';
+let root,list=[],custom=[],published=[],signedIn=false,ready=true,kind='',find='',view='discover';
 async function call(path,body){
  const h={'Content-Type':'application/json'};try{if(token)h.Authorization='Bearer '+token}catch(_){}
  const res=await fetch(path,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});
  const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||'That did not work. Try again.');return data;
 }
-function logo(p){const l=E('span','plg-logo',p.name[0]);if(p.id){const i=E('img');i.alt='';i.src='/plugin-icon/'+p.id;i.onerror=()=>i.remove();l.append(i)}return l}
+function logo(p){const l=E('span','plg-logo',(p.name||'?')[0]);if(p.id&&!p.custom){const i=E('img');i.alt='';i.src='/plugin-icon/'+p.id;i.onerror=()=>i.remove();l.append(i)}return l}
 function form(p,card,fields,label,submit){
  card.querySelector('.plg-extra').replaceChildren();card.querySelector('.vrow').hidden=true;
  const f=E('form'),note=E('p'),inputs={};note.setAttribute('role','status');
@@ -3137,9 +3170,8 @@ function form(p,card,fields,label,submit){
 }
 function connect(p,card){
  if(!signedIn){if(window.__signIn)window.__signIn(false);return}
- // Google and GitHub are authorised on their own sites, so no keys are typed here.
  if(p.oauth){call('/api/workspace/plugins/oauth/'+p.oauthProvider+'/start',{}).then(r=>location.href=r.url).catch(e=>card.querySelector('.plg-extra').textContent=e.message);return}
- form(p,card,p.fields,'Connect',async values=>{await call('/api/workspace/plugins',{id:p.id,values});await load()});
+ form(p,card,p.fields,'Connect',async values=>{await call('/api/workspace/plugins',{id:p.id,values});await load();return 'Connected.'});
  const a=E('a','','Where to find these');a.href=p.link;a.target='_blank';a.rel='noopener';card.querySelector('.plg-extra').append(a);
 }
 function compose(p,card){
@@ -3163,40 +3195,73 @@ function compose(p,card){
 }
 async function open(p,card){
  const box=card.querySelector('.plg-extra');box.replaceChildren(E('p','','Loading…'));
- try{
-  const d=await call('/api/workspace/plugins/read',{id:p.id}),stats=E('div','plg-stats');
-  d.stats.forEach(s=>{const x=E('div','',s.label);x.prepend(E('strong','',s.value));stats.append(x)});
-  box.replaceChildren(E('b','',d.title),stats);
+ try{const d=await call('/api/workspace/plugins/read',{id:p.id}),stats=E('div','plg-stats');d.stats.forEach(s=>{const x=E('div','',s.label);x.prepend(E('strong','',s.value));stats.append(x)});box.replaceChildren(E('b','',d.title),stats);
   d.items.forEach(it=>{const a=E(it.url?'a':'div','plg-post');if(it.url){a.href=it.url;a.target='_blank';a.rel='noopener'}if(it.image){const i=E('img');i.src=it.image;i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();a.append(i)}const t=E('span','',it.title);t.append(E('small','',it.meta));a.append(t);box.append(a)});
  }catch(e){box.replaceChildren(E('p','',e.message))}
 }
 function card(p,n){
  const c=E('div','plg-card');c.style.animationDelay=Math.min(n,10)*35+'ms';
- const top=E('div','top'),name=E('div');name.append(E('b','',p.name));if(p.connected)name.append(E('span','plg-on','Connected'));top.append(logo(p),name);
+ const top=E('div','top'),name=E('div');name.append(E('b','',p.name));name.append(E('small','plg-author','By '+(p.author||'Saarthi AI')));if(p.connected)name.append(E('span','plg-on','Connected'));top.append(logo(p),name);
  const row=E('div','vrow');
  if(!p.connected)row.append(btn(signedIn?'Connect':'Log in to connect','vb pri',()=>connect(p,c)));
  else{if(p.reads)row.append(btn('Open','vb pri',()=>open(p,c)));if(p.sends)row.append(btn(p.id==='instagram'?'Publish':'Send',p.reads?'vb':'vb pri',()=>compose(p,c)));
   row.append(btn('Disconnect','vb',async ev=>{const b=ev.currentTarget;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to disconnect';return}try{await call('/api/workspace/plugins/remove',{id:p.id});await load()}catch(e){c.querySelector('.plg-extra').textContent=e.message}}))}
- c.append(top,E('p','',p.about),row,E('div','plg-extra'));return c;
+ c.append(top,E('p','',p.about||p.description||''),row,E('div','plg-extra'));return c;
+}
+function customCard(p,owned,n){
+ const c=E('div','plg-card');c.style.animationDelay=Math.min(n,10)*35+'ms';
+ const top=E('div','top'),name=E('div');name.append(E('b','',p.name),E('small','plg-author','By '+(p.author||'Unknown author')));if(owned)name.append(E('span','plg-on','Your plugin'));top.append(logo(p),name);
+ const row=E('div','vrow');
+ if(owned){
+  row.append(btn('Run connector','vb pri',()=>{const box=c.querySelector('.plg-extra');box.replaceChildren();const f=E('form'),ta=E('textarea'),note=E('p','statusline');ta.placeholder='Message or JSON payload to send';ta.required=true;const go=btn('Run','vb pri',async()=>{if(!ta.value.trim())return;go.disabled=true;note.textContent='Sending…';try{const d=await call('/api/workspace/plugins/custom/run',{id:p.id,message:ta.value});note.textContent=d.result||'Completed.'}catch(e){note.textContent=e.message}go.disabled=false});f.onsubmit=e=>e.preventDefault();f.append(ta,go,note);box.append(f);ta.focus()}));
+  row.append(btn('Remove','vb',async()=>{if(!confirm('Remove this plugin from your account?'))return;try{await call('/api/workspace/plugins/custom/remove',{id:p.id});await load()}catch(e){c.querySelector('.plg-extra').textContent=e.message}}));
+ }else{
+  row.append(btn(signedIn?'Add to your plugins':'Log in to add','vb pri',()=>{if(!signedIn){window.__signIn&&window.__signIn(false);return}form(p,c,[{name:'token',label:'API token (optional)',hidden:true,optional:true}],'Add plugin',async(v)=>{await call('/api/workspace/plugins/custom/save',{manifest:p,token:v.token,publish:false});await load();return 'Added to Your plugins.'})}));
+ }
+ c.append(top,E('p','',p.description||''),row,E('div','plg-extra'));return c;
+}
+function buildForm(){
+ const panel=E('section','plg-build');panel.innerHTML='<h3>Build a plugin</h3><p>Create a connector with a website URL and HTTPS API endpoint, or import a JSON manifest. Saarthi accepts declarative manifests only; uploaded JavaScript is never executed.</p>';
+ const f=E('form');const defs=[
+  ['id','Plugin ID','my-service','text'],['name','Plugin name','My Service','text'],['author','Author name','Your name','text'],['websiteUrl','Website URL','https://example.com','url'],['endpointUrl','HTTPS API endpoint','https://api.example.com/webhook','url']
+ ];
+ const fields={};
+ defs.forEach(([key,label,placeholder,type])=>{const l=E('label',key==='endpointUrl'?'full':'',label),i=E('input');i.name=key;i.type=type;i.placeholder=placeholder;i.required=true;fields[key]=i;l.append(i);f.append(l)});
+ const desc=E('label','full','Description'),d=E('textarea');d.name='description';d.maxLength=240;d.required=true;d.placeholder='What does this plugin do?';fields.description=d;desc.append(d);f.append(desc);
+ const tokenLabel=E('label','full','API token (optional; encrypted on the server)'),secret=E('input');secret.type='password';secret.autocomplete='new-password';secret.placeholder='Bearer token';fields.token=secret;tokenLabel.append(secret);f.append(tokenLabel);
+ const upload=E('label','full','Import plugin manifest (.json)'),file=E('input');file.type='file';file.accept='.json,application/json';upload.append(file);f.append(upload);
+ const pub=E('label','publish-check full'),check=E('input');check.type='checkbox';pub.append(check,E('span','','Publish to the Saarthi plugin directory'));f.append(pub);
+ const actions=E('div','build-actions'),save=btn('Save plugin','pri',()=>{});save.type='submit';actions.append(save);f.append(actions);const note=E('p','build-note');note.setAttribute('role','status');f.append(note);
+ file.onchange=()=>{const selected=file.files&&file.files[0];if(!selected)return;if(selected.size>32768){note.textContent='Manifest files must be 32 KB or smaller.';return}const reader=new FileReader();reader.onload=()=>{try{const m=JSON.parse(String(reader.result));for(const k of ['id','name','author','websiteUrl','endpointUrl','description'])if(m[k]!==undefined&&fields[k])fields[k].value=m[k];note.textContent='Manifest imported. Add your optional API token and save.'}catch(_){note.textContent='That file is not valid JSON.'}};reader.readAsText(selected)};
+ f.onsubmit=async e=>{e.preventDefault();if(!signedIn){window.__signIn&&window.__signIn(false);return}save.disabled=true;note.textContent='Saving…';const manifest={};for(const k of ['id','name','author','websiteUrl','endpointUrl','description'])manifest[k]=fields[k].value.trim();manifest.method='POST';try{const r=await call('/api/workspace/plugins/custom/save',{manifest,token:secret.value,publish:check.checked});note.textContent=r.published?'Saved and published to the directory.':'Saved to Your plugins.';await load();view='your';paint()}catch(err){note.textContent=err.message}save.disabled=false};
+ panel.append(f);return panel;
 }
 function paint(){
- const term=find.toLowerCase(),shown=list.filter(p=>(!kind||(kind==='on'?p.connected:p.kind===kind))&&(p.name+' '+p.about).toLowerCase().includes(term)).sort((a,b)=>b.connected-a.connected);
- root.querySelector('.plg-grid').replaceChildren(...shown.map(card));
- root.querySelector('#plg-note').textContent=!ready?'Connecting is not set up on this server yet.':shown.length?'':kind==='on'?'Nothing is connected yet. Pick a plugin under All.':'No plugin matches that search.';
+ const term=find.toLowerCase();const grid=root.querySelector('.plg-grid'),note=root.querySelector('#plg-note');grid.replaceChildren();
+ if(view==='build'){root.querySelector('.plg-tools').replaceChildren();grid.replaceWith(buildForm());note.textContent=signedIn?'':'Sign in to create and publish plugins.'}
+ else{
+  if(!grid.isConnected){const build=root.querySelector('.plg-build');if(build)build.remove();root.querySelector('.plg-tools').append(grid)}
+  const items=view==='your'?custom.map(p=>({p,own:true})):list.filter(p=>(!kind||(kind==='on'?p.connected:p.kind===kind))&&(p.name+' '+p.about+' '+(p.author||'')).toLowerCase().includes(term)).map(p=>({p,own:false})).concat(published.filter(p=>(p.name+' '+p.description+' '+p.author).toLowerCase().includes(term)).map(p=>({p,own:false})));
+  if(view==='your')grid.replaceChildren(...items.map((x,i)=>customCard(x.p,true,i)));
+  else grid.replaceChildren(...items.map((x,i)=>x.p.custom?customCard(x.p,false,i):card(x.p,i)));
+  note.textContent=!ready?'Plugin storage is not configured. Add PLUGIN_SECRET_KEY in Render.':items.length?'':view==='your'?'No plugins yet. Build one or add a published plugin.':'No plugin matches that search.';
+ }
+ root.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
  root.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===kind));
 }
 async function load(){
  const note=root.querySelector('#plg-note');
- try{const d=await call('/api/workspace/plugins');list=d.plugins;ready=d.ready;signedIn=d.signedIn!==false;
+ try{const d=await call('/api/workspace/plugins');list=d.plugins||[];custom=d.customPlugins||[];published=d.publishedPlugins||[];ready=d.ready;signedIn=d.signedIn!==false;
   const fan=root.querySelector('.plg-fan');if(!fan.childElementCount)['youtube','instagram','tiktok','whatsapp','slack','notion'].forEach((id,i)=>{const p=list.find(x=>x.id===id);if(p){const l=logo(p);l.style.setProperty('--i',i);fan.append(l)}});
   paint()}catch(e){note.textContent=e.message}
 }
 function build(){
  root=E('div','hide');root.id='plg';root.setAttribute('role','dialog');root.setAttribute('aria-label','Plugins');
- root.innerHTML='<div class="vw"><div class="vh"><b>Plugins</b><button type="button" class="vb ico" data-x aria-label="Close plugins">✕</button></div><div class="plg-hero"><div class="plg-fan"></div><h2>Connect the apps you use</h2><p>Your keys are stored encrypted, never shown again and never sent to the AI.</p></div><div class="vrow"><input type="search" class="vx-in" placeholder="Search plugins" aria-label="Search plugins" style="flex:1 1 100%"></div><div class="vrow" data-kinds></div><p class="vnote" id="plg-note" role="status">Loading…</p><div class="plg-grid"></div></div>';
+ root.innerHTML='<div class="vw"><div class="vh"><b>Plugins &amp; connectors</b><button type="button" class="vb ico" data-x aria-label="Close plugins">✕</button></div><div class="plg-hero"><div class="plg-fan"></div><h2>Connect your tools</h2><p>Discover integrations, connect your own services, or publish a plugin for the Saarthi community.</p></div><div class="plg-tabs" role="tablist"><button type="button" data-view="discover" class="on">Discover</button><button type="button" data-view="your">Your plugins</button><button type="button" data-view="build">Build a plugin</button></div><div class="plg-tools"><div class="vrow"><input type="search" class="vx-in" placeholder="Search plugins" aria-label="Search plugins" style="flex:1 1 100%"></div><div class="vrow" data-kinds></div><p class="vnote" id="plg-note" role="status">Loading…</p><div class="plg-grid"></div></div></div>';
  document.body.appendChild(root);
  KINDS.forEach(([k,t])=>{const b=btn(t,'vb',()=>{kind=k;paint()});b.dataset.k=k;root.querySelector('[data-kinds]').append(b)});
- root.querySelector('input').oninput=e=>{find=e.target.value;paint()};
+ root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;paint()});
+ root.querySelector('input[type=search]').oninput=e=>{find=e.target.value;paint()};
  root.querySelector('[data-x]').onclick=()=>root.classList.add('hide');
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root)root.classList.add('hide')});
