@@ -17,6 +17,7 @@ const nvidiaImage = require('./nvidia-image');
 const imageFetch = require('./image-fetch');
 const coding = require('./coding');
 const audit = require('./audit');
+const mcpServer = require('./mcp-server');
 const tagent = require('./terminal-agent');
 const qwenComfy = require('./qwen-comfy');
 const svgmaker = require('./svgmaker'); // AI-written SVG pictures (sanitised)
@@ -2700,6 +2701,10 @@ const server = http.createServer(async (req, res) => {
   try {
     body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' ? 6 * 1024 * 1024 : url.pathname === '/api/workspace/send' ? MAX_UPLOAD_BYTES : MAX_BODY_BYTES);
     const route = `${req.method} ${url.pathname}`;
+    if (url.pathname === '/mcp') {
+      if (rateLimited(`mcp:${clientIp(req)}`, 120, 60000)) return json(res, 429, { error: 'MCP request limit reached. Please wait a moment.' });
+      return await mcpServer.handle(req, res, body, { db, saveDb });
+    }
     if (route === 'GET /api/oauth/google/callback') {
       const state = String(url.searchParams.get('state') || '');
       const pending = githubOAuthStates.get(state);
