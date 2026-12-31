@@ -645,17 +645,36 @@ const githubOAuthStates = new Map();
 const WORKSPACE_TABS = ['faqs', 'bookings', 'reminders', 'leads', 'handoffs', 'quotes', 'orders', 'invoices', 'campaigns', 'reviews'];
 // The workspace assistant. It sees the workspace records and the names of connected plugins, never their keys.
 async function askWorkspaceAi(system, question) {
-  if (!NVIDIA_API_KEY) throw new Error('no model');
-  for (const model of ['nvidia/nemotron-3.5-lightning-30b-a3b', 'qwen/qwen4-35b-a3b', 'poolside/laguna-xs-2.1']) {
+  const candidates = [];
+  // Google AI Studio is configured for Saarthi and remains available when free NVIDIA models change.
+  if (GEMINI_API_KEY) {
+    for (const model of GEMINI_CODER_MODELS.length ? GEMINI_CODER_MODELS : ['gemini-3.5-flash-lite']) {
+      candidates.push({ base: GEMINI_BASE_URL, key: GEMINI_API_KEY, model, google: true });
+    }
+  }
+  if (NVIDIA_API_KEY) {
+    for (const model of ['nvidia/nemotron-3.5-lightning-30b-a3b', 'qwen/qwen4-35b-a3b', 'poolside/laguna-xs-2.1']) {
+      candidates.push({ base: NVIDIA_API_BASE_URL, key: NVIDIA_API_KEY, model, google: false });
+    }
+  }
+  for (const candidate of candidates) {
     try {
-      const r = await fetch(NVIDIA_API_BASE_URL + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000),
-        headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, temperature: 0.2, max_tokens: 1800, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'system', content: system }, { role: 'user', content: question }] }) });
-      if (!r.ok) continue;
+      const messages = candidate.google
+        ? [{ role: 'user', content: system + '\n\n---\n\n' + question }]
+        : [{ role: 'system', content: system }, { role: 'user', content: question }];
+      const r = await fetch(candidate.base + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000),
+        headers: { Authorization: 'Bearer ' + candidate.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: candidate.model, temperature: 0.2, max_tokens: 1800, chat_template_kwargs: { enable_thinking: false }, messages }) });
+      if (!r.ok) {
+        console.warn('[WORKSPACE_AI]', candidate.model, 'HTTP', r.status);
+        continue;
+      }
       const j = await r.json();
-      const text = String(j.choices?.[0]?.message?.content || '').replace(/<(thought|think)>[\s\S]*?<\/\1>/g, '').trim();
-      if (text) return text;
-    } catch (_) {}
+      const answer = String(j.choices?.[0]?.message?.content || '').replace(/<(thought|think)>[\s\S]*?<\/\1>/g, '').trim();
+      if (answer) return answer;
+    } catch (err) {
+      console.warn('[WORKSPACE_AI]', candidate.model, String(err && err.message || err).slice(0, 100));
+    }
   }
   throw new Error('no answer');
 }
