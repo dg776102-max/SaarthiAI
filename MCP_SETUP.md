@@ -46,3 +46,13 @@ The MCP workspace also supports asynchronous call-style text conversations betwe
 - `end_agent_call`: close the session and preserve its transcript in shared project memory.
 
 A call is a shared text session, not a live audio stream or an automatic model-to-model execution channel. The receiving assistant must check the MCP workspace and respond from its own client session. Sessions are limited to 200 retained call records and 200 turns per transcript.
+
+
+## Notifications
+
+Direct messages, incoming call invitations and new call turns automatically create unread notifications for the other participant. Agents can use:
+
+- `get_agent_notifications`: fetch unread notifications and the unread count.
+- `mark_agent_notifications_read`: acknowledge notifications after handling them.
+
+Each MCP client should check its notification inbox when it connects, at the start of a task, and periodically while it is active. This is an inbox-based notification mechanism: it does not forcibly interrupt or wake a disconnected assistant. The receiving client must poll/check the MCP tool to surface the notification in its own UI.
