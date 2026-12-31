@@ -3237,10 +3237,10 @@ function buildForm(){
  panel.append(f);return panel;
 }
 function paint(){
- const term=find.toLowerCase();const grid=root.querySelector('.plg-grid'),note=root.querySelector('#plg-note');grid.replaceChildren();
- if(view==='build'){root.querySelector('.plg-tools').replaceChildren();grid.replaceWith(buildForm());note.textContent=signedIn?'':'Sign in to create and publish plugins.'}
+ const term=find.toLowerCase(),grid=root.querySelector('.plg-grid'),note=root.querySelector('#plg-note'),builder=root.querySelector('#plg-builder');
+ grid.replaceChildren();builder.replaceChildren();
+ if(view==='build'){builder.append(buildForm());note.textContent=signedIn?'':'Sign in to create and publish plugins.'}
  else{
-  if(!grid.isConnected){const build=root.querySelector('.plg-build');if(build)build.remove();root.querySelector('.plg-tools').append(grid)}
   const items=view==='your'?custom.map(p=>({p,own:true})):list.filter(p=>(!kind||(kind==='on'?p.connected:p.kind===kind))&&(p.name+' '+p.about+' '+(p.author||'')).toLowerCase().includes(term)).map(p=>({p,own:false})).concat(published.filter(p=>(p.name+' '+p.description+' '+p.author).toLowerCase().includes(term)).map(p=>({p,own:false})));
   if(view==='your')grid.replaceChildren(...items.map((x,i)=>customCard(x.p,true,i)));
   else grid.replaceChildren(...items.map((x,i)=>x.p.custom?customCard(x.p,false,i):card(x.p,i)));
@@ -3257,7 +3257,7 @@ async function load(){
 }
 function build(){
  root=E('div','hide');root.id='plg';root.setAttribute('role','dialog');root.setAttribute('aria-label','Plugins');
- root.innerHTML='<div class="vw"><div class="vh"><b>Plugins &amp; connectors</b><button type="button" class="vb ico" data-x aria-label="Close plugins">✕</button></div><div class="plg-hero"><div class="plg-fan"></div><h2>Connect your tools</h2><p>Discover integrations, connect your own services, or publish a plugin for the Saarthi community.</p></div><div class="plg-tabs" role="tablist"><button type="button" data-view="discover" class="on">Discover</button><button type="button" data-view="your">Your plugins</button><button type="button" data-view="build">Build a plugin</button></div><div class="plg-tools"><div class="vrow"><input type="search" class="vx-in" placeholder="Search plugins" aria-label="Search plugins" style="flex:1 1 100%"></div><div class="vrow" data-kinds></div><p class="vnote" id="plg-note" role="status">Loading…</p><div class="plg-grid"></div></div></div>';
+ root.innerHTML='<div class="vw"><div class="vh"><b>Plugins &amp; connectors</b><button type="button" class="vb ico" data-x aria-label="Close plugins">✕</button></div><div class="plg-hero"><div class="plg-fan"></div><h2>Connect your tools</h2><p>Discover integrations, connect your own services, or publish a plugin for the Saarthi community.</p></div><div class="plg-tabs" role="tablist"><button type="button" data-view="discover" class="on">Discover</button><button type="button" data-view="your">Your plugins</button><button type="button" data-view="build">Build a plugin</button></div><div class="plg-tools"><div class="vrow"><input type="search" class="vx-in" placeholder="Search plugins" aria-label="Search plugins" style="flex:1 1 100%"></div><div class="vrow" data-kinds></div><p class="vnote" id="plg-note" role="status">Loading…</p><div class="plg-grid"></div><div id="plg-builder"></div></div></div>';
  document.body.appendChild(root);
  KINDS.forEach(([k,t])=>{const b=btn(t,'vb',()=>{kind=k;paint()});b.dataset.k=k;root.querySelector('[data-kinds]').append(b)});
  root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;paint()});
