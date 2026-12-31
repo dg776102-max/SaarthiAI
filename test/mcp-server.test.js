@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const mcp = require('../mcp-server');
 
 function context() {
-  return { db: {}, saves: 0, saveDb() { this.saves++; } };
+  let saves = 0;
+  return { db: {}, get saves() { return saves; }, saveDb() { saves++; } };
 }
 
 test('MCP initialize negotiates a supported protocol version', () => {
