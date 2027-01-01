@@ -3411,8 +3411,8 @@ function devicePane(){
   get.disabled=false;
  });
  const mobile=btn('Connect phone or tablet','plg-go',async()=>{
-  mobile.disabled=true;
-  try{const r=await call('/api/devices/pair',{});const url='/saarthi-mobile?code='+encodeURIComponent(r.code);window.open(url,'_blank','noopener');out.replaceChildren(E('p','','Pairing code: '+r.code),E('p','plg-small','Open Saarthi Connect on your phone or tablet. Confirm the account and device name there. This code expires in 10 minutes.'));}catch(e){out.replaceChildren(E('p','',e.message))}finally{mobile.disabled=false}
+  mobile.disabled=true;const tab=window.open('about:blank','_blank');
+  try{const r=await call('/api/devices/pair',{});const url='/saarthi-mobile?code='+encodeURIComponent(r.code);if(tab){tab.opener=null;tab.location=url}else window.location.href=url;out.replaceChildren(E('p','','Pairing code: '+r.code),E('p','plg-small','Open Saarthi Connect on your phone or tablet. Confirm the account and device name there. This code expires in 10 minutes.'));}catch(e){if(tab)tab.close();out.replaceChildren(E('p','',e.message))}finally{mobile.disabled=false}
  });
  box.append(get,mobile,out,E('p','plg-small','Phones and tablets use the Saarthi mobile companion. Available file, screen, camera and microphone features depend on the operating system and browser; each action requires approval on the device. Desktop Saarthi Connect remains available for terminal commands and deeper computer access.'));
  pane.replaceChildren(box);
