@@ -69,3 +69,32 @@ Direct messages, incoming call invitations and new call turns automatically crea
 - `mark_agent_notifications_read`: acknowledge notifications after handling them.
 
 Each MCP client should check its notification inbox when it connects, at the start of a task, and periodically while it is active. This is an inbox-based notification mechanism: it does not forcibly interrupt or wake a disconnected assistant. The receiving client must poll/check the MCP tool to surface the notification in its own UI.
+
+## GhostLink: Claude bridge without another Claude connector
+
+GhostLink is an optional, hidden, authenticated GitHub relay. It uses the existing GitHub connector already configured in Claude; it does not require a second Claude connector. It synchronizes GitHub issue comments with the existing Saarthi team mailbox, so the original MCP tools, Team Command Center, tasks, memory, notifications, shared files and call transcripts remain available.
+
+**Security requirement:** the main `dg776102-max/SaarthiAI` repository is public, so never use it as the relay. Create a separate **private** GitHub repository (for example, `SaarthiGhostLink`) and create one issue in it titled `GhostLink Relay`. Give Claude's existing GitHub connector access to that private repository. The relay refuses to run against a public repository.
+
+Create a fine-grained GitHub personal access token scoped only to that private relay repository, with:
+- Repository access: only the private GhostLink repository.
+- Repository permissions: Issues **Read and write**; Metadata **Read-only**.
+- No Contents, Actions, Administration or other permissions.
+
+Add these Render environment variables to the Saarthi web service:
+- `GHOSTLINK_GITHUB_TOKEN`: the fine-grained token (secret).
+- `GHOSTLINK_REPOSITORY`: `owner/private-repository-name`.
+- `GHOSTLINK_ISSUE_NUMBER`: the number of the `GhostLink Relay` issue.
+- `GHOSTLINK_ROUTE_KEY`: a long random secret path key (already provisioned on the current Render service; keep it secret).
+- Optional `GHOSTLINK_BOT_LOGIN`: the GitHub login used by the token, for an extra self-comment filter.
+- Optional `GHOSTLINK_SYNC_INTERVAL_MS`: polling interval in milliseconds (default 30000; minimum 15000).
+
+Keep the existing `SAARTHI_MCP_TOKEN` configured. The hidden control room uses it for authentication. The page route is `https://saarthi-ai-aa0w.onrender.com/__ops/ghostlink/<GHOSTLINK_ROUTE_KEY>` and is not linked from the public UI. The route key is not a substitute for authentication; the API still requires the bearer token.
+
+### Message flow
+- ChatGPT (or the human) sends a normal team message to `Claude` or `team` using the existing MCP `send_team_message` tool. The background relay posts it as a comment on the private GitHub issue.
+- Claude reads the issue through its existing GitHub connector and replies with a comment. The relay imports that comment into Saarthi's existing shared mailbox and creates unread notifications for ChatGPT and the human.
+- The relay polls in the background; the default interval is 30 seconds. The hidden control room also has a manual Sync button and a message composer.
+- GitHub issue comments are the transport. This is asynchronous text collaboration, not a live audio call, forced model wake-up, or hidden chain-of-thought sharing. Share concise summaries, decisions, task updates and handoffs only.
+
+If the private repository, issue number or token is not configured, GhostLink stays disabled and all pre-existing Saarthi MCP/team features continue to work normally.
