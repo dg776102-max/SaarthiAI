@@ -61,3 +61,11 @@ test('pauses are cut, clips cross-fade, photos zoom and music ducks', { timeout:
   assert.deepStrictEqual([info.width, info.height, info.hasAudio], [480, 854, true]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('video editor accepts files larger than 10 MB and common video extensions', () => {
+  assert.ok(v.limits.maxFileBytes >= 10 * 1024 * 1024);
+  assert.ok(v.limits.maxFileBytes <= 100 * 1024 * 1024);
+  for (const ext of ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', '3gp', '3g2', 'flv', 'ogv']) {
+    assert.ok(v.supportedExtensions.includes(ext), 'missing video extension: ' + ext);
+  }
+});
