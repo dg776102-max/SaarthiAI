@@ -3410,7 +3410,11 @@ function devicePane(){
   }catch(e){out.replaceChildren(E('p','',e.message))}
   get.disabled=false;
  });
- box.append(get,out,E('p','plg-small','iPhone and iPad do not let any app run commands, so they cannot be connected. Your Google Drive and Photos folders on a computer work like any other folder.'));
+ const mobile=btn('Connect phone or tablet','plg-go',async()=>{
+  mobile.disabled=true;
+  try{const r=await call('/api/devices/pair',{});const url='/saarthi-mobile?code='+encodeURIComponent(r.code);window.open(url,'_blank','noopener');out.replaceChildren(E('p','','Pairing code: '+r.code),E('p','plg-small','Open Saarthi Connect on your phone or tablet. Confirm the account and device name there. This code expires in 10 minutes.'));}catch(e){out.replaceChildren(E('p','',e.message))}finally{mobile.disabled=false}
+ });
+ box.append(get,mobile,out,E('p','plg-small','Phones and tablets use the Saarthi mobile companion. Available file, screen, camera and microphone features depend on the operating system and browser; each action requires approval on the device. Desktop Saarthi Connect remains available for terminal commands and deeper computer access.'));
  pane.replaceChildren(box);
 }
 function paint(){
