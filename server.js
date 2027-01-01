@@ -4050,7 +4050,8 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(req.method === 'HEAD' ? undefined : 'google-site-verification: google589b4e0af5a88a81.html');
     }
-    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/__ops/ghostlink-7f3c9d2a') {
+    const ghostlinkRouteKey = String(process.env.GHOSTLINK_ROUTE_KEY || '').trim();
+    if (ghostlinkRouteKey && (req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/__ops/ghostlink/' + ghostlinkRouteKey) {
       const ghostlinkPath = path.join(__dirname, 'ghostlink.html');
       if (!fs.existsSync(ghostlinkPath)) return json(res, 404, { error: 'GhostLink is not available.' });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Referrer-Policy': 'no-referrer' });
