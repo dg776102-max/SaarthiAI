@@ -10,8 +10,9 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const FONTS = path.join(__dirname, 'static', 'video-fonts');
-const EXT = { mp4: 'video', mov: 'video', webm: 'video', mkv: 'video', m4v: 'video', jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', mp3: 'audio', m4a: 'audio', wav: 'audio', ogg: 'audio', aac: 'audio' };
-const MAX_FILE = 80 * 1024 * 1024, MAX_USER = 200 * 1024 * 1024, MAX_FILES = 12, MAX_SECONDS = 90, KEEP = 60 * 60000;
+const EXT = { mp4: 'video', m4v: 'video', mov: 'video', webm: 'video', mkv: 'video', avi: 'video', mpg: 'video', mpeg: 'video', ts: 'video', mts: 'video', m2ts: 'video', '3gp': 'video', '3g2': 'video', flv: 'video', ogv: 'video', jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', mp3: 'audio', m4a: 'audio', wav: 'audio', ogg: 'audio', aac: 'audio' };
+// Keep below Render's request-size ceiling while leaving room for HTTP overhead.
+const MAX_FILE = 90 * 1024 * 1024, MAX_USER = 250 * 1024 * 1024, MAX_FILES = 12, MAX_SECONDS = 90, KEEP = 60 * 60000;
 const SIZES = { '16:9': [854, 480, 1280, 720], '9:16': [480, 854, 720, 1280], '1:1': [480, 480, 720, 720] };
 const LOOKS = {
   warm: 'colorbalance=rs=0.08:gs=0.02:bs=-0.08,eq=saturation=1.08',
@@ -225,46 +226,43 @@ function createVideoEditor({ ask, safeFetch, root = path.join(os.tmpdir(), 'saar
   }
   const mine = email => [...files.values()].filter(f => f.email === email);
 
-  // Streams one upload to disk, so a large video never sits in memory.
-  function receive(email, name, req) {
+  // Stream uploads to disk with backpressure; large videos never accumulate in RAM.
+  async function receive(email, name, req) {
     clean();
-    const safe = path.basename(String(name || 'clip.mp4')).replace(/[^\p{L}\p{N} ._-]/gu, '_').slice(-80);
+    const safe = path.basename(String(name || 'clip.mp4')).replace(/[^\\p{L}\\p{N} ._-]/gu, '_').slice(-80);
     const ext = path.extname(safe).slice(1).toLowerCase();
-    if (!EXT[ext]) return Promise.reject(new Error('Use a video, picture or audio file (mp4, mov, webm, jpg, png, mp3, m4a, wav).'));
+    if (!EXT[ext]) throw new Error('Use a supported video (MP4, MOV, WebM, MKV, AVI, 3GP), picture or audio file.');
     const old = mine(email);
     let used = old.reduce((a, f) => a + f.size, 0);
     if (old.length >= MAX_FILES) { old.sort((a, b) => a.at - b.at); used -= old[0].size; drop(files, old[0].id, old[0].path); }
+    const declared = Number(req.headers && req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > MAX_FILE) throw new Error('Each video or media file can be up to 90 MB.');
     fs.mkdirSync(root, { recursive: true });
     const id = crypto.randomBytes(12).toString('hex'), file = path.join(root, id + '.' + ext);
-    return new Promise((resolve, reject) => {
-      const stream = fs.createWriteStream(file);
-      let size = 0, failed = false;
-      const fail = message => { if (failed) return; failed = true; stream.destroy(); fs.rm(file, { force: true }, () => {}); reject(new Error(message)); };
-      req.on('data', chunk => {
-        if (failed) return;
+    let size = 0;
+    const { Transform } = require('stream');
+    const { pipeline } = require('stream/promises');
+    const limit = new Transform({
+      transform(chunk, encoding, callback) {
         size += chunk.length;
-        if (size > MAX_FILE) return fail('Each file can be up to 80 MB.');
-        if (used + size > MAX_USER) return fail('Your uploads are full. Try again in an hour.');
-        stream.write(chunk);
-      });
-      req.on('aborted', () => fail('The upload stopped.'));
-      req.on('error', () => fail('The upload stopped.'));
-      req.on('end', () => {
-        if (failed) return;
-        stream.end(async () => {
-          try {
-            const info = await probe(file);
-            const kind = EXT[ext];
-            if (!size || (kind === 'audio' ? !info.hasAudio : !info.hasVideo)) return fail('That file could not be read.');
-            const record = { id, email, name: safe, kind, path: file, size, at: Date.now(), ...info };
-            files.set(id, record);
-            resolve({ id, name: safe, kind, duration: info.duration });
-          } catch (e) { fail(e.message); }
-        });
-      });
+        if (size > MAX_FILE) return callback(new Error('Each video or media file can be up to 90 MB.'));
+        if (used + size > MAX_USER) return callback(new Error('Your uploads are full. Remove an older upload or try again later.'));
+        callback(null, chunk);
+      }
     });
+    try {
+      await pipeline(req, limit, fs.createWriteStream(file));
+      const info = await probe(file);
+      const kind = EXT[ext];
+      if (!size || (kind === 'audio' ? !info.hasAudio : !info.hasVideo)) throw new Error('That file is not a readable video, picture or audio file.');
+      const record = { id, email, name: safe, kind, path: file, size, at: Date.now(), ...info };
+      files.set(id, record);
+      return { id, name: safe, kind, duration: info.duration };
+    } catch (error) {
+      await fs.promises.rm(file, { force: true }).catch(() => {});
+      throw error;
+    }
   }
-
   function start(email, ids, instruction) {
     clean();
     const chosen = (Array.isArray(ids) ? ids : []).slice(0, MAX_FILES).map(id => files.get(String(id))).filter(f => f && f.email === email);
