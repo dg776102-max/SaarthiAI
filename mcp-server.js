@@ -307,7 +307,13 @@ function callTool(name, args, context) {
       task.title = title;
     }
     if (Object.prototype.hasOwnProperty.call(args, 'description')) task.description = cleanText(args.description, 4000);
-    if (Object.prototype.hasOwnProperty.call(args, 'assigned_to')) task.assignedTo = cleanText(args.assigned_to, 60, 'unassigned') || 'unassigned';
+    const previousOwner = task.assignedTo;
+    if (Object.prototype.hasOwnProperty.call(args, 'assigned_to')) {
+      task.assignedTo = cleanText(args.assigned_to, 60, 'unassigned') || 'unassigned';
+      if (task.assignedTo.toLowerCase() !== String(previousOwner || '').toLowerCase() && task.assignedTo.toLowerCase() !== 'unassigned') {
+        notifyAgent(db, task.assignedTo, 'team', 'task_assigned', 'Task handed to you: ' + task.title, cleanText(args.comment, 1000) || task.description, task.id);
+      }
+    }
     if (Object.prototype.hasOwnProperty.call(args, 'status')) {
       if (!TASK_STATUSES.has(args.status)) throw new Error('Invalid task status.');
       task.status = args.status;
