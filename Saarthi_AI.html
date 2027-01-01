@@ -1241,7 +1241,7 @@ const _ssm=setSendMode;
 setSendMode=function(g){_ssm(g);const b=$('send');if(b)b.classList.toggle('stopmode',!!g);
  if(g){runHadReply=true;window.__runFailed=false;setRunStat('working');document.querySelectorAll('.fups').forEach(x=>x.remove())}
  else if(runHadReply&&window.__runFailed)setRunStat('');
- else if(runHadReply){const la=cur&&[...cur.msgs].reverse().find(m=>m.role==='assistant');const asks=!!(la&&/```saarthi-question/i.test(la.text||''));setRunStat(asks?'input':'done');if(la&&!asks)showFollowUps(la)}};
+ else if(runHadReply){const la=cur&&[...cur.msgs].reverse().find(m=>m.role==='assistant');const asks=!!(la&&extractClarifications(la.text||'').cards.length);setRunStat(asks?'input':'done');if(la&&!asks)showFollowUps(la)}};
 async function showFollowUps(m){
  try{
   if(!m||!m.text||m.text.length<120||m.images&&m.images.length||/could not complete the request|^\(Stopped/i.test(m.text))return;
