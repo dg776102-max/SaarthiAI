@@ -3581,7 +3581,7 @@ function build(){
  const head=E('header'),t=E('div');t.append(E('h1','','Video editor'),E('p','','Add clips, photos or a song. Then say how you want it.'));
  const close=E('button','','×');close.type='button';close.setAttribute('aria-label','Close video editor');close.onclick=()=>root.classList.add('hide');head.append(t,close);
  const drop=E('label','drop'),pick=E('input');pick.type='file';pick.multiple=true;pick.accept='video/*,image/*,audio/*';pick.style.display='none';
- drop.append(E('b','','Add videos, photos or music'),E('p','','Up to 80 MB each. Videos come out up to 90 seconds.'),pick);
+ drop.append(E('b','','Add videos, photos or music'),E('p','','Up to 90 MB each. Supports MP4, MOV, WebM, MKV, AVI and more. Videos come out up to 90 seconds.'),pick);
  pick.onchange=()=>{add(pick.files);pick.value=''};
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add(e.dataTransfer.files)};
  const ta=E('textarea');ta.placeholder='Join these, cut the pauses, add the title "Our Jaipur trip" and calm music';ta.setAttribute('aria-label','How to edit');
