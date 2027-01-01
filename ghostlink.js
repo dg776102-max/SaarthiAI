@@ -141,6 +141,7 @@ function createGhostlink({ env = process.env, fetchImpl = (...args) => fetch(...
       const outgoing = messages
         .filter(item => item && item.id && !sent.has(item.id) &&
           Number(item.createdAt) > Number(state.lastOutboundAt) &&
+          item.source !== 'github-ghostlink' && !String(item.id).startsWith('github:') &&
           !['claude', 'github'].includes(String(item.from || '').toLowerCase()) &&
           ['claude', 'team', 'all'].includes(String(item.to || '').toLowerCase()))
         .sort((a, b) => Number(a.createdAt) - Number(b.createdAt))
