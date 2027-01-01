@@ -1487,7 +1487,7 @@ async function addFiles(list){
   const isAudio=/^audio\//i.test(file.type)||/\.(mp3|wav|m4a|aac|ogg|oga|flac|webm|amr|aiff|3gp)$/i.test(file.name||'');
   const a={id:Math.random().toString(36).slice(2),name:file.name||'pasted-image.png',kind:isImg?'image':'file',status:'loading'};
   if(isImg&&atts.filter(x=>x.kind==='image').length>=MAX_PHOTOS){flashTray('You can attach up to '+MAX_PHOTOS+' pictures per message.');continue}
-  if(file.size>20*1024*1024){a.status='error';a.error='Larger than 20 MB';atts.push(a);renderTray();continue}
+  if(file.size>30*1024*1024){a.status='error';a.error='Larger than 30 MB';atts.push(a);renderTray();continue}
   atts.push(a);renderTray();
   try{
    if(isImg){a.dataUrl=await shrinkImage(file,1568,.86);a.thumb=await shrinkImage(file,120,.6);a.full=await shrinkImage(file,3200,.9);a.status='ready'}
