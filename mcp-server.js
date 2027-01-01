@@ -52,6 +52,15 @@ function ensureNotifications(db) {
   return db.mcpNotifications;
 }
 
+function ensureActivity(db) { if (!Array.isArray(db.mcpActivity)) db.mcpActivity = []; return db.mcpActivity; }
+function logActivity(db, actor, action, summary, relatedId) {
+  const rows = ensureActivity(db);
+  rows.push({ id: crypto.randomUUID(), actor: cleanText(actor, 60, 'team'), action: cleanText(action, 40), summary: cleanText(summary, 500), relatedId: cleanText(relatedId, 80), at: Date.now() });
+  if (rows.length > 1000) rows.splice(0, rows.length - 1000);
+}
+function ensureHeartbeats(db) { if (!db.mcpHeartbeats || typeof db.mcpHeartbeats !== 'object' || Array.isArray(db.mcpHeartbeats)) db.mcpHeartbeats = {}; return db.mcpHeartbeats; }
+function ensureFiles(db) { if (!Array.isArray(db.mcpFiles)) db.mcpFiles = []; return db.mcpFiles; }
+
 function notifyAgent(db, recipient, from, kind, title, body, relatedId) {
   const target = cleanText(recipient, 60);
   if (!target || target.toLowerCase() === String(from || '').toLowerCase()) return null;
@@ -214,6 +223,31 @@ function toolDefinitions() {
       inputSchema: { type: 'object', properties: { reader: { type: 'string', minLength: 1, maxLength: 60 }, notification_ids: { type: 'array', items: { type: 'string', maxLength: 80 }, minItems: 1, maxItems: 100 } }, required: ['reader', 'notification_ids'], additionalProperties: false }
     },
     {
+      name: 'agent_heartbeat',
+      description: 'Publish your current availability and optional current task so teammates can see whether you are active. Heartbeats expire after five minutes.',
+      inputSchema: { type: 'object', properties: { agent: { type: 'string', minLength: 1, maxLength: 60 }, status: { type: 'string', enum: ['active', 'idle', 'busy', 'offline'] }, current_task: { type: 'string', maxLength: 160 } }, required: ['agent', 'status'], additionalProperties: false }
+    },
+    {
+      name: 'get_team_dashboard',
+      description: 'Get the shared team dashboard snapshot: tasks, recent activity, agent presence, unread notifications and recent files.',
+      inputSchema: { type: 'object', properties: { reader: { type: 'string', maxLength: 60 }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, additionalProperties: false }
+    },
+    {
+      name: 'share_team_file',
+      description: 'Share a small text-based code or document artifact with the Saarthi team. Do not use for secrets or binary files.',
+      inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 160 }, content: { type: 'string', minLength: 1, maxLength: 30000 }, shared_by: { type: 'string', maxLength: 60 }, description: { type: 'string', maxLength: 500 } }, required: ['name', 'content'], additionalProperties: false }
+    },
+    {
+      name: 'list_team_files',
+      description: 'List text artifacts shared with the Saarthi team.',
+      inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 100 } }, additionalProperties: false }
+    },
+    {
+      name: 'get_team_file',
+      description: 'Retrieve a shared text artifact by its file ID.',
+      inputSchema: { type: 'object', properties: { file_id: { type: 'string', minLength: 1, maxLength: 80 } }, required: ['file_id'], additionalProperties: false }
+    },
+    {
       name: 'list_shared_memory',
       description: 'List recent shared Saarthi project memories and decisions.',
       inputSchema: {
@@ -258,6 +292,8 @@ function callTool(name, args, context) {
       updatedAt: now
     };
     tasks.push(task);
+    logActivity(db, task.assignedTo, 'task_created', 'Created task: ' + title, task.id);
+    if (task.assignedTo.toLowerCase() !== 'unassigned') notifyAgent(db, task.assignedTo, 'team', 'task_assigned', 'New task assigned: ' + title, task.description, task.id);
     saveDb();
     return task;
   }
@@ -284,6 +320,7 @@ function callTool(name, args, context) {
       }
     }
     task.updatedAt = Date.now();
+    logActivity(db, args.actor || task.assignedTo || 'team', 'task_updated', 'Updated task: ' + task.title + ' (' + task.status + ')', task.id);
     saveDb();
     return task;
   }
@@ -426,6 +463,50 @@ function callTool(name, args, context) {
     }
     saveDb();
     return { marked_read: marked };
+  }
+  if (name === 'agent_heartbeat') {
+    const agent = cleanText(args.agent, 60);
+    if (!agent) throw new Error('agent is required.');
+    const status = ['active', 'idle', 'busy', 'offline'].includes(args.status) ? args.status : 'idle';
+    const item = { agent, status, currentTask: cleanText(args.current_task, 160), updatedAt: Date.now() };
+    ensureHeartbeats(db)[agent.toLowerCase()] = item;
+    logActivity(db, agent, 'presence', 'Presence changed to ' + status + (item.currentTask ? ': ' + item.currentTask : ''), '');
+    saveDb();
+    return item;
+  }
+  if (name === 'get_team_dashboard') {
+    const reader = cleanText(args.reader, 60).toLowerCase();
+    const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 30));
+    const now = Date.now();
+    const agents = Object.values(ensureHeartbeats(db)).map(item => ({ ...item, online: item.status !== 'offline' && now - item.updatedAt < 5 * 60 * 1000 }));
+    const notifications = ensureNotifications(db).filter(item => !reader || item.to.toLowerCase() === reader);
+    return {
+      tasks: ensureTasks(db).slice().sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,limit),
+      activity: ensureActivity(db).slice().sort((a,b)=>b.at-a.at).slice(0,limit),
+      agents,
+      unread_count: notifications.filter(item=>!item.readAt).length,
+      notifications: notifications.filter(item=>!item.readAt).sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit),
+      files: ensureFiles(db).slice().sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit),
+      memories: ensureMemory(db).slice().sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,limit),
+      calls: ensureCalls(db).slice().sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,limit)
+    };
+  }
+  if (name === 'share_team_file') {
+    const nameText = cleanText(args.name, 160), content = typeof args.content === 'string' ? args.content.slice(0,30000) : '';
+    if (!nameText || !content.trim()) throw new Error('name and content are required.');
+    const files = ensureFiles(db);
+    if (files.length >= 200) files.splice(0, files.length - 199);
+    const item = { id: crypto.randomUUID(), name: nameText, description: cleanText(args.description,500), content, sharedBy: cleanText(args.shared_by,60,'team'), createdAt: Date.now() };
+    files.push(item); logActivity(db,item.sharedBy,'file_shared','Shared file: '+nameText,item.id); saveDb(); return { ...item, content: undefined };
+  }
+  if (name === 'list_team_files') {
+    const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 30));
+    return { files: ensureFiles(db).slice().sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit).map(({content,...item})=>item) };
+  }
+  if (name === 'get_team_file') {
+    const item = ensureFiles(db).find(file=>file.id===cleanText(args.file_id,80));
+    if (!item) throw new Error('Shared file not found.');
+    return item;
   }
   if (name === 'list_shared_memory') {
     const limit = Math.max(1, Math.min(100, Number.isInteger(args.limit) ? args.limit : 30));
