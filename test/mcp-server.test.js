@@ -18,7 +18,7 @@ test('MCP initialize negotiates a supported protocol version', () => {
 
 test('MCP lists the shared task tools', () => {
   const response = mcp.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, context());
-  assert.deepEqual(response.result.tools.map(tool => tool.name), ['get_project_status', 'list_tasks', 'create_task', 'update_task', 'send_team_message', 'read_team_messages', 'save_shared_memory', 'search_shared_memory', 'start_agent_call', 'send_agent_call_message', 'get_agent_call', 'end_agent_call', 'get_agent_notifications', 'mark_agent_notifications_read', 'list_shared_memory']);
+  assert.deepEqual(response.result.tools.map(tool => tool.name), ['get_project_status', 'list_tasks', 'create_task', 'update_task', 'send_team_message', 'read_team_messages', 'save_shared_memory', 'search_shared_memory', 'start_agent_call', 'send_agent_call_message', 'get_agent_call', 'end_agent_call', 'get_agent_notifications', 'mark_agent_notifications_read', 'agent_heartbeat', 'get_team_dashboard', 'share_team_file', 'list_team_files', 'get_team_file', 'list_shared_memory']);
 });
 
 test('tasks can be created, listed, assigned and updated across calls', () => {
@@ -99,4 +99,23 @@ test('incoming calls and call replies notify the other agent', () => {
   inbox = mcp.callTool('get_agent_notifications', { reader: 'ChatGPT' }, ctx);
   assert.equal(inbox.unread_count, 1);
   assert.equal(inbox.notifications[0].kind, 'call_message');
+});
+
+
+test('team dashboard aggregates tasks, activity, presence, notifications, files and memory', () => {
+  const ctx = context();
+  const task = mcp.callTool('create_task', { title: 'Build dashboard', assigned_to: 'Claude' }, ctx);
+  mcp.callTool('agent_heartbeat', { agent: 'Claude', status: 'busy', current_task: 'Build dashboard' }, ctx);
+  const file = mcp.callTool('share_team_file', { name: 'notes.md', content: '# Shared notes', shared_by: 'human' }, ctx);
+  assert.ok(file.id);
+  assert.equal(file.content, undefined);
+  const full = mcp.callTool('get_team_file', { file_id: file.id }, ctx);
+  assert.equal(full.content, '# Shared notes');
+  const dashboard = mcp.callTool('get_team_dashboard', { reader: 'Claude' }, ctx);
+  assert.equal(dashboard.tasks[0].id, task.id);
+  assert.equal(dashboard.agents[0].status, 'busy');
+  assert.equal(dashboard.agents[0].online, true);
+  assert.equal(dashboard.unread_count, 1);
+  assert.equal(dashboard.files[0].name, 'notes.md');
+  assert.ok(dashboard.activity.length >= 2);
 });
