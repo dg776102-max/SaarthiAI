@@ -4021,6 +4021,13 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(req.method === 'HEAD' ? undefined : 'google-site-verification: google589b4e0af5a88a81.html');
     }
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/team') {
+      const teamPath = path.join(__dirname, 'team-command-center.html');
+      if (!fs.existsSync(teamPath)) return json(res, 404, { error: 'Team Command Center is not available.' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      if (req.method === 'HEAD') return res.end();
+      return res.end(fs.readFileSync(teamPath));
+    }
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/workspace') {
       const workspacePath = path.join(__dirname, 'workspace.html');
       if (!fs.existsSync(workspacePath)) return json(res, 404, { error: 'Workspace UI is not available.' });
