@@ -18,6 +18,7 @@ const imageFetch = require('./image-fetch');
 const coding = require('./coding');
 const audit = require('./audit');
 const mcpServer = require('./mcp-server');
+const ghostlink = require('./ghostlink').createGhostlink({ log: message => console.warn(message) });
 const tagent = require('./terminal-agent');
 const deviceHub = require('./device-hub');
 const mentions = require('./mentions');
@@ -2711,6 +2712,34 @@ const server = http.createServer(async (req, res) => {
   try {
     body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' || url.pathname === '/api/device/result' ? 6 * 1024 * 1024 : url.pathname === '/api/workspace/send' ? MAX_UPLOAD_BYTES : MAX_BODY_BYTES);
     const route = `${req.method} ${url.pathname}`;
+    if (url.pathname.startsWith('/api/ghostlink/')) {
+      const configuredToken = String(process.env.SAARTHI_MCP_TOKEN || '').trim();
+      const authHeader = String(req.headers.authorization || '');
+      const authMatch = /^Bearer\\s+(.+)$/i.exec(authHeader);
+      const actualToken = Buffer.from(authMatch ? authMatch[1] : '');
+      const expectedToken = Buffer.from(configuredToken);
+      const authorized = Boolean(configuredToken && authMatch && actualToken.length === expectedToken.length && crypto.timingSafeEqual(actualToken, expectedToken));
+      if (!authorized) return json(res, configuredToken ? 401 : 503, { error: configuredToken ? 'Unauthorized.' : 'GhostLink access is not configured.' });
+      if (route === 'GET /api/ghostlink/status') {
+        const recent = Array.isArray(db.mcpMessages) ? db.mcpMessages.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 80) : [];
+        return json(res, 200, { ...ghostlink.status(db), recent_messages: recent });
+      }
+      if (route === 'POST /api/ghostlink/sync') {
+        if (rateLimited('ghostlink:' + clientIp(req), 20, 60000)) return json(res, 429, { error: 'GhostLink sync limit reached. Please wait.' });
+        try { return json(res, 200, await ghostlink.sync({ db, saveDb })); }
+        catch (error) { return json(res, error.status === 401 || error.status === 403 ? 502 : 503, { error: String(error.message || 'GhostLink sync failed.').slice(0, 300) }); }
+      }
+      if (route === 'POST /api/ghostlink/send') {
+        const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 160) : '';
+        const message = typeof body.message === 'string' ? body.message.trim().slice(0, 5000) : '';
+        if (!message) return json(res, 400, { error: 'A message is required.' });
+        try {
+          const item = mcpServer.callTool('send_team_message', { from: 'human', to: 'Claude', subject, message, kind: 'general' }, { db, saveDb });
+          return json(res, 201, { message: item, queued: true });
+        } catch (error) { return json(res, 400, { error: String(error.message || 'Could not queue the message.').slice(0, 240) }); }
+      }
+      return json(res, 404, { error: 'Not found.' });
+    }
     if (url.pathname === '/mcp') {
       if (rateLimited(`mcp:${clientIp(req)}`, 120, 60000)) return json(res, 429, { error: 'MCP request limit reached. Please wait a moment.' });
       return await mcpServer.handle(req, res, body, { db, saveDb });
@@ -4021,6 +4050,13 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(req.method === 'HEAD' ? undefined : 'google-site-verification: google589b4e0af5a88a81.html');
     }
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/__ops/ghostlink-7f3c9d2a') {
+      const ghostlinkPath = path.join(__dirname, 'ghostlink.html');
+      if (!fs.existsSync(ghostlinkPath)) return json(res, 404, { error: 'GhostLink is not available.' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Referrer-Policy': 'no-referrer' });
+      if (req.method === 'HEAD') return res.end();
+      return res.end(fs.readFileSync(ghostlinkPath));
+    }
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/team') {
       const teamPath = path.join(__dirname, 'team-command-center.html');
       if (!fs.existsSync(teamPath)) return json(res, 404, { error: 'Team Command Center is not available.' });
@@ -4056,6 +4092,8 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
 server.listen(PORT, () => {
   require("./keep-awake").keepAwake();
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
+  if (ghostlink.start({ db, saveDb })) console.log('[GHOSTLINK] Private GitHub relay polling enabled.');
+  else console.log('[GHOSTLINK] Not configured; add its private repository settings to enable the relay.');
   if (process.env.MODEL_PROBE !== 'false') setTimeout(() => probeModels().catch(() => {}), 15000);
   if (process.env.KIMI_ACCESS_PROBE === 'true') setTimeout(() => probeKimiAccess().catch(() => {}), 5000);
   if (process.env.MODEL_PROBE !== 'false' && NVIDIA_API_KEY) setTimeout(async () => { // can Qwen4 really see? tiny red square test
