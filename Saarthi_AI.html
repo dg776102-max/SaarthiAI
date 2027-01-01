@@ -2810,7 +2810,7 @@ const videoChat=()=>{side.classList.remove('open');window.__videoMaker&&window._
 /* sidebar */
 label($('new'),'pen','New chat');label($('settingsBtn'),'gear','Settings');
 const nav=el('nav','nav');nav.setAttribute('aria-label','Tools');
-[['mic','Voice studio','voice'],['phone','Voice call','call'],['plug','Plugins','plugins']].forEach(([ic,t,name])=>{const b=el('button');b.type='button';label(b,ic,t);if(ic==='mic'||ic==='film')b.classList.add('only-chat');b.onclick=()=>ic==='film'?videoChat():ic==='mic'?window.__voiceStudio():ic==='plug'?window.__plugins():ic==='phone'?(side.classList.remove('open'),window.__voiceCall()):openTool(name);nav.appendChild(b)});
+[['mic','Voice studio','voice'],['phone','Voice call','call'],['plug','Plugins','plugins'],['film','Video editor','editor']].forEach(([ic,t,name])=>{const b=el('button');b.type='button';label(b,ic,t);if(ic==='mic'||ic==='film')b.classList.add('only-chat');b.onclick=()=>name==='editor'?window.__videoEditor():ic==='film'?videoChat():ic==='mic'?window.__voiceStudio():ic==='plug'?window.__plugins():ic==='phone'?(side.classList.remove('open'),window.__voiceCall()):openTool(name);nav.appendChild(b)});
 $('list').before(nav,el('div','recents','Recent chats'));
 const biz=$('workspaceBtn');if(biz){biz.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18"/></svg><span>Business workspace</span>';nav.appendChild(biz)}
 const me=side.querySelector('.me'),who=$('who');
@@ -3471,6 +3471,106 @@ const back=new URLSearchParams(location.search).get('oauth');
 if(location.hash==='#plugins'||back){history.replaceState(null,'',location.pathname);setTimeout(()=>{window.__plugins();if(back)setTimeout(()=>{const n=root.querySelector('#plg-note'),who=back.startsWith('google')?'Google':'GitHub';n.textContent=back.endsWith('_connected')?who+' is connected.':who+' was not connected. Please try again.'},1500)},900)}
 })();
 </script>
+<style id="vedcss">
+#ved{position:fixed;inset:0;z-index:70;overflow-y:auto;background:linear-gradient(180deg,#dbeafe 0,var(--bg,#f6f9fe) 340px);color:var(--tx,#14213d);padding:18px 16px calc(40px + env(safe-area-inset-bottom))}
+[data-theme=dark] #ved,body.dark #ved{background:var(--bg,#0f1626)}
+#ved.hide{display:none}
+#ved .in{max-width:680px;margin:auto}
+#ved header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:16px}
+#ved h1{margin:0;font-size:clamp(28px,6vw,40px);letter-spacing:-1px}
+#ved p{margin:6px 0;color:var(--mu,#5b6b8a);font-size:13px}
+#ved button{font:inherit;cursor:pointer;border:1px solid var(--bd,#d8e2f4);background:var(--card,#fff);color:inherit;border-radius:999px;padding:9px 14px;font-size:13px}
+#ved button.pri{background:var(--ac,#2f6fed);border-color:transparent;color:#fff;font-size:15px;padding:13px 22px;width:100%}
+#ved button:disabled{opacity:.55}
+#ved .drop{display:block;border:2px dashed #8fb6f5;border-radius:22px;background:var(--card,#fff);text-align:center;padding:26px 14px;cursor:pointer}
+#ved .drop.over{background:var(--side,#eaf2ff)}
+#ved .strip{display:flex;gap:8px;overflow-x:auto;padding:12px 0}
+#ved .clip{flex:none;width:132px;background:var(--card,#fff);border:1px solid var(--bd,#d8e2f4);border-top:6px solid var(--ac,#2f6fed);border-radius:12px;padding:9px;font-size:12px;overflow:hidden}
+#ved .clip b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ved .clip button{padding:3px 10px;margin-top:6px;font-size:11px}
+#ved textarea{width:100%;box-sizing:border-box;min-height:96px;border:1px solid var(--bd,#d8e2f4);border-radius:18px;padding:14px;font:inherit;background:var(--card,#fff);color:inherit;resize:vertical}
+#ved .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+#ved video{width:100%;max-height:62vh;background:#000;border-radius:18px;margin-top:16px}
+#ved .state{min-height:20px;text-align:center}
+#ved a.save{display:block;text-align:center;margin-top:10px;color:var(--ac,#2f6fed);font-weight:600}
+</style>
+<script id="vedjs">
+(()=>{
+'use strict';
+let root,clips=[],busy=false,timer=0;
+const E=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
+const auth=()=>{try{return token?{Authorization:'Bearer '+token}:{}}catch(_){return{}}};
+const signed=()=>{try{return Boolean(token)&&!isGuest}catch(_){return false}};
+const say=t=>{root.querySelector('.state').textContent=t};
+function strip(){
+ root.querySelector('.strip').replaceChildren(...clips.map((c,i)=>{
+  const d=E('div','clip');d.append(E('b','',c.name),E('span','',c.error||(c.id?(c.kind==='video'?Math.round(c.duration)+' s video':c.kind==='audio'?'song':'photo'):'uploading…')));
+  const x=E('button','','Remove');x.type='button';x.onclick=()=>{clips.splice(i,1);strip()};d.append(x);return d}));
+ root.querySelector('.pri').disabled=busy||!clips.some(c=>c.id)||clips.some(c=>!c.id&&!c.error);
+}
+async function add(files){
+ if(!signed()){say('Log in first.');window.__signIn&&window.__signIn(false);return}
+ for(const f of [...files].slice(0,12)){
+  const c={name:f.name};clips.push(c);strip();
+  try{
+   const r=await fetch('/api/video/file?name='+encodeURIComponent(f.name),{method:'POST',headers:{...auth(),'Content-Type':'application/octet-stream'},body:f}),d=await r.json().catch(()=>({}));
+   if(!r.ok)throw new Error(d.error||'Upload failed');Object.assign(c,d);
+  }catch(e){c.error=e.message}
+  strip();
+ }
+}
+async function go(){
+ const what=root.querySelector('textarea').value.trim();
+ if(!what){say('Say how to edit it.');return}
+ busy=true;strip();say('Starting…');root.querySelector('.result').replaceChildren();
+ const fail=m=>{busy=false;strip();say(m)};
+ try{
+  const r=await fetch('/api/video/edit',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({files:clips.filter(c=>c.id).map(c=>c.id),instruction:what})}),d=await r.json();
+  if(!r.ok)return fail(d.error||'That did not work.');
+  let misses=0;
+  const check=async()=>{
+   try{
+    const s=await fetch('/api/video/job/'+d.job,{headers:auth()}),j=await s.json();
+    if(!s.ok)return fail(j.error||'That video is no longer here. Please upload again.');
+    misses=0;
+    if(j.status==='failed')return fail(j.note);
+    if(j.status!=='done'){say(j.note+'…');timer=setTimeout(check,2500);return}
+    busy=false;strip();say(j.warning||(j.usedModel?'Done.':'Done. The AI planner was busy, so this is a simple edit.'));
+    const v=E('video');v.controls=true;v.playsInline=true;v.src=j.url;
+    const a=E('a','save','Save video');a.href=j.url;a.download='saarthi-video.mp4';
+    const out=[v,a];if(j.credit)out.push(E('p','',j.credit+' (keep this credit when you share the video)'));
+    root.querySelector('.result').replaceChildren(...out);v.scrollIntoView({behavior:'smooth',block:'center'});
+   }catch(_){if(++misses>20)return fail('Lost the connection.');timer=setTimeout(check,4000)}
+  };
+  check();
+ }catch(_){fail('Could not reach Saarthi.')}
+}
+function build(){
+ root=E('div','hide');root.id='ved';
+ const box=E('div','in');root.append(box);
+ const head=E('header'),t=E('div');t.append(E('h1','','Video editor'),E('p','','Add clips, photos or a song. Then say how you want it.'));
+ const close=E('button','','×');close.type='button';close.setAttribute('aria-label','Close video editor');close.onclick=()=>root.classList.add('hide');head.append(t,close);
+ const drop=E('label','drop'),pick=E('input');pick.type='file';pick.multiple=true;pick.accept='video/*,image/*,audio/*';pick.style.display='none';
+ drop.append(E('b','','Add videos, photos or music'),E('p','','Up to 80 MB each. Videos come out up to 90 seconds.'),pick);
+ pick.onchange=()=>{add(pick.files);pick.value=''};
+ drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add(e.dataTransfer.files)};
+ const ta=E('textarea');ta.placeholder='Join these, cut the pauses, add the title "Our Jaipur trip" and calm music';ta.setAttribute('aria-label','How to edit');
+ const chips=E('div','chips');
+ [['Cut the pauses','cut the silent pauses'],['Make it a Short','make it vertical 9:16 and fill the screen'],['Smooth transitions','use smooth crossfade transitions'],['Cinematic look','cinematic look'],['Add music','add calm background music'],['Zoom photos','slow zoom on photos']].forEach(([label,words])=>{const b=E('button','',label);b.type='button';b.onclick=()=>{ta.value=(ta.value.trim()?ta.value.trim()+', ':'')+words;ta.focus()};chips.append(b)});
+ const make=E('button','pri','Make video');make.type='button';make.disabled=true;make.onclick=go;
+ box.append(head,drop,E('div','strip'),ta,chips,make,E('p','state'),E('div','result'));
+ document.body.append(root);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')root.classList.add('hide')});
+}
+window.__videoEditor=words=>{
+ if(!root)build();
+ document.getElementById('side')?.classList.remove('open');
+ root.classList.remove('hide');
+ if(words&&words.trim())root.querySelector('textarea').value=words.trim();
+ say(signed()?'':'Log in to edit videos.');
+};
+})();
+</script>
 <style id="atcss">
 #atbox{position:fixed;z-index:90;max-height:min(320px,45vh);overflow-y:auto;background:var(--card,#fff);color:var(--tx,#14213d);border:1px solid var(--bd,#d8e2f4);border-radius:18px;box-shadow:0 18px 46px -20px #16386e80;padding:6px}
 #atbox button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border:0;background:none;color:inherit;border-radius:12px;padding:8px 10px;font:inherit;font-size:14px}
@@ -3554,6 +3654,8 @@ const base=window.__agentIntent,run=window.__agentRun;
 let opening='';
 window.__agentIntent=(t,...rest)=>{
  opening='';
+ const cut=/^\s*@video-editor\b\s*([\s\S]*)$/i.exec(t)||/^\s*(?:please\s+)?(edit (?:a|my|this|the) (?:video|videos|clip|clips|reel)\b[\s\S]*)$/i.exec(t);
+ if(cut){opening='video:'+cut[1];return true}
  const open=OPEN.exec(t);if(open){opening=(open[1]||open[2]).toLowerCase();return true}
  if(base&&base(t,...rest))return true;
  let member=false;try{member=Boolean(token)&&!isGuest&&!busy}catch(_){}
@@ -3565,6 +3667,7 @@ window.__agentIntent=(t,...rest)=>{
 window.__agentRun=(...args)=>{
  if(!opening)return run&&run(...args);
  const id=opening;opening='';q.value='';close();q.dispatchEvent(new Event('input',{bubbles:true}));
+ if(id.startsWith('video:'))return window.__videoEditor(id.slice(6));
  if(id==='skills'){q.value='@';q.focus();update();return}
  window.__pluginFocus(/^(plugins|connectors)$/.test(id)?'':id);
 };

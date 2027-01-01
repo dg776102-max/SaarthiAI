@@ -22,6 +22,7 @@ const ghostlink = require('./ghostlink').createGhostlink({ log: message => conso
 const tagent = require('./terminal-agent');
 const deviceHub = require('./device-hub');
 const mentions = require('./mentions');
+const videoEditor = require('./video-editor');
 const qwenComfy = require('./qwen-comfy');
 const svgmaker = require('./svgmaker'); // AI-written SVG pictures (sanitised)
 const { promisify } = require('util');
@@ -335,6 +336,21 @@ function mentionItems(email) {
   const user = email ? db.users[email] : null;
   return mentions.catalog({ plugins: plugins.catalog((user && user.plugins) || {}), custom: Object.values((user && user.customPlugins) || {}).filter(x => x && x.manifest).map(x => x.manifest), devices: email ? devices.list(email) : [] });
 }
+// The video editor's planner: free NVIDIA models only (the Gemini key is for the coder model).
+async function videoPlanAsk(messages) {
+  if (AI_PROVIDER !== 'nvidia' || !NVIDIA_API_KEY) throw new Error('No planning model.');
+  for (const model of ['poolside/laguna-xs-2.1', 'nvidia/nemotron-3.5-lightning-30b-a3b']) {
+    try {
+      const r = await fetch(`${NVIDIA_API_BASE_URL}/chat/completions`, { method: 'POST', headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: 2000, temperature: 0.2, stream: false }), signal: AbortSignal.timeout(60000) });
+      if (!r.ok) continue;
+      const text = (await r.json()).choices?.[0]?.message?.content;
+      if (text) return text;
+    } catch (_) {}
+  }
+  throw new Error('The planning model did not answer.');
+}
+const video = videoEditor.createVideoEditor({ ask: videoPlanAsk, safeFetch: require('./urlreview').safeFetch });
+const videoUser = (req, body) => { const email = String(authEmail(req, body) || '').toLowerCase(); return email && db.users[email] ? email : ''; };
 function canUseServerRunner(email) {
   const who = String(email || '').trim().toLowerCase();
   return tagent.allowedUser(who, Boolean(who && db.users && db.users[who]), AGENT_RUN_USERS);
@@ -2709,6 +2725,16 @@ const server = http.createServer(async (req, res) => {
       return req.method === 'HEAD' ? res.end() : res.end(body);
     }
   }
+  // Video files are streamed straight to disk, before anything reads the request body into memory.
+  if (req.method === 'POST' && url.pathname === '/api/video/file') {
+    try {
+      const email = videoUser(req, {});
+      if (!email) { req.resume(); return json(res, 401, { error: 'Please log in to edit videos.' }); }
+      if (rateLimited(`videofile:${email}`, 40, 600000)) { req.resume(); return json(res, 429, { error: 'Too many uploads. Please wait a few minutes.' }); }
+      return json(res, 200, await video.receive(email, url.searchParams.get('name'), req));
+    } catch (e) { req.resume(); return json(res, 400, { error: String(e.message || e).slice(0, 200) }); }
+  }
+  if (req.method === 'GET' && url.pathname.startsWith('/api/video/out/')) return video.send(url.pathname.slice('/api/video/out/'.length), url.searchParams.get('key'), req, res);
   let body = {};
   try {
     body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' || url.pathname === '/api/device/result' ? 6 * 1024 * 1024 : url.pathname === '/api/workspace/send' ? MAX_UPLOAD_BYTES : MAX_BODY_BYTES);
@@ -2716,7 +2742,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/ghostlink/')) {
       const configuredToken = String(process.env.SAARTHI_MCP_TOKEN || '').trim();
       const authHeader = String(req.headers.authorization || '');
-      const authMatch = /^Bearer\\s+(.+)$/i.exec(authHeader);
+      const authMatch = /^Bearer\s+(.+)$/i.exec(authHeader);
       const actualToken = Buffer.from(authMatch ? authMatch[1] : '');
       const expectedToken = Buffer.from(configuredToken);
       const authorized = Boolean(configuredToken && authMatch && actualToken.length === expectedToken.length && crypto.timingSafeEqual(actualToken, expectedToken));
@@ -2775,6 +2801,17 @@ const server = http.createServer(async (req, res) => {
       if (route === 'POST /api/device/ping') { devices.result(device.id, '', null); return json(res, 200, { success: true }); }
       const gone = new AbortController(); res.on('close', () => gone.abort());
       return json(res, 200, { job: await devices.poll(device.id, 25000, gone.signal) });
+    }
+    if (route === 'POST /api/video/edit' || url.pathname.startsWith('/api/video/job/')) {
+      const email = videoUser(req, body);
+      if (!email || body.isGuest === true) return json(res, 401, { error: 'Please log in to edit videos.' });
+      if (route === 'POST /api/video/edit') {
+        if (rateLimited(`videoedit:${email}`, 10, 600000)) return json(res, 429, { error: 'Too many edits. Please wait a few minutes.' });
+        try { return json(res, 200, { job: video.start(email, body.files, redactSecrets(String(body.instruction || ''))) }); }
+        catch (e) { return json(res, 400, { error: String(e.message || e).slice(0, 200) }); }
+      }
+      const found = req.method === 'GET' ? video.status(email, url.pathname.slice('/api/video/job/'.length)) : null;
+      return found ? json(res, 200, found) : json(res, 404, { error: 'That video is no longer here.' });
     }
     if (route === 'GET /api/mentions') {
       const email = String(authEmail(req, body) || '').toLowerCase();

@@ -1,6 +1,7 @@
 'use strict';
 /* "@" mentions: plugins, connectors, skills and the person's devices. A mention changes what the model is told. */
 const SKILLS = [
+  { id: 'video-editor', name: 'Video editor', about: 'Edit your videos and photos', prompt: 'The user can edit videos in the Video editor (sidebar): upload clips or photos and say what to do. Point them there.' },
   { id: 'code-review', name: 'Code review', about: 'Find bugs and risks in code', prompt: 'Review the code. List real bugs first with the line and a fix, then risks, then style. Say so if you find nothing.' },
   { id: 'debug', name: 'Debug', about: 'Find the cause before fixing', prompt: 'Debug step by step: restate the failure, find the root cause from the evidence, then give the smallest fix and how to check it. Ask for the missing error text only if you cannot proceed.' },
   { id: 'website', name: 'Website builder', about: 'A complete one-file website', prompt: 'Build one complete, responsive HTML file with its CSS and JavaScript inside, real section content, and working buttons.' },
