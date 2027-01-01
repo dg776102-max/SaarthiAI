@@ -80,7 +80,7 @@ function stopMedia(){for(const s of [localStream,screenStream])if(s)s.getTracks(
 $('#pairBtn').onclick=pair;$('#disconnect').onclick=async()=>{if(credential)try{await api('/api/device/unpair',{},credential.token)}catch(_){}stopMedia();forget()};
 $('#folderBtn').onclick=chooseFolder;$('#fileBtn').onclick=chooseFiles;$('#screenBtn').onclick=shareScreen;$('#cameraBtn').onclick=()=>preview('camera');$('#micBtn').onclick=()=>preview('mic');$('#stopMedia').onclick=stopMedia;$('#approveBtn').onclick=()=>decide(true);$('#denyBtn').onclick=()=>decide(false);
 try{const saved=JSON.parse(localStorage.getItem(storeKey)||'null');if(saved?.token&&saved?.id){credential=saved;showConnected();pollLoop()}}catch(_){}
-if(!$('#deviceName').value)$('#deviceName').value='My '+platform()+' device';
+const codeFromLink=new URLSearchParams(location.search).get('code');if(codeFromLink)$('#code').value=codeFromLink;if(!$('#deviceName').value)$('#deviceName').value='My '+platform()+' device';
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/saarthi-mobile-sw.js',{scope:'/saarthi-mobile'}).catch(()=>{});
 })();
 </script></body></html>
