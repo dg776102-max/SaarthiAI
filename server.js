@@ -2745,6 +2745,11 @@ const server = http.createServer(async (req, res) => {
       if (rateLimited(`mcp:${clientIp(req)}`, 120, 60000)) return json(res, 429, { error: 'MCP request limit reached. Please wait a moment.' });
       return await mcpServer.handle(req, res, body, { db, saveDb });
     }
+    // Installable mobile companion; it reuses the existing authenticated device pairing and job queue.
+    if (route === 'GET /saarthi-mobile') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'static', 'saarthi-mobile.html')));
+    }
     // Saarthi Connect on the person's own computer (no browser session there: a pairing code, then a device token).
     if (route === 'GET /saarthi-connect.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Disposition': 'attachment; filename="saarthi-connect.js"', 'Cache-Control': 'no-store' });
@@ -3020,12 +3025,12 @@ const server = http.createServer(async (req, res) => {
       return res.end(pdf);
     }
 
-    if (req.method === 'GET' && /^\/(icon-192\.png|icon-512\.png|sw\.js|offline\.html|qrcode\.js|display\.woff2|ui\.woff2)$/.test(url.pathname)) {
+    if (req.method === 'GET' && /^\/(icon-192\.png|icon-512\.png|sw\.js|offline\.html|qrcode\.js|display\.woff2|ui\.woff2|saarthi-mobile\.webmanifest|saarthi-mobile-sw\.js)$/.test(url.pathname)) {
       const file = path.join(__dirname, 'static', url.pathname.slice(1));
       if (!fs.existsSync(file)) return json(res, 404, { error: 'Not found.' });
-      const types = { '.png': 'image/png', '.js': 'application/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8', '.woff2': 'font/woff2' };
+      const types = { '.png': 'image/png', '.js': 'application/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.woff2': 'font/woff2' };
       const bytes = fs.readFileSync(file);
-      res.writeHead(200, { 'Content-Type': types[path.extname(file)], 'Content-Length': bytes.length, 'Cache-Control': url.pathname === '/sw.js' ? 'no-cache' : 'public, max-age=86400', ...(url.pathname === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}) });
+      res.writeHead(200, { 'Content-Type': types[path.extname(file)], 'Content-Length': bytes.length, 'Cache-Control': url.pathname === '/sw.js' ? 'no-cache' : 'public, max-age=86400', ...(['/sw.js', '/saarthi-mobile-sw.js'].includes(url.pathname) ? { 'Service-Worker-Allowed': '/' } : {}) });
       return res.end(bytes);
     }
     // Plugin pictures come from this server, so they also load where third-party image hosts are blocked.
