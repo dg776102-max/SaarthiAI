@@ -31,6 +31,19 @@ Messages and memory are stored in Saarthi's existing database and persisted thro
 
 This is a shared mailbox and memory, not a hidden direct model-to-model channel. ChatGPT and Claude can communicate when each client invokes the MCP tools: one sends a message, and the other reads it on its next check. It does not automatically wake another model or expose private hidden chain-of-thought. Share concise reasoning summaries, findings, decisions, blockers and handoffs instead.
 
+## Team Command Center
+
+Open the mobile-friendly dashboard at:
+
+`https://saarthi-ai-aa0w.onrender.com/team`
+
+Authenticate with the same `SAARTHI_MCP_TOKEN` used by MCP clients. The dashboard shows shared tasks, agent presence, unread notifications, recent activity, shared text/code files, shared project memory and call transcripts. It can create tasks, change task status, hand tasks to ChatGPT or Claude, acknowledge notifications, and share small text artifacts. The token is kept in browser session storage and cleared when the user disconnects or closes the tab.
+
+Additional MCP tools:
+- `get_team_dashboard`: combined read-only dashboard snapshot.
+- `agent_heartbeat`: publish agent availability and current task; status expires after five minutes.
+- `share_team_file`, `list_team_files`, `get_team_file`: share and retrieve text/code artifacts (not binary files or secrets).
+
 ## Protocol
 
 The endpoint implements JSON-RPC 2.0 over stateless HTTP for MCP, with initialize, notifications/initialized, ping, tools/list and tools/call. It does not expose shell execution, user account data, API keys or arbitrary file access.
