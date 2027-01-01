@@ -229,7 +229,7 @@ function createVideoEditor({ ask, safeFetch, root = path.join(os.tmpdir(), 'saar
   // Stream uploads to disk with backpressure; large videos never accumulate in RAM.
   async function receive(email, name, req) {
     clean();
-    const safe = path.basename(String(name || 'clip.mp4')).replace(/[^\\p{L}\\p{N} ._-]/gu, '_').slice(-80);
+    const safe = path.basename(String(name || 'clip.mp4')).replace(/[^\p{L}\p{N} ._-]/gu, '_').slice(-80);
     const ext = path.extname(safe).slice(1).toLowerCase();
     if (!EXT[ext]) throw new Error('Use a supported video (MP4, MOV, WebM, MKV, AVI, 3GP), picture or audio file.');
     const old = mine(email);
@@ -321,4 +321,4 @@ function createVideoEditor({ ask, safeFetch, root = path.join(os.tmpdir(), 'saar
   return { receive, start, status, send, idle: () => chain };
 }
 
-module.exports = { createVideoEditor, subtitles, normalize, simplePlan, makePlan, render, probe, findMusic, ffmpegPath };
+module.exports = { createVideoEditor, subtitles, normalize, simplePlan, makePlan, render, probe, findMusic, ffmpegPath, limits: { maxFileBytes: MAX_FILE, maxUserBytes: MAX_USER }, supportedExtensions: Object.keys(EXT) };
