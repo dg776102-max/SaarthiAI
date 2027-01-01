@@ -69,7 +69,10 @@ case'write':{let data=a.text;if(a.base64)data=Uint8Array.from(atob(a.base64),c=>
 case'edit':{const old=await readAction({path:a.path}),from=String(a.from||''),to=String(a.to||'');if(!from||old.split(from).length!==2)throw Error('The text to replace must appear exactly once.');return{ok:true,output:await writeFile(a.path,old.replace(from,to))}}
 case'open':{const target=String(a.path||'');if(/^https:\/\//i.test(target)){window.open(target,'_blank','noopener');return{ok:true,output:'Opened link in a new tab.'}}throw Error('Only HTTPS links can be opened from the mobile companion.')}
 case'screenshot':{const s=await screenshot();return{ok:true,output:'Screenshot captured.',name:s.name,base64:s.base64}}
-case'camera':return await captureCamera();\ncase'microphone':return await captureMicrophone();\ncase'info':return deviceInfo();\ncase'run':case'start':case'logs':case'stop':throw Error('Terminal execution is not available in a mobile browser. Use the desktop Saarthi Connect agent for terminal commands.');
+case'camera':return await captureCamera();
+case'microphone':return await captureMicrophone();
+case'info':return deviceInfo();
+case'run':case'start':case'logs':case'stop':throw Error('Terminal execution is not available in a mobile browser. Use the desktop Saarthi Connect agent for terminal commands.');
 default:throw Error('This action is not supported by the mobile companion: '+job.action)
 }}
 async function sendResult(job,result){await api('/api/device/result',{id:job.id,result},credential.token)}
