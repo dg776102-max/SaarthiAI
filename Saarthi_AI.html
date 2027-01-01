@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#2b6bef">
 <link rel="canonical" href="https://saarthi-ai-aa0w.onrender.com/">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta property="og:type" content="website">
@@ -1784,7 +1785,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted&&isGuest)location.reload()
 
  /* --- 3. install as an app (Add to Home Screen) --- */
  try{
-  const m=document.createElement('link');m.rel='manifest';m.href='/manifest.webmanifest';document.head.appendChild(m);
+  if(!document.querySelector('link[rel=manifest]')){const m=document.createElement('link');m.rel='manifest';m.href='/manifest.webmanifest';document.head.appendChild(m)}
   [['apple-mobile-web-app-capable','yes'],['mobile-web-app-capable','yes'],['apple-mobile-web-app-title','Saarthi AI'],['theme-color','#2563eb']].forEach(([n,c])=>{if(!document.querySelector('meta[name="'+n+'"]')){const x=document.createElement('meta');x.name=n;x.content=c;document.head.appendChild(x)}});
   try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{})}catch(_){}
   const ti=document.createElement('link');ti.rel='apple-touch-icon';ti.href='/icon-192.png';document.head.appendChild(ti);
@@ -3469,6 +3470,35 @@ document.addEventListener('keydown',e=>{
 window.__plugins=()=>{if(!root)build();root.classList.remove('hide');document.getElementById('side')?.classList.remove('open');load()};
 const back=new URLSearchParams(location.search).get('oauth');
 if(location.hash==='#plugins'||back){history.replaceState(null,'',location.pathname);setTimeout(()=>{window.__plugins();if(back)setTimeout(()=>{const n=root.querySelector('#plg-note'),who=back.startsWith('google')?'Google':'GitHub';n.textContent=back.endsWith('_connected')?who+' is connected.':who+' was not connected. Please try again.'},1500)},900)}
+})();
+</script>
+<script id="installjs">
+(()=>{
+'use strict';
+// "Install app" in the sidebar: the browser's own install where it has one, otherwise the steps for this device.
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone||/SaarthiApp/.test(navigator.userAgent))return;
+let prompt=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e});
+const ios=/iPad|iPhone|iPod/.test(navigator.userAgent),android=/Android/.test(navigator.userAgent);
+function help(){
+ const d=document.createElement('dialog');d.style.cssText='max-width:min(360px,88vw);border:0;border-radius:20px;padding:20px;font:14px/1.6 system-ui,sans-serif';
+ const h=document.createElement('b');h.textContent='Install Saarthi';
+ const p=document.createElement('p');p.textContent=ios?'In Safari, tap the Share button, then "Add to Home Screen".':android?'In Chrome, open the menu, then "Install app" or "Add to Home screen".':'In Chrome or Edge, click the install icon at the right of the address bar, or open the menu and choose "Install Saarthi AI".';
+ d.append(h,p);
+ if(android){const a=document.createElement('a');a.href='https://github.com/dg776102-max/SaarthiAI/releases/tag/app-latest';a.target='_blank';a.rel='noopener';a.textContent='Or download the Android APK';d.append(a,document.createElement('br'))}
+ const ok=document.createElement('button');ok.textContent='Close';ok.style.cssText='margin-top:12px;border:0;border-radius:999px;background:#2f6fed;color:#fff;padding:9px 18px;font:inherit';ok.onclick=()=>d.close();d.append(ok);
+ d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+}
+const add=()=>{
+ const nav=[...document.querySelectorAll('#side button')].find(b=>/Video editor/.test(b.textContent));
+ if(!nav)return;
+ const b=nav.cloneNode(true);b.classList.remove('only-chat');
+ const label=b.querySelector('span')||b;label.textContent='Install app';
+ const svg=b.querySelector('svg');if(svg)svg.innerHTML='<path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+ b.onclick=async()=>{if(!prompt)return help();prompt.prompt();const r=await prompt.userChoice;prompt=null;if(r.outcome==='accepted')b.remove()};
+ nav.after(b);
+};
+document.readyState==='complete'?setTimeout(add,0):addEventListener('load',()=>setTimeout(add,0));
 })();
 </script>
 <style id="vedcss">
