@@ -119,3 +119,13 @@ test('team dashboard aggregates tasks, activity, presence, notifications, files 
   assert.equal(dashboard.files[0].name, 'notes.md');
   assert.ok(dashboard.activity.length >= 2);
 });
+
+
+test('reassigning a task notifies the new owner', () => {
+  const ctx = context();
+  const task = mcp.callTool('create_task', { title: 'Review release', assigned_to: 'ChatGPT' }, ctx);
+  mcp.callTool('update_task', { task_id: task.id, assigned_to: 'Claude', comment: 'Please review the final deployment.' }, ctx);
+  const inbox = mcp.callTool('get_agent_notifications', { reader: 'Claude' }, ctx);
+  assert.equal(inbox.unread_count, 1);
+  assert.match(inbox.notifications[0].title, /Review release/);
+});
