@@ -59,7 +59,7 @@ test('GhostLink imports Claude comments and exports new Saarthi team messages', 
   };
   f.setComments([{
     id: 44, body: 'I reviewed the flow. It looks good.',
-    user: { login: 'claude-user' }, created_at: '2027-01-01T00:00:00.000Z'
+    user: { login: 'claude-user' }, created_at: new Date(Date.now() + 5000).toISOString()
   }]);
   const result = await f.relay.sync({ db, saveDb() {} });
   assert.equal(result.received, 1);
