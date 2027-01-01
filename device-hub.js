@@ -163,7 +163,8 @@ async function run(command, { hub, email, workdir, signal, fs, path, waiting = (
       if (!device.online) throw new Error(device.name + ' is offline. Run saarthi-connect.js on it.');
       const [a, b] = step.rest;
       let args;
-      if (step.action === 'run' || step.action === 'start') args = { command: step.rest.join(' ') };\n      else if (['camera', 'microphone', 'info'].includes(step.action)) args = {};
+      if (step.action === 'run' || step.action === 'start') args = { command: step.rest.join(' ') };
+      else if (['camera', 'microphone', 'info'].includes(step.action)) args = {};
       else if (step.action === 'find' || step.action === 'search') args = { word: a, path: b || '~' };
       else if (step.action === 'logs' || step.action === 'stop') args = { id: a };
       else if (step.action === 'edit') args = { path: a, from: b, to: step.rest[2] };
