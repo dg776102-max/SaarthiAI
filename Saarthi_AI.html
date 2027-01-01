@@ -3392,7 +3392,7 @@ function focusCard(id){
 window.__pluginFocus=id=>{window.__plugins();let n=0;const t=setInterval(()=>{if(list.length||++n>30){clearInterval(t);if(id)focusCard(id)}},100)};
 function devicePane(){
  const pane=root.querySelector('#plg-devices'),box=E('div','plg-build');
- box.append(E('h2','','Your devices'),E('p','','Saarthi can search and edit files, run commands and servers, open apps and links, and take screenshots on your own computer. It asks you on that computer before each action. Passwords, keys, browser data and Google account data are refused.'));
+ box.append(E('h2','','Your devices'),E('p','','Connect your own computer, phone or tablet. Desktop Saarthi Connect supports files, commands, servers, apps and screenshots; the mobile companion supports selected files, screen captures, camera and microphone where the OS/browser allows. Each action is approved on the device.'));
  if(!signedIn){box.append(btn('Log in to connect a device','plg-go',()=>window.__signIn&&window.__signIn(false)));pane.replaceChildren(box);return}
  if(!devicesAllowed){box.append(E('p','','This account cannot connect devices.'));pane.replaceChildren(box);return}
  devices.forEach(d=>{const r=E('div','plg-dev'),t=E('span');t.append(E('b','',d.name),E('small','',(d.platform||'Computer')+', '+(d.online?'online':'offline')));const rm=btn('Remove','',async()=>{if(rm.dataset.sure!=='1'){rm.dataset.sure='1';rm.textContent='Tap again to remove';return}await fetch('/api/devices/'+d.id,{method:'DELETE',headers:{Authorization:'Bearer '+token}});load()});r.append(E('i',d.online?'on':''),t,rm);box.append(r)});
