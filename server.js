@@ -3806,7 +3806,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       const note = (saved.length ? '\nFiles saved from earlier tasks, already in the working directory: ' + saved.map(f => f.name).join(', ').slice(0, 1500) : '') + (uploaded.length ? '\nUploaded files in the working directory: ' + uploaded.join(', ') : '') + (power ? '\nThe shell has internet access and you may use pip (pip install --user) and npm install.' : '\nThe shell has NO internet access and you cannot install packages: use the standard library, and the search/read blocks for web information.');
       const pluginHelp = connected.length ? '\n\n' + pluginTerminal.usage(connected) : '';
       const deviceHelp = myDevices.length ? '\n\n' + deviceHub.usage(myDevices) : '';
-      const system = shell ? tagent.SYSTEM + (power ? '' : '\nThe shell has no internet and cannot install packages. Use the search and read blocks for anything from the web.') + pluginHelp + deviceHelp
+      const system = shell ? tagent.SYSTEM + '\nUse connected device and plugin tools automatically whenever the task concerns the user’s own connected devices, local files, terminal, or a connected service. Do not ask the user to name a tool or connector when the intended service is clear. Prefer device commands for work on their real phone, tablet, computer or laptop; use plugin commands for connected services. If a required device or connector is not connected or is offline, state exactly what is missing. Never claim access to an unconnected device.' + (power ? '' : '\nThe shell has no internet and cannot install packages. Use the search and read blocks for anything from the web.') + pluginHelp + deviceHelp
         : 'You are Saarthi\'s terminal for plugins and the user\'s own devices. Each reply is one short sentence and one ```bash block holding only "plugin" or "device" commands, or a line starting FINAL: with a short summary for the user. No other commands or tools exist. Do not claim success unless an output shows it.' + pluginHelp + deviceHelp;
       const skillNote = mentions.note(task, mentionItems(signedIn && db.users[signedIn] ? signedIn : ''));
       const convo = [{ role: 'system', content: system + skillNote }, { role: 'user', content: 'TASK: ' + task + (shell ? note : '') }];
@@ -3821,7 +3821,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
           if (deviceHub.isDeviceCommand(typed)) { const x = await runDevices(typed, 1); r = { stdout: x.output, exitCode: x.ok ? 0 : 1, files: x.files }; }
           else if (pluginTerminal.isPluginCommand(typed)) { const x = await runPlugins(typed); r = { stdout: x.output, exitCode: x.ok ? 0 : 1 }; }
           else {
-            const bad = !shell ? 'Only "plugin" commands run for this account.' : tagent.blocked(typed);
+            const bad = !shell ? 'Only "plugin" and "device" commands run for this account.' : tagent.blocked(typed);
             r = bad ? { error: bad } : await runner.run({ language: 'bash', code: typed, timeoutSec: 120, workdir, allowNetwork: power });
           }
           files = tagent.mergeFiles(files, r.files);
