@@ -102,7 +102,7 @@ test('an expired or rejected YouTube token is refreshed instead of failing', asy
     if (url.includes('oauth2.googleapis.com')) { refreshes++; return { ok: true, status: 200, json: async () => ({ access_token: 'new' + refreshes, expires_in: 3600 }) }; }
     seen.push(o.headers.Authorization);
     if (o.headers.Authorization === 'Bearer revoked') return { ok: false, status: 401, json: async () => ({ error: { message: 'Invalid Credentials' } }) };
-    return { ok: true, status: 200, json: async () => ({ items: [{ snippet: { title: 'Mine' }, statistics: {}, contentDetails: { relatedPlaylists: { uploads: 'UU' } } }] }) };
+    return { ok: true, status: 200, json: async () => ({ items: [{ id: 'v', snippet: { title: 'Mine', resourceId: { videoId: 'v' } }, statistics: {}, contentDetails: { relatedPlaylists: { uploads: 'UU' } } }] }) };
   } });
   const expired = { accessToken: 'old', refreshToken: 'r1', expiresAt: Date.now() - 1000 };
   assert.strictEqual((await q.read('youtube', expired)).title, 'Mine');
