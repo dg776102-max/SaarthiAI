@@ -3512,7 +3512,7 @@ function help(){
  const h=document.createElement('b');h.textContent='Install Saarthi';
  const p=document.createElement('p');p.textContent=ios?'In Safari, tap the Share button, then "Add to Home Screen".':android?'In Chrome, open the menu, then "Install app" or "Add to Home screen".':'In Chrome or Edge, click the install icon at the right of the address bar, or open the menu and choose "Install Saarthi AI".';
  d.append(h,p);
- if(android){const a=document.createElement('a');a.href='https://github.com/dg776102-max/SaarthiAI/releases/tag/app-latest';a.target='_blank';a.rel='noopener';a.textContent='Or download the Android APK';d.append(a,document.createElement('br'))}
+ 
  const ok=document.createElement('button');ok.textContent='Close';ok.style.cssText='margin-top:12px;border:0;border-radius:999px;background:#2f6fed;color:#fff;padding:9px 18px;font:inherit';ok.onclick=()=>d.close();d.append(ok);
  d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 }
