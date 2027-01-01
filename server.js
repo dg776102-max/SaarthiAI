@@ -212,6 +212,10 @@ async function probeModels() {
   };
   if (GEMINI_API_KEY) GEMINI_CODER_MODELS.forEach(m => jobs.push(ask('google', GEMINI_BASE_URL, GEMINI_API_KEY, m)));
   if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
+    // Explicit reachability + latency probes for GLM-5.3 and its Flash variant.
+    // Log only HTTP status and timing; never log the key or generated response.
+    jobs.push(ask('nvidia-glm-probe', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'z-ai/glm-5.3'));
+    jobs.push(ask('nvidia-glm-probe', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'z-ai/glm-5.3-flash'));
     const names = new Set([...NVIDIA_DEFAULTS.coder, ...NVIDIA_DEFAULTS.smart, ...NVIDIA_DEFAULTS.fast, ...NVIDIA_DEFAULTS.deep].filter(n => !n.startsWith(GAI) && !n.startsWith(APX)));
     const live = await nvidiaLive().catch(() => null);
     names.forEach(n => { if (!live || live.has(n)) jobs.push(ask('nvidia', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, n)); else console.log('[MODEL_PROBE] nvidia', n, 'NOT AVAILABLE for this key'); });
