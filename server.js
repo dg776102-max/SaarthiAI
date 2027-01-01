@@ -1419,7 +1419,7 @@ async function tinyFishImages(query, max = 4) {
     if (!isHttpUrl(imageUrl) || /^(?:data|blob):/i.test(imageUrl) || /\.svg(?:[?#]|$)/i.test(imageUrl) || seen.has(imageUrl)) return;
     // Accept normal image file URLs and common image-CDN URLs that omit file extensions.
     if (!/\.(?:png|jpe?g|webp|gif|avif)(?:[?#]|$)/i.test(imageUrl) &&
-        !/(?:images\.unsplash\.com|images\.pexels\.com|cdn\.pixabay\.com|upload\.wikimedia\.org|images\. istockphoto\.com)/i.test(imageUrl)) return;
+        !/(?:images\.unsplash\.com|images\.pexels\.com|cdn\.pixabay\.com|upload\.wikimedia\.org|images\.istockphoto\.com)/i.test(imageUrl)) return;
     seen.add(imageUrl);
     out.push({ url: imageUrl, thumb: imageUrl, title: plainText(title || query).slice(0, 140), page, credit: plainText(credit || '').slice(0, 80), license: '', source: 'TinyFish' });
   };
