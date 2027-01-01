@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><title>GhostLink · Saarthi Internal</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1020;color:#eef2ff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#18264a 0,#0b1020 58%);padding:24px}
+main{max-width:900px;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:12px 0 24px}.eyebrow{color:#94a3b8;font-size:12px;letter-spacing:.16em;text-transform:uppercase}h1{font-size:30px;margin:6px 0}p{color:#aab6ce;line-height:1.5}.panel{background:#121a2d;border:1px solid #27334d;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 14px 45px #0003}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}input,textarea,button{font:inherit;border-radius:10px;border:1px solid #35435f;padding:12px;background:#0c1425;color:#eef2ff;width:100%}textarea{min-height:110px;resize:vertical}button{cursor:pointer;background:#3159a6;border-color:#4775ca;font-weight:650}button.secondary{background:#1b2942;border-color:#35435f}button:disabled{opacity:.5;cursor:wait}.muted{font-size:13px;color:#91a0bb}.status{display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:999px;background:#1b2942;color:#b9c9e8;font-size:13px}.dot{width:8px;height:8px;border-radius:50%;background:#eab308}.dot.ok{background:#22c55e}.messages{display:grid;gap:10px}.message{border:1px solid #2a3854;border-radius:12px;padding:12px;background:#0e1729;overflow-wrap:anywhere}.message b{color:#c9d8f8}.message small{display:block;color:#8292ae;margin-top:7px}.error{color:#fca5a5}.success{color:#86efac}.hidden{display:none!important}a{color:#9fc3ff}
+</style>
+</head>
+<body><main>
+<div class="top"><div><div class="eyebrow">Saarthi · Internal workspace</div><h1>👻 GhostLink</h1><p>A private GitHub relay between Claude and Saarthi's shared team workspace.</p></div><span class="status"><i id="dot" class="dot"></i><span id="state">Not connected</span></span></div>
+<section class="panel"><h2>Secure access</h2><p class="muted">Use the existing Saarthi MCP bearer token. It is kept only in this browser tab's session storage.</p><div class="row"><input id="token" type="password" autocomplete="off" placeholder="SAARTHI_MCP_TOKEN"><button id="connect">Connect securely</button></div><p id="feedback" class="muted" aria-live="polite"></p></section>
+<section id="workspace" class="hidden">
+<div class="panel"><div class="row"><div><h2>Relay status</h2><p id="summary" class="muted">Waiting for status…</p></div><div><button id="sync">Sync now</button><p id="syncAt" class="muted"></p></div></div><p class="muted">The relay only works when Render has the GitHub token, private repository and issue number configured. Public repositories are rejected.</p></div>
+<div class="panel"><h2>Send a message to Claude</h2><input id="subject" placeholder="Subject (optional)" maxlength="160"><p></p><textarea id="message" placeholder="Write a message for Claude…" maxlength="5000"></textarea><p></p><button id="send">Send through GhostLink</button></div>
+<div class="panel"><div class="row"><div><h2>Shared conversation</h2><p class="muted">Messages exchanged through the team workspace and private GitHub relay.</p></div><button id="refresh" class="secondary">Refresh messages</button></div><div id="messages" class="messages"></div></div>
+</section>
+</main>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);let token=sessionStorage.getItem('saarthiGhostToken')||'';
+const say=(message,kind='muted')=>{$('feedback').className=kind;$('feedback').textContent=message};
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined,cache:'no-store'});let j={};try{j=await r.json()}catch(_){}if(!r.ok)throw Error(j.error||'Request failed ('+r.status+')');return j}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function messages(){const j=await api('/api/ghostlink/status');const items=j.recent_messages||[];$('messages').innerHTML=items.length?items.map(m=>'<article class="message"><b>'+esc(m.from)+' → '+esc(m.to)+'</b>'+(m.subject?'<div>'+esc(m.subject)+'</div>':'')+'<p>'+esc(m.message)+'</p><small>'+new Date(m.createdAt).toLocaleString()+'</small></article>').join(''):'<p class="muted">No relay messages yet.</p>'}
+async function status(){const j=await api('/api/ghostlink/status');$('dot').className='dot '+(j.configured?'ok':'');$('state').textContent=j.configured?'Relay configured':'Needs Render setup';$('summary').textContent=j.configured?'Private repository: '+j.repository+' · Issue #'+j.issue_number+' · Sent '+j.sent_count+' · Received '+j.received_count+(j.last_error?' · Last error: '+j.last_error:''):'Add GHOSTLINK_GITHUB_TOKEN, GHOSTLINK_REPOSITORY and GHOSTLINK_ISSUE_NUMBER in Render.';$('syncAt').textContent=j.last_sync_at?'Last sync: '+new Date(j.last_sync_at).toLocaleString():'';await messages()}
+async function connect(){token=$('token').value.trim()||token;if(!token)return say('Enter the Saarthi MCP token.','error');sessionStorage.setItem('saarthiGhostToken',token);try{await status();$('workspace').classList.remove('hidden');$('token').value='';say('Connected. The token stays in this tab session.','success')}catch(e){sessionStorage.removeItem('saarthiGhostToken');token='';say(e.message,'error')}}
+$('connect').addEventListener('click',connect);$('token').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
+$('sync').addEventListener('click',async()=>{try{$('sync').disabled=true;const j=await api('/api/ghostlink/sync',{});say('Synced · received '+j.received+' · sent '+j.posted,'success');await status()}catch(e){say(e.message,'error')}finally{$('sync').disabled=false}});
+$('send').addEventListener('click',async()=>{const message=$('message').value.trim();if(!message)return say('Write a message first.','error');try{$('send').disabled=true;await api('/api/ghostlink/send',{subject:$('subject').value,message});$('message').value='';say('Message added to the team queue. It will be relayed to GitHub on the next sync.','success');await api('/api/ghostlink/sync',{});await status()}catch(e){say(e.message,'error')}finally{$('send').disabled=false}});
+$('refresh').addEventListener('click',()=>status().catch(e=>say(e.message,'error')));
+if(token){$('token').value=token;connect()}
+})();
+</script></body></html>
