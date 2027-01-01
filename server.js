@@ -371,8 +371,9 @@ function isLocalRequest(req) {
 }
 const MAX_CHAT_BODY_BYTES = 16 * 1024 * 1024;
 const MAX_IMAGE_TRANSFORM_BODY_BYTES = 4 * 1024 * 1024;   // base64 JPEG exports from the client-side target formatter
-const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;      // file uploads (base64 of a file up to MAX_FILE_BYTES)
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
+// Base64 JSON adds ~33% overhead; keep the decoded file cap at 30 MiB on Render Free.
+const MAX_UPLOAD_BYTES = 42 * 1024 * 1024;
+const MAX_FILE_BYTES = 30 * 1024 * 1024;
 const MAX_FILE_TEXT = 60000;                    // characters of a file the AI reads
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
