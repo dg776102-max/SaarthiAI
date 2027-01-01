@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101827"><meta name="description" content="Connect your phone or tablet to Saarthi AI with permission-based device access.">
+<meta name="theme-color" content="#101827"><link rel="manifest" href="/saarthi-mobile.webmanifest"><meta name="description" content="Connect your phone or tablet to Saarthi AI with permission-based device access.">
 <title>Saarthi Connect · Mobile</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#141f31;--line:#2b3b54;--text:#eef4ff;--muted:#9aabc2;--blue:#4385ef;--green:#42c99a;--red:#e76d79}
@@ -81,5 +81,6 @@ $('#pairBtn').onclick=pair;$('#disconnect').onclick=async()=>{if(credential)try{
 $('#folderBtn').onclick=chooseFolder;$('#fileBtn').onclick=chooseFiles;$('#screenBtn').onclick=shareScreen;$('#cameraBtn').onclick=()=>preview('camera');$('#micBtn').onclick=()=>preview('mic');$('#stopMedia').onclick=stopMedia;$('#approveBtn').onclick=()=>decide(true);$('#denyBtn').onclick=()=>decide(false);
 try{const saved=JSON.parse(localStorage.getItem(storeKey)||'null');if(saved?.token&&saved?.id){credential=saved;showConnected();pollLoop()}}catch(_){}
 if(!$('#deviceName').value)$('#deviceName').value='My '+platform()+' device';
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/saarthi-mobile-sw.js',{scope:'/'}).catch(()=>{});
 })();
 </script></body></html>
