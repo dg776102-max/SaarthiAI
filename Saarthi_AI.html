@@ -1532,11 +1532,11 @@ async function send(){
  if((!text&&!ready.length&&!carry)||busy||!cur)return;
  if(settings.voiceReplies)speakNextReply=true;
  if(atts.some(a=>a.status==='loading')){flashTray('Still reading your files…');return}
-	 const coding=$('model').value==='coder';
+	 const coding=$('model').value==='coder',mentioned=/(^|\s)@[a-z]/i.test(text); // an @mention is never a web or video tool request
 	 if(coding&&window.__blockedInCoding&&window.__blockedInCoding(text))return window.__codingNote(text);
-	 if(!coding&&!ready.length&&window.__videoIntent&&window.__videoIntent(text)){q.value='';window.__videoMaker(text);return}
-	 if(!ready.length&&window.__webIntent){const wi=window.__webIntent(text);if(wi){q.value='';window.__webTools(wi.mode,wi.query,wi.url);return}}
-	 if(!coding&&!ready.length&&window.__voiceIntent){const v=window.__voiceIntent(text);if(v){if(v.say)return sendVoice(text,v.say.slice(0,5000));q.value='';window.__voiceStudio();return}}
+	 if(!mentioned&&!coding&&!ready.length&&window.__videoIntent&&window.__videoIntent(text)){q.value='';window.__videoMaker(text);return}
+	 if(!mentioned&&!ready.length&&window.__webIntent){const wi=window.__webIntent(text);if(wi){q.value='';window.__webTools(wi.mode,wi.query,wi.url);return}}
+	 if(!mentioned&&!coding&&!ready.length&&window.__voiceIntent){const v=window.__voiceIntent(text);if(v){if(v.say)return sendVoice(text,v.say.slice(0,5000));q.value='';window.__voiceStudio();return}}
 	 if(window.__agentIntent&&window.__agentIntent(text,ready))return window.__agentRun(text,ready);
 	 if(!text)text=ready.some(a=>a.transcribed)?'Please show the transcript of the attached audio exactly, preserving its spoken language.':ready.some(a=>a.kind==='file')?'Please read the attached file and tell me what it contains.':carry?'':'Please look at the attached picture and describe it.';
 	 const musicText=coding||ready.some(a=>a.kind==='image')?'':musicTextFromRequest(text);if(musicText&&!voiceTextFromRequest(text)){return sendVoice(text,text.slice(0,500),'music')}
@@ -3160,7 +3160,45 @@ let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame((
  .plg-build form{grid-template-columns:1fr}
  .plg-build label.full,.plg-build .build-actions,.plg-build .build-note{grid-column:1}
 }
-@media(prefers-reduced-motion:reduce){.plg-card{animation:none}}
+#plg{background:linear-gradient(180deg,#dbeafe 0,var(--bg,#f6f9fe) 340px)}
+[data-theme=dark] #plg,body.dark #plg{background:var(--bg,#0f1626)}
+#plg .vh{border-bottom:0;margin-bottom:10px;padding-bottom:0}
+#plg .vh h1{font-size:clamp(30px,6vw,44px);letter-spacing:-1.2px}
+.plg-dock{display:flex;gap:18px;overflow-x:auto;padding:18px 4px 14px;margin-bottom:18px;position:relative;min-height:96px;align-items:flex-start}
+.plg-dock::after{content:"";position:absolute;left:0;right:0;top:40px;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--ac,#2f6fed),#7fb4ff 60%,transparent);z-index:0}
+#plg .plg-plug{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;width:68px;flex:none;color:var(--tx);font-size:11px;position:relative;z-index:1}
+.plg-plug>span:last-child{max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plg-plug .plg-logo{width:46px;height:46px;border-radius:50%;border:3px solid var(--ac,#2f6fed);transition:transform .15s}
+.plg-plug:hover .plg-logo{transform:translateY(-3px)}
+.plg-plug.off .plg-logo{border-color:var(--bd);filter:grayscale(1)}
+.plg-empty{position:relative;z-index:1;margin:46px 0 0;font-size:13px;color:var(--mu)}
+.plg-tabs{background:var(--card);border-radius:999px}
+.plg-tabs button{border-radius:999px}
+.plg-tabs button.on{background:var(--ac,#2f6fed);color:#fff}
+.plg-search{border-radius:999px;padding:13px 18px}
+.plg-group{font:600 15px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;margin:22px 0 2px;display:flex;gap:8px;align-items:center}
+.plg-group span{font-size:11px;color:var(--mu);background:var(--side);border-radius:999px;padding:2px 8px}
+.plg-card{border-radius:22px;padding:16px;transition:border-color .15s,box-shadow .15s}
+.plg-card:hover{border-color:var(--ac);box-shadow:0 10px 26px -18px #2f6fed}
+.plg-card.live{background:linear-gradient(160deg,var(--side),var(--card) 55%);border-color:#9cc2ff}
+.plg-card.hit{box-shadow:0 0 0 3px var(--ac)}
+.plg-card .top>div{flex:1}
+.plg-card .vrow button,.plg-run button{border-radius:999px;padding:8px 14px}
+#plg .plg-pin{border:0;background:none;color:var(--mu);font-size:20px;line-height:1;padding:4px;align-self:flex-start}
+#plg .plg-pin[aria-pressed="true"]{color:#e8a800}
+#plg .plg-go{background:var(--ac,#2f6fed);border:0;color:#fff;border-radius:999px;padding:11px 18px;font:inherit;font-size:13px}
+.plg-dev{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd)}
+.plg-dev:last-of-type{margin-bottom:12px}
+.plg-dev i{width:10px;height:10px;border-radius:50%;background:#aab3c5;flex:none}
+.plg-dev i.on{background:#1fa855}
+.plg-dev span{flex:1;min-width:0;overflow-wrap:anywhere}
+.plg-dev small{display:block;color:var(--mu)}
+.plg-dev button,.plg-pair button{border:1px solid var(--bd);background:var(--side);color:var(--tx);border-radius:999px;padding:7px 12px;font-size:12px}
+.plg-pair ol{padding-left:20px;font-size:13px;line-height:1.6}
+.plg-pair li{margin:8px 0}
+.plg-pair pre{white-space:pre-wrap;word-break:break-all;background:var(--side);border-radius:10px;padding:10px;font-size:12px;margin:6px 0;user-select:all}
+.plg-small{font-size:12px;color:var(--mu);margin:14px 0 0!important}
+@media(prefers-reduced-motion:reduce){.plg-card{animation:none}.plg-plug .plg-logo{transition:none}}
 </style>
 <script id="plgjs">
 (()=>{
@@ -3168,7 +3206,11 @@ let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame((
 const E=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
 const btn=(text,cls,fn)=>{const b=E('button',cls||'',text);b.type='button';b.onclick=fn;return b};
 const KINDS=[['','All'],['on','Connected'],['social','Social'],['email','Email'],['phone','Messages'],['post','Posts and alerts'],['developer','Developer'],['data','Data']];
-let root,list=[],custom=[],published=[],signedIn=false,ready=true,kind='',find='',view='discover';
+let root,list=[],custom=[],published=[],devices=[],devicesAllowed=true,signedIn=false,ready=true,kind='',find='',view='discover';
+const pins=(()=>{try{return new Set(JSON.parse(localStorage.getItem('sa_pins')||'[]'))}catch(_){return new Set()}})();
+const savePins=()=>{try{localStorage.setItem('sa_pins',JSON.stringify([...pins]))}catch(_){}};
+const GROUPS=[['social','Social'],['email','Email'],['phone','Messages'],['post','Posts and alerts'],['developer','Developer'],['data','Data']];
+const useInChat=id=>{root.classList.add('hide');const q=document.getElementById('q');q.value='@'+id+' '+q.value.replace(new RegExp('^@'+id+'\\s*'),'');q.focus();q.dispatchEvent(new Event('input',{bubbles:true}))};
 async function call(path,body){
  const h={'Content-Type':'application/json'};try{if(token)h.Authorization='Bearer '+token}catch(_){}
  const res=await fetch(path,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});
@@ -3198,11 +3240,14 @@ function runCustom(p,card){
  box.replaceChildren(f);ta.focus();
 }
 function card(p,n){
- const c=E('div','plg-card');c.style.animationDelay=Math.min(n,10)*25+'ms';
- const top=E('div','top'),name=E('div');name.append(E('b','',p.name),E('small','plg-author','By '+(p.author||'Saarthi AI')));if(p.connected)name.append(E('span','plg-on','Connected'));top.append(logo(p),name);
+ const c=E('div','plg-card'+(p.connected?' live':''));c.dataset.id=p.id;c.style.animationDelay=Math.min(n,10)*25+'ms';
+ const top=E('div','top'),name=E('div');name.append(E('b','',p.name),E('small','plg-author','@'+p.id));if(p.connected)name.append(E('span','plg-on','Connected'));
+ const pin=btn(pins.has(p.id)?'★':'☆','plg-pin',()=>{pins.has(p.id)?pins.delete(p.id):pins.add(p.id);savePins();paint()});pin.setAttribute('aria-pressed',pins.has(p.id));pin.setAttribute('aria-label','Pin '+p.name);
+ top.append(logo(p),name,pin);
  const row=E('div','vrow');
  if(!p.connected)row.append(btn(signedIn?'Connect':'Log in to connect','pri',()=>connect(p,c)));
  else{
+  row.append(btn('Use in chat','pri',()=>useInChat(p.id)));
   if(p.reads)row.append(btn('Open','',()=>open(p,c)));
   if(p.sends)row.append(btn(p.id==='instagram'?'Publish':'Send','',()=>compose(p,c)));
   row.append(btn('Disconnect','',async ev=>{const b=ev.currentTarget;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to disconnect';return}try{await call('/api/workspace/plugins/remove',{id:p.id});await load()}catch(e){c.querySelector('.plg-extra').textContent=e.message}}));
@@ -3299,16 +3344,62 @@ function uploadPluginForm(){
  };
  panel.append(f);return panel;
 }
+function dock(){
+ const box=root.querySelector('.plg-dock'),on=list.filter(p=>p.connected),kids=[];
+ on.forEach(p=>{const b=btn('','plg-plug',()=>focusCard(p.id));b.append(logo(p),E('span','',p.name));kids.push(b)});
+ devices.forEach(d=>{const b=btn('','plg-plug'+(d.online?'':' off'),()=>{view='devices';paint()});b.append(E('span','plg-logo',d.platform==='Android'?'📱':'💻'),E('span','',d.name));kids.push(b)});
+ if(!kids.length)kids.push(E('p','plg-empty',signedIn?'Nothing is plugged in yet. Connect something below, then type @ in chat to use it.':'Log in, connect a service, then type @ in chat to use it.'));
+ box.replaceChildren(...kids);
+ root.querySelector('#plg-count').textContent=on.length+devices.length?on.length+' plugin'+(on.length===1?'':'s')+' and '+devices.length+' device'+(devices.length===1?'':'s')+' plugged in':'Plug your accounts and devices into Saarthi';
+}
+function focusCard(id){
+ view='discover';kind='';find='';root.querySelector('.plg-search').value='';paint();
+ const c=root.querySelector('.plg-card[data-id="'+CSS.escape(id)+'"]');if(!c)return;
+ c.scrollIntoView({block:'center'});c.classList.add('hit');setTimeout(()=>c.classList.remove('hit'),1600);
+}
+window.__pluginFocus=id=>{window.__plugins();let n=0;const t=setInterval(()=>{if(list.length||++n>30){clearInterval(t);if(id)focusCard(id)}},100)};
+function devicePane(){
+ const pane=root.querySelector('#plg-devices'),box=E('div','plg-build');
+ box.append(E('h2','','Your devices'),E('p','','Saarthi can search and edit files, run commands and servers, open apps and links, and take screenshots on your own computer. It asks you on that computer before each action. Passwords, keys, browser data and Google account data are refused.'));
+ if(!signedIn){box.append(btn('Log in to connect a device','plg-go',()=>window.__signIn&&window.__signIn(false)));pane.replaceChildren(box);return}
+ if(!devicesAllowed){box.append(E('p','','This account cannot connect devices.'));pane.replaceChildren(box);return}
+ devices.forEach(d=>{const r=E('div','plg-dev'),t=E('span');t.append(E('b','',d.name),E('small','',(d.platform||'Computer')+', '+(d.online?'online':'offline')));const rm=btn('Remove','',async()=>{if(rm.dataset.sure!=='1'){rm.dataset.sure='1';rm.textContent='Tap again to remove';return}await fetch('/api/devices/'+d.id,{method:'DELETE',headers:{Authorization:'Bearer '+token}});load()});r.append(E('i',d.online?'on':''),t,rm);box.append(r)});
+ const out=E('div','plg-pair'),get=btn('Connect a device','plg-go',async()=>{
+  get.disabled=true;
+  try{const r=await call('/api/devices/pair',{}),cmd='node saarthi-connect.js '+location.origin+' '+r.code;
+   const ol=E('ol'),step=(text,node)=>{const li=E('li','',text);if(node)li.append(node);ol.append(li)};
+   const dl=E('a','','Download saarthi-connect.js');dl.href='/saarthi-connect.js';dl.download='saarthi-connect.js';
+   step('On that computer, install Node.js from nodejs.org (Android: install Termux, then run "pkg install nodejs").');
+   step('Save this file: ',dl);
+   const pre=E('pre','',cmd),copy=btn('Copy','',()=>{navigator.clipboard&&navigator.clipboard.writeText(cmd);copy.textContent='Copied'});
+   step('Open a terminal in the folder with the file and run (the code works for 10 minutes):',pre);ol.lastChild.append(copy);
+   step('Keep that window open. Refresh this page to see it online, then type "list my Desktop folder on my computer" in chat.');
+   out.replaceChildren(ol,btn('Refresh','',()=>load()));
+  }catch(e){out.replaceChildren(E('p','',e.message))}
+  get.disabled=false;
+ });
+ box.append(get,out,E('p','plg-small','iPhone and iPad do not let any app run commands, so they cannot be connected. Your Google Drive and Photos folders on a computer work like any other folder.'));
+ pane.replaceChildren(box);
+}
 function paint(){
- const discover=root.querySelector('#plg-discover'),your=root.querySelector('#plg-your'),customPane=root.querySelector('#plg-custom-url'),uploadPane=root.querySelector('#plg-upload');
- [discover,your,customPane,uploadPane].forEach((p,i)=>{p.hidden=( ['discover','your','custom-url','upload'][i]!==view );});
+ const names=['discover','your','devices','custom-url','upload'],panes=names.map(n=>root.querySelector('#plg-'+n));
+ const [discover,your,devPane,customPane,uploadPane]=panes;
+ panes.forEach((p,i)=>{p.hidden=names[i]!==view});
  root.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
+ dock();
  if(view==='discover'){
-  const term=find.toLowerCase(),items=list.filter(p=>(!kind||(kind==='on'?p.connected:p.kind===kind))&&(p.name+' '+p.about+' '+(p.author||'')).toLowerCase().includes(term)).map(p=>({p,builtin:true}));
-  items.push(...published.filter(p=>(p.name+' '+p.description+' '+p.author).toLowerCase().includes(term)).map(p=>({p,builtin:false})));
-  items.sort((a,b)=>Number(Boolean(b.p.connected))-Number(Boolean(a.p.connected)));
-  root.querySelector('#plg-discover-grid').replaceChildren(...items.map((x,i)=>x.builtin?card(x.p,i):customCard(x.p,false,i)));
+  const term=find.toLowerCase().replace(/^@/,''),items=list.filter(p=>(!kind||(kind==='on'?p.connected:p.kind===kind))&&(p.id+' '+p.name+' '+p.about+' '+(p.author||'')).toLowerCase().includes(term)).map(p=>({p,builtin:true}));
+  items.push(...published.filter(p=>(p.name+' '+p.description+' '+p.author).toLowerCase().includes(term)&&(!kind||kind==='on'&&p.connected)).map(p=>({p,builtin:false})));
+  const make=(x,i)=>x.builtin?card(x.p,i):customCard(x.p,false,i),out=[];
+  const section=(title,rows)=>{if(!rows.length)return;const h=E('h3','plg-group',title);h.append(E('span','',String(rows.length)));const g=E('div','plg-grid');g.append(...rows.map(make));out.push(h,g)};
+  const first=x=>x.p.connected||pins.has(x.p.id);
+  section('Connected and pinned',items.filter(first));
+  GROUPS.forEach(([k,t])=>section(t,items.filter(x=>!first(x)&&x.builtin&&x.p.kind===k)));
+  section('From the Saarthi directory',items.filter(x=>!first(x)&&!x.builtin));
+  root.querySelector('#plg-discover-grid').replaceChildren(...out);
   root.querySelector('#plg-note').textContent=!ready?'Plugin storage is not configured. Add PLUGIN_SECRET_KEY in Render.':items.length?'':'No plugins match your search.';
+ }else if(view==='devices'){
+  devicePane();
  }else if(view==='your'){
   root.querySelector('#plg-your-grid').replaceChildren(...custom.map((p,i)=>customCard(p,true,i)));
   root.querySelector('#plg-your-note').textContent=custom.length?'':'No custom plugins yet. Use Custom URL or Upload plugin to add one.';
@@ -3320,24 +3411,131 @@ function paint(){
  root.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===kind));
 }
 async function load(){
- try{const data=await call('/api/workspace/plugins');list=data.plugins||[];custom=data.customPlugins||[];published=data.publishedPlugins||[];ready=data.ready;signedIn=data.signedIn!==false;
-  const fan=root.querySelector('.plg-fan');if(fan&&!fan.childElementCount)['youtube','instagram','tiktok','whatsapp','slack','notion'].forEach((id,i)=>{const p=list.find(x=>x.id===id);if(p){const l=logo(p);l.style.setProperty('--i',i);fan.append(l)}});
+ try{const data=await call('/api/workspace/plugins');list=data.plugins||[];
+  devices=[];if(data.signedIn!==false){try{const d=await call('/api/devices');devices=d.devices||[];devicesAllowed=d.allowed!==false}catch(_){}}custom=data.customPlugins||[];published=data.publishedPlugins||[];ready=data.ready;signedIn=data.signedIn!==false;
   paint();
  }catch(err){root.querySelector('#plg-note').textContent=err.message}
 }
 function build(){
  root=E('div','hide');root.id='plg';root.setAttribute('role','dialog');root.setAttribute('aria-label','Plugins');
- root.innerHTML='<div class="vw"><div class="vh"><div class="plg-headtext"><h1>Plugins</h1><p>Discover integrations, connect a website API, or upload your own plugin.</p></div><button type="button" class="plg-close" data-x aria-label="Close plugins">×</button></div><nav class="plg-tabs" role="tablist" aria-label="Plugin sections"><button type="button" data-view="discover" class="on" role="tab">Discover</button><button type="button" data-view="your" role="tab">Your plugins</button><button type="button" data-view="custom-url" role="tab">Custom URL connector</button><button type="button" data-view="upload" role="tab">Upload plugin</button></nav><section class="plg-pane" id="plg-discover"><div class="plg-tools-row"><input type="search" class="plg-search" placeholder="Search plugins" aria-label="Search plugins"></div><div class="plg-kinds" data-kinds></div><p id="plg-note" role="status"></p><div class="plg-grid" id="plg-discover-grid"></div></section><section class="plg-pane" id="plg-your" hidden><p id="plg-your-note" role="status"></p><div class="plg-grid" id="plg-your-grid"></div></section><section class="plg-pane" id="plg-custom-url" hidden></section><section class="plg-pane" id="plg-upload" hidden></section></div>';
+ root.innerHTML='<div class="vw"><div class="vh"><div class="plg-headtext"><h1>Plugins</h1><p id="plg-count"></p></div><button type="button" class="plg-close" data-x aria-label="Close plugins">×</button></div><div class="plg-dock" aria-label="Plugged in"></div><nav class="plg-tabs" role="tablist" aria-label="Plugin sections"><button type="button" data-view="discover" class="on" role="tab">Discover</button><button type="button" data-view="your" role="tab">Your plugins</button><button type="button" data-view="devices" role="tab">Your devices</button><button type="button" data-view="custom-url" role="tab">Custom URL connector</button><button type="button" data-view="upload" role="tab">Upload plugin</button></nav><section class="plg-pane" id="plg-discover"><div class="plg-tools-row"><input type="search" class="plg-search" placeholder="Search plugins (press /)" aria-label="Search plugins"></div><div class="plg-kinds" data-kinds></div><p id="plg-note" role="status"></p><div id="plg-discover-grid"></div></section><section class="plg-pane" id="plg-your" hidden><p id="plg-your-note" role="status"></p><div class="plg-grid" id="plg-your-grid"></div></section><section class="plg-pane" id="plg-devices" hidden></section><section class="plg-pane" id="plg-custom-url" hidden></section><section class="plg-pane" id="plg-upload" hidden></section></div>';
  document.body.appendChild(root);
  KINDS.forEach(([k,t])=>{const b=btn(t,'',()=>{kind=k;paint()});b.dataset.k=k;root.querySelector('[data-kinds]').append(b)});
  root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;paint()});
  root.querySelector('.plg-search').oninput=e=>{find=e.target.value;paint()};
  root.querySelector('[data-x]').onclick=()=>root.classList.add('hide');
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root)root.classList.add('hide')});
+document.addEventListener('keydown',e=>{
+ if(!root||root.classList.contains('hide'))return;
+ if(e.key==='Escape')root.classList.add('hide');
+ if(e.key==='/'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.preventDefault();view='discover';paint();root.querySelector('.plg-search').focus()}
+});
 window.__plugins=()=>{if(!root)build();root.classList.remove('hide');document.getElementById('side')?.classList.remove('open');load()};
 const back=new URLSearchParams(location.search).get('oauth');
 if(location.hash==='#plugins'||back){history.replaceState(null,'',location.pathname);setTimeout(()=>{window.__plugins();if(back)setTimeout(()=>{const n=root.querySelector('#plg-note'),who=back.startsWith('google')?'Google':'GitHub';n.textContent=back.endsWith('_connected')?who+' is connected.':who+' was not connected. Please try again.'},1500)},900)}
+})();
+</script>
+<style id="atcss">
+#atbox{position:fixed;z-index:90;max-height:min(320px,45vh);overflow-y:auto;background:var(--card,#fff);color:var(--tx,#14213d);border:1px solid var(--bd,#d8e2f4);border-radius:18px;box-shadow:0 18px 46px -20px #16386e80;padding:6px}
+#atbox button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border:0;background:none;color:inherit;border-radius:12px;padding:8px 10px;font:inherit;font-size:14px}
+#atbox button[aria-selected="true"]{background:var(--side,#eaf2ff)}
+#atbox img,#atbox i{width:22px;height:22px;flex:none;object-fit:contain;font-style:normal;text-align:center}
+#atbox img{background:#fff;border-radius:6px}
+#atbox span{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#atbox small{color:var(--mu,#5b6b8a);margin-left:6px}
+#atbox em{font-style:normal;font-size:11px;color:var(--mu,#5b6b8a)}
+</style>
+<script id="atjs">
+(()=>{
+'use strict';
+const q=document.getElementById('q');if(!q)return;
+let items=[],loaded=0,loading=null,box=null,shown=[],at=0,start=-1;
+const auth=()=>{try{return token?{Authorization:'Bearer '+token}:{}}catch(_){return{}}};
+function load(){
+ if(loading||Date.now()-loaded<20000)return loading;
+ loading=fetch('/api/mentions',{headers:auth()}).then(r=>r.json()).then(d=>{items=d.items||[];loaded=Date.now()}).catch(()=>{}).finally(()=>{loading=null});
+ return loading;
+}
+const close=()=>{if(box)box.remove();box=null;start=-1};
+const ICON={skill:'✦',device:'💻',connector:'🔌'};
+function pick(x){
+ const end=q.selectionStart,before=q.value.slice(0,start)+'@'+x.id+' ';
+ q.value=before+q.value.slice(end);q.setSelectionRange(before.length,before.length);close();q.focus();q.dispatchEvent(new Event('input',{bubbles:true}));
+}
+function draw(){
+ if(!box){box=document.createElement('div');box.id='atbox';box.setAttribute('role','listbox');box.setAttribute('aria-label','Plugins, skills and connectors');document.body.appendChild(box)}
+ box.replaceChildren(...shown.map((x,i)=>{
+  const b=document.createElement('button');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',i===at);
+  const ic=document.createElement(x.type==='plugin'?'img':'i');if(x.type==='plugin'){ic.src='/plugin-icon/'+x.id;ic.alt=''}else ic.textContent=ICON[x.type]||'@';
+  const t=document.createElement('span');t.textContent='@'+x.id;const sm=document.createElement('small');sm.textContent=x.name+', '+x.about;t.append(sm);
+  const em=document.createElement('em');em.textContent=x.type==='plugin'&&!x.connected?'not connected':x.type;
+  b.append(ic,t,em);b.onmousedown=e=>e.preventDefault();b.onclick=()=>pick(x);return b}));
+ const r=(document.getElementById('bar')||q).getBoundingClientRect();
+ box.style.left=r.left+'px';box.style.width=r.width+'px';box.style.bottom=(innerHeight-r.top+8)+'px';box.style.maxHeight=Math.max(132,Math.min(320,r.top-16))+'px';
+ box.children[at]?.scrollIntoView({block:'nearest'});
+}
+const rank=x=>x.type==='skill'?1:x.connected?0:2; // your own things, then skills, then the rest
+function update(){
+ const m=/(^|\s)@([\w-]*)$/.exec(q.value.slice(0,q.selectionStart));
+ if(!m)return close();
+ start=q.selectionStart-m[2].length-1;const term=m[2].toLowerCase();
+ const show=()=>{
+  if(start<0)return;
+  shown=items.filter(x=>(x.id+' '+x.name+' '+x.type+'s').toLowerCase().includes(term)).sort((a,b)=>Number(b.id.startsWith(term))-Number(a.id.startsWith(term))||rank(a)-rank(b)).slice(0,30);
+  if(!shown.length||(shown.length===1&&shown[0].id===term)){if(box)box.remove();box=null;return}
+  at=0;draw();
+ };
+ const wait=load();show();if(wait)wait.then(show);
+}
+// Voice typing writes "at the rate youtube": turn it into @youtube when a real name follows.
+function spoken(){
+ if(!/at the rate/i.test(q.value))return;
+ const next=q.value.replace(/\bat the rate(?: of)?\s+([a-z][\w-]*(?: (?:review|studio|helper|writer|script|simply))?)/gi,(all,word)=>{
+  const key=word.toLowerCase().replace(/ /g,'-'),hit=items.find(x=>x.id===key||x.id.replace(/-/g,'')===key.replace(/-/g,'')||x.name.toLowerCase().replace(/ /g,'-')===key)||(/^(plugins|skills|connectors|devices)$/.test(key)?{id:key}:null);
+  return hit?'@'+hit.id:all;
+ });
+ if(next!==q.value)q.value=next;
+}
+q.addEventListener('input',()=>{if(/at the rate/i.test(q.value))Promise.resolve(load()).then(spoken);update()});
+q.addEventListener('focus',()=>load());
+q.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==q)close()},150));
+document.addEventListener('keydown',e=>{
+ if(!box||e.target!==q)return;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){at=(at+(e.key==='ArrowDown'?1:shown.length-1))%shown.length;draw()}
+ else if((e.key==='Enter'&&!e.shiftKey)||e.key==='Tab')pick(shown[at]);
+ else if(e.key==='Escape')close();
+ else return;
+ e.preventDefault();e.stopImmediatePropagation();
+},true);
+
+// "open @youtube" shows it in Plugins; "@youtube show my stats" and "... on my computer" go to the terminal.
+const OPEN=/^\s*(?:please\s+)?(?:open|see)\s+@([\w-]+)\s*$|^\s*@(plugins|connectors|devices)\s*$/i;
+const ACT=/\b(?:show|read|check|get|list|post|send|publish|upload|share|use|run|open|find|search|copy|make|create|write|save|dikhao|bhejo)\b/i;
+const DEVICE=/\b(?:on|from|in) my (?:computer|laptop|pc|mac|macbook|phone|tablet|device)\b|^\s*device\s+(?:list|ls|read|find|search|get|put|write|edit|run|start|logs|stop|open|screenshot)\b/i;
+// The chat's terminal code installs itself late, so wrap it only once the page has finished loading.
+const install=()=>{
+const base=window.__agentIntent,run=window.__agentRun;
+let opening='';
+window.__agentIntent=(t,...rest)=>{
+ opening='';
+ const open=OPEN.exec(t);if(open){opening=(open[1]||open[2]).toLowerCase();return true}
+ if(base&&base(t,...rest))return true;
+ let member=false;try{member=Boolean(token)&&!isGuest&&!busy}catch(_){}
+ if(!member||/^\s*(?:how|what|why|explain|kya|kaise)\b/i.test(t))return false;
+ const ids=(t.match(/(^|\s)@[\w-]+/g)||[]).map(x=>x.trim().slice(1).toLowerCase());
+ if(items.some(x=>ids.includes(x.id)&&x.connected&&(x.type==='plugin'||x.type==='connector'||x.type==='device'))&&ACT.test(t))return true;
+ return DEVICE.test(t)&&items.some(x=>x.type==='device');
+};
+window.__agentRun=(...args)=>{
+ if(!opening)return run&&run(...args);
+ const id=opening;opening='';q.value='';close();q.dispatchEvent(new Event('input',{bubbles:true}));
+ if(id==='skills'){q.value='@';q.focus();update();return}
+ window.__pluginFocus(/^(plugins|connectors)$/.test(id)?'':id);
+};
+};
+const later=()=>setTimeout(install,0);
+document.readyState==='complete'?later():window.addEventListener('load',later);
+setTimeout(load,1500);
 })();
 </script>
 <style id="navfix">nav.nav button svg{width:18px;height:18px;flex:none}</style>

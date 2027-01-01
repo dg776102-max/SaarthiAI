@@ -32,7 +32,7 @@ function parseStep(text) {
   if (web && web[2].trim() && (!first || web.index <= first.index)) return { type: web[1], thought: text.slice(0, web.index).trim().slice(0, 300), command: web[2].trim().slice(0, 1000) };
   const fin = /^\s*FINAL:\s*([\s\S]*)$/m.exec(text);
   const block = /```(?:bash|sh|shell)?(?:[ \t]+[^\n]*)?\n([\s\S]*?)```/.exec(text);
-  if (block && block[1].trim()) return { type: 'run', thought: text.slice(0, block.index).trim().slice(0, 300), command: block[1].trim().slice(0, 4000) };
+  if (block && block[1].trim()) return { type: 'run', thought: text.slice(0, block.index).trim().slice(0, 300), command: block[1].trim().slice(0, /^\s*device\s/.test(block[1]) ? 40000 : 4000) };
   if (fin) return { type: 'final', summary: fin[1].trim().slice(0, 3000) };
   return { type: 'final', summary: text.slice(0, 1500) || 'The agent gave no answer.' };
 }
