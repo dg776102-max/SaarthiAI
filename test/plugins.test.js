@@ -94,3 +94,25 @@ test('Windsor is last, read-only, and totals rows per source', async () => {
   assert.strictEqual(out.items.length, 1);
   assert.strictEqual(out.stats[1].value, '4');
 });
+
+test('an expired or rejected YouTube token is refreshed instead of failing', async () => {
+  let refreshes = 0;
+  const seen = [];
+  const q = createPlugins({ secret: 'a-long-test-secret-value', googleClientId: 'c', googleClientSecret: 's', fetchImpl: async (url, o) => {
+    if (url.includes('oauth2.googleapis.com')) { refreshes++; return { ok: true, status: 200, json: async () => ({ access_token: 'new' + refreshes, expires_in: 3600 }) }; }
+    seen.push(o.headers.Authorization);
+    if (o.headers.Authorization === 'Bearer revoked') return { ok: false, status: 401, json: async () => ({ error: { message: 'Invalid Credentials' } }) };
+    return { ok: true, status: 200, json: async () => ({ items: [{ snippet: { title: 'Mine' }, statistics: {}, contentDetails: { relatedPlaylists: { uploads: 'UU' } } }] }) };
+  } });
+  const expired = { accessToken: 'old', refreshToken: 'r1', expiresAt: Date.now() - 1000 };
+  assert.strictEqual((await q.read('youtube', expired)).title, 'Mine');
+  await q.read('youtube', expired);
+  assert.strictEqual(refreshes, 1);
+  assert.ok(!seen.includes('Bearer old'));
+  assert.strictEqual((await q.read('youtube', { accessToken: 'revoked', refreshToken: 'r2', expiresAt: Date.now() + 3600000 })).title, 'Mine');
+  assert.strictEqual(refreshes, 2);
+});
+test('Google\'s own reason is shown when it refuses', async () => {
+  const q = createPlugins({ secret: 'a-long-test-secret-value', fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({ error: { message: 'YouTube Data API v3 is disabled.' } }) }) });
+  await assert.rejects(q.read('youtube', { accessToken: 't', expiresAt: Date.now() + 3600000 }), /Google refused this \(403\): YouTube Data API v3 is disabled/);
+});

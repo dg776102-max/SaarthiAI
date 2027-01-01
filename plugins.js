@@ -99,8 +99,30 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     let r;
     try { r = await fetchImpl(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(20000) }); }
     catch (_) { throw new Error('Could not reach the service. Try again.'); }
-    if (!r.ok) throw new Error(`The service refused this (${r.status}). Check the details you entered, or get a fresh token.`);
+    if (!r.ok) {
+      // Google says exactly what is wrong (API switched off, permission box left unticked); show that instead of a guess.
+      const why = /^https:\/\/(www|youtubeanalytics)\.googleapis\.com\//.test(url) ? String((await r.json().catch(() => ({})))?.error?.message || '').replace(/<[^>]*>/g, '').slice(0, 220) : '';
+      const error = new Error(why ? `Google refused this (${r.status}): ${why}` : `The service refused this (${r.status}). Check the details you entered, or get a fresh token.`);
+      error.status = r.status;
+      throw error;
+    }
     return r.json().catch(() => ({}));
+  }
+  // Google access tokens last one hour. Use the saved refresh token to get a new one, and keep it until it expires.
+  const googleTokens = new Map();
+  async function googleToken(v, force = false) {
+    const cached = v.refreshToken && googleTokens.get(v.refreshToken);
+    if (!force && cached && cached.expiresAt > Date.now() + 60000) return cached.token;
+    if (!force && v.accessToken && Number(v.expiresAt || 0) > Date.now() + 60000) return v.accessToken;
+    const again = 'Your Google connection has expired. Open Plugins and connect YouTube again.';
+    if (!googleClientId || !googleClientSecret || !v.refreshToken) throw new Error(again);
+    let refreshed;
+    try { refreshed = await json('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: googleClientId, client_secret: googleClientSecret, refresh_token: v.refreshToken, grant_type: 'refresh_token' }).toString() }); }
+    catch (_) { throw new Error(again); }
+    if (!refreshed.access_token) throw new Error(again);
+    if (googleTokens.size > 500) googleTokens.clear();
+    googleTokens.set(v.refreshToken, { token: refreshed.access_token, expiresAt: Date.now() + Number(refreshed.expires_in || 3600) * 1000 });
+    return refreshed.access_token;
   }
   const num = n => Number(n || 0).toLocaleString('en-IN');
   const stat = (label, value) => ({ label, value: num(value) });
@@ -108,6 +130,16 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
 
   // Reads for the social plugins: a title, a few numbers and recent posts.
   async function read(id, v) {
+    if (id !== 'youtube' && id !== 'ytstudio') return readOne(id, v);
+    const token = await googleToken(v);
+    try { return await readOne(id, v, token); }
+    catch (e) {
+      // Google can drop a token before its hour is up: refresh once and try again.
+      if (e.status !== 401 || !v.refreshToken) throw e;
+      return readOne(id, v, await googleToken(v, true));
+    }
+  }
+  async function readOne(id, v, token) {
     if (id === 'github') {
       const headers = { headers: { Authorization: `Bearer ${v.accessToken}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } };
       const me = await json('https://api.github.com/user', headers);
@@ -129,7 +161,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     }
     const yt = 'https://www.googleapis.com/youtube/v3/';
     if (id === 'youtube') {
-      const h = { headers: { Authorization: `Bearer ${v.accessToken}` } };
+      const h = { headers: { Authorization: `Bearer ${token}` } };
       const c = (await json(`${yt}channels?part=snippet,statistics,contentDetails&mine=true`, h)).items?.[0];
       if (!c) throw new Error('No YouTube channel was found for this Google account.');
       const list = await json(`${yt}playlistItems?part=snippet&maxResults=12&playlistId=${encodeURIComponent(c.contentDetails.relatedPlaylists.uploads)}`, h).catch(() => ({ items: [] }));
@@ -139,13 +171,6 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
         items: videos.map(x => item(x.snippet.title, x.snippet.thumbnails?.medium?.url, 'https://www.youtube.com/watch?v=' + x.id, `${num(x.statistics.viewCount)} views, ${num(x.statistics.likeCount)} likes`)) };
     }
     if (id === 'ytstudio') {
-      let token = v.accessToken;
-      if (!token || Number(v.expiresAt || 0) < Date.now() + 60000) {
-        if (!googleClientId || !googleClientSecret || !v.refreshToken) throw new Error('Google connection has expired. Please connect again.');
-        const refreshed = await json('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: googleClientId, client_secret: googleClientSecret, refresh_token: v.refreshToken, grant_type: 'refresh_token' }).toString() });
-        token = refreshed.access_token;
-        if (!token) throw new Error('Google connection has expired. Please connect again.');
-      }
       const h = { headers: { Authorization: `Bearer ${token}` } };
       const c = (await json(`${yt}channels?part=snippet&mine=true`, h)).items?.[0];
       const day = t => new Date(t).toISOString().slice(0, 10);
@@ -207,13 +232,7 @@ function createPlugins({ secret, googleClientId = '', googleClientSecret = '', f
     if (id === 'youtube') {
       if (!media && !mediaBytes) throw new Error('Choose a video file or add a public HTTPS video URL. YouTube Shorts are uploaded as videos; YouTube classifies eligible vertical videos as Shorts.');
       if (mediaKind === 'community') throw new Error('YouTube Community posts are not supported by the public YouTube Data API. Video and Shorts uploads are supported.');
-      let accessToken = v.accessToken || '';
-      if (Number(v.expiresAt || 0) < Date.now() + 60000) {
-        if (!googleClientId || !googleClientSecret || !v.refreshToken) throw new Error('Reconnect Google to refresh your YouTube upload permission.');
-        const refreshed = await json('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: googleClientId, client_secret: googleClientSecret, refresh_token: v.refreshToken, grant_type: 'refresh_token' }).toString() });
-        accessToken = refreshed.access_token || '';
-      }
-      if (!accessToken) throw new Error('Reconnect Google and grant YouTube upload access.');
+      const accessToken = await googleToken(v);
       let bytes = mediaBytes;
       let uploadMime = mime;
       if (!bytes) {

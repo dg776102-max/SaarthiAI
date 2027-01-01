@@ -3994,6 +3994,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
 });
 
 server.listen(PORT, () => {
+  require("./keep-awake").keepAwake();
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
   if (process.env.MODEL_PROBE !== 'false') setTimeout(() => probeModels().catch(() => {}), 15000);
   if (process.env.KIMI_ACCESS_PROBE === 'true') setTimeout(() => probeKimiAccess().catch(() => {}), 5000);
