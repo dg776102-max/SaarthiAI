@@ -63,7 +63,7 @@ function blob64(blob){return new Promise((resolve,reject)=>{const f=new FileRead
 async function execute(job){const a=job.args||{};switch(job.action){
 case'ls':return{ok:true,output:await listFolder(a.path||'~')};
 case'read':return{ok:true,output:(await readAction(a)).slice(0,30000)};
-case'get':{const f=await getFile(a.path);if(f.size>4*1024*1024)throw Error('File exceeds 4 MB.');return{ok:true,output:'File ready.',name:f.name,base64:await blob64(f)}}
+case'get':{const f=await getFile(a.path);if(f.size>4*1024*1024)throw Error('File exceeds 4 MB.');return{ok:true,output:'File ready.',name:f.name,mime:f.type||'application/octet-stream',base64:await blob64(f)}}
 case'find':return{ok:true,output:await findFiles(a.word,a.path)};
 case'search':return{ok:true,output:await searchText(a.word,a.path)};
 case'write':{let data=a.text;if(a.base64)data=Uint8Array.from(atob(a.base64),c=>c.charCodeAt(0));return{ok:true,output:await writeFile(a.path,data)}}
