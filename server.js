@@ -622,15 +622,14 @@ function safeUser(user, email) {
   return out;
 }
 function defaultSettings() {
-  return { language: 'auto', theme: 'system', accentColor: '#e8871e', memory: '', saveHistory: true, webSearch: false, pastChats: true, responseStyle: 'friendly', responseLength: 'default', emojiLevel: 'default', warmth: 'default', voiceReplies: false };
+  return { language: 'auto', theme: 'system', accentColor: '#2b6bef', memory: '', saveHistory: true, webSearch: false, pastChats: true, responseStyle: 'friendly', responseLength: 'default', emojiLevel: 'default', warmth: 'default', voiceReplies: false };
 }
 function normalizeSettings(settings) {
   const defaults = defaultSettings();
   const value = settings && typeof settings === 'object' ? settings : {};
   const language = typeof value.language === 'string' ? value.language.slice(0, 50) : defaults.language;
   const theme = ['system', 'light', 'dark'].includes(value.theme) ? value.theme : defaults.theme;
-  const accentColor = typeof value.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.accentColor)
-    ? value.accentColor : defaults.accentColor;
+  const accentColor = defaults.accentColor; // Saarthi blue for everyone; it cannot be changed.
   const memory = typeof value.memory === 'string' ? value.memory.slice(0, 5000) : defaults.memory;
   const saveHistory = typeof value.saveHistory === 'boolean' ? value.saveHistory : defaults.saveHistory;
   const webSearch = typeof value.webSearch === 'boolean' ? value.webSearch : defaults.webSearch;

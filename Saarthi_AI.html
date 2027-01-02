@@ -261,6 +261,15 @@ header{min-height:52px}
 .sug button span{font-size:20px}
 .sug button:hover{transform:translateY(-2px);border-color:var(--ac);box-shadow:var(--sh2)}
 @media(max-width:560px){.sug{grid-template-columns:1fr}}
+html body.ux:not(.coding) #app #under .only-code{display:none!important}
+html body.ux.coding #app #under .try button:not(.only-code){display:none!important}
+html body #settingsOverlay .snav button svg{width:18px;height:18px;flex:none}
+/* dark surfaces: controls sit one step above the sheet they are on */
+html[data-theme=dark] body .overlay .dialog,html[data-theme=dark] body #vx .vsec{--s2:#2a2c2e;--s3:#37393c;--card:#333537!important}
+html[data-theme=dark] body .overlay .dialog{background:#1e1f20!important}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]) body .overlay .dialog,html:not([data-theme=light]) body #vx .vsec{--s2:#2a2c2e;--s3:#37393c;--card:#333537!important}html:not([data-theme=light]) body .overlay .dialog{background:#1e1f20!important}}
+@media(max-width:620px){html body #vx .vh{flex-wrap:wrap;gap:8px}html body #vx .vh b{flex:1 0 100%;order:-1}html body #vx .vh .vb.ico{margin-left:auto}}
+html body.ux.coding #app #main .hello h1,html body.ux.coding #app #main .hello h1 .w{background-image:linear-gradient(90deg,#1766e8,#4f8bff)!important}
 /* composer */
 #inp{padding:4px 16px 14px;background:linear-gradient(to top,var(--bg) 72%,transparent)}
 .bar{border-radius:26px;padding:10px 12px;box-shadow:var(--sh2);transition:border-color .2s,box-shadow .25s,background-color .2s;position:relative}
@@ -892,7 +901,7 @@ function updateLimit(){
 }
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(typeof applySettings==='function'&&settings.theme==='system')applySettings()})}catch(_){}
 function applySettings(){
- const root=document.documentElement;const isDarkNow=settings.theme==='dark'||(settings.theme!=='light'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);const picked=(!settings.accentColor||(OLD_ACS.includes(String(settings.accentColor).toLowerCase())&&!store.get('sa_ac_set',false)))?DEFAULT_AC:settings.accentColor;const AC=(picked===DEFAULT_AC&&isDarkNow)?DEFAULT_AC_DARK:picked;root.style.setProperty('--ac',AC);
+ const root=document.documentElement;const isDarkNow=settings.theme==='dark'||(settings.theme!=='light'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);const picked=(!settings.accentColor||(OLD_ACS.includes(String(settings.accentColor).toLowerCase())&&!store.get('sa_ac_set',false)))?DEFAULT_AC:settings.accentColor;const AC=isDarkNow?DEFAULT_AC_DARK:DEFAULT_AC; /* the main colour is always Saarthi blue */root.style.setProperty('--ac',AC);
  /* light (pastel) accents get dark button text so it stays readable */
  {const h=String(AC).replace('#','');const n=parseInt(h.length===6?h:'2b6bef',16),lin=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};
   const L=0.2126*lin(n>>16&255)+0.7152*lin(n>>8&255)+0.0722*lin(n&255);root.style.setProperty('--acx',L>0.35?'#1f1e1d':'#ffffff')}
@@ -2807,7 +2816,7 @@ html body.ux .me button{flex:none}
 /* Interface v4: rearranges the existing screen. Every original control keeps its id, so features work as before. */
 (function(){
 const $=id=>document.getElementById(id);
-const P={plug:'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',phone:'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z',pen:'M4 20h4L19 9l-4-4L4 16v4M13.5 6.5l4 4',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7',term:'M3 5h18v14H3zM7 9l3 3-3 3M13 15h4',film:'M3 6h13v12H3zM16 10l5-3v10l-5-3',globe:'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',chat:'M4 5h16v11H9l-5 4z',code:'M8 7l-5 5 5 5M16 7l5 5-5 5',bolt:'M13 3L5 14h6l-1 7 8-11h-6z',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',mic:'M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3M6 11a6 6 0 0012 0M12 17v4',camera:'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7',plus:'M12 5v14M5 12h14',go:'M5 12h14M13 6l6 6-6 6',book:'M5 4h10a4 4 0 014 4v12H9a4 4 0 01-4-4zM9 9h6M9 13h6',clip:'M20 11l-8 8a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8',scissors:'M6 4a3 3 0 100 6 3 3 0 000-6M6 14a3 3 0 100 6 3 3 0 000-6M8.5 8.5L20 19M8.5 15.5L20 5',chart:'M5 20V11M12 20V4M19 20v-6',qr:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3M20 14v6h-6',swap:'M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4',lang:'M4 6h10M9 3v3M12 6c-1 5-4 8-8 9M6 10c2 3 4 4 7 5M13 21l4-10 4 10M14.5 18h5',doc:'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',scale:'M12 4v16M6 7h12M6 7l-3 7h6zM18 7l-3 7h6zM8 20h8',slides:'M3 4h18v12H3zM12 16v4M8 21h8',math:'M5 8h6M8 5v6M14 7h5M14 15h5M14 18h5M5 15l5 5M10 15l-5 5',user:'M12 4a4 4 0 100 8 4 4 0 000-8M4 20c1-4 4-6 8-6s7 2 8 6',brain:'M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V6a3 3 0 00-3-2M15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1',map:'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M12 9a3 3 0 100 6 3 3 0 000-6',team:'M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7M2 20c1-3 3-5 7-5s6 2 7 5M16 5a3.5 3.5 0 010 7M18 15c2 1 3 2 4 5'};
+const P={spark:'M12 3c.6 4.8 4.2 8.4 9 9-4.8.6-8.4 4.2-9 9-.6-4.8-4.2-8.4-9-9 4.8-.6 8.4-4.2 9-9z',plug:'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',phone:'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z',pen:'M4 20h4L19 9l-4-4L4 16v4M13.5 6.5l4 4',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7',term:'M3 5h18v14H3zM7 9l3 3-3 3M13 15h4',film:'M3 6h13v12H3zM16 10l5-3v10l-5-3',globe:'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',chat:'M4 5h16v11H9l-5 4z',code:'M8 7l-5 5 5 5M16 7l5 5-5 5',bolt:'M13 3L5 14h6l-1 7 8-11h-6z',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',mic:'M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3M6 11a6 6 0 0012 0M12 17v4',camera:'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7',plus:'M12 5v14M5 12h14',go:'M5 12h14M13 6l6 6-6 6',book:'M5 4h10a4 4 0 014 4v12H9a4 4 0 01-4-4zM9 9h6M9 13h6',clip:'M20 11l-8 8a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8',scissors:'M6 4a3 3 0 100 6 3 3 0 000-6M6 14a3 3 0 100 6 3 3 0 000-6M8.5 8.5L20 19M8.5 15.5L20 5',chart:'M5 20V11M12 20V4M19 20v-6',qr:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3M20 14v6h-6',swap:'M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4',lang:'M4 6h10M9 3v3M12 6c-1 5-4 8-8 9M6 10c2 3 4 4 7 5M13 21l4-10 4 10M14.5 18h5',doc:'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',scale:'M12 4v16M6 7h12M6 7l-3 7h6zM18 7l-3 7h6zM8 20h8',slides:'M3 4h18v12H3zM12 16v4M8 21h8',math:'M5 8h6M8 5v6M14 7h5M14 15h5M14 18h5M5 15l5 5M10 15l-5 5',user:'M12 4a4 4 0 100 8 4 4 0 000-8M4 20c1-4 4-6 8-6s7 2 8 6',brain:'M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V6a3 3 0 00-3-2M15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1',map:'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M12 9a3 3 0 100 6 3 3 0 000-6',team:'M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7M2 20c1-3 3-5 7-5s6 2 7 5M16 5a3.5 3.5 0 010 7M18 15c2 1 3 2 4 5'};
 const icon=n=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="'+(P[n]||P.grid)+'"/></svg>';
 const el=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html)e.innerHTML=html;return e};
 const label=(b,ic,text)=>{b.innerHTML=icon(ic);b.appendChild(document.createTextNode(text))};
@@ -2917,7 +2926,7 @@ const tileIcons={'Photo studio':'image','Chart maker':'chart','QR code':'qr','Co
 const tiles=$('hubTiles');
 const paintTiles=()=>{[...tiles.children].forEach((t,i)=>{if(t.dataset.ux)return;t.dataset.ux='1';t.style.animationDelay=Math.min(i*.035,.5)+'s';if(/Photo studio|Voice studio|Video maker/.test(t.textContent))t.classList.add('only-chat');const name=(t.querySelector('b')||{}).textContent||'',key=Object.keys(tileIcons).find(k=>name.startsWith(k));if(key&&t.firstElementChild){t.firstElementChild.removeAttribute('style');t.firstElementChild.className='ti';t.firstElementChild.innerHTML=icon(tileIcons[key])}})};
 if(tiles){new MutationObserver(paintTiles).observe(tiles,{childList:true});paintTiles()}
-[['general','gear'],['language','lang'],['personal','brain'],['data','doc']].forEach(([p,ic])=>{const b=document.querySelector('.snav [data-pane="'+p+'"]');if(b)label(b,ic,' '+b.textContent.replace(/^\S+\s/,''))});
+[['general','gear'],['language','lang'],['personal','brain'],['data','doc'],['style','spark']].forEach(([p,ic])=>{const b=document.querySelector('.snav [data-pane="'+p+'"]');if(b)label(b,ic,' '+b.textContent.replace(/^[^A-Za-z]+/,''))});
 [['pickFiles','clip'],['pickPhotos','image'],['openMediaEditor','scissors'],['openCamera','camera'],['openVideoRecorder','film']].forEach(([id,ic])=>{const m=$(id)&&$(id).querySelector('.mi');if(m)m.innerHTML=icon(ic)});
 
 const menuIcons={'Prompt library':'book','Copy chat':'doc','Back up':'swap','Restore':'swap','Tools & stats':'grid','Create & tools':'grid'};
@@ -4181,6 +4190,254 @@ let t=0;
 new MutationObserver(()=>{clearTimeout(t);t=setTimeout(decorate,300)}).observe(chat,{childList:true,subtree:true});
 new MutationObserver(paint).observe(document.getElementById('app'),{attributes:true,attributeFilter:['class']});
 decorate();
+})();
+</script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&display=swap">
+<style id="g3">
+/* Saarthi, Gemini-style. One token set for every screen; the main colour is always Saarthi blue. */
+html,html body.ux,html body.ux #app,html body.ux.coding,html body.ux.coding #app,html body #settingsOverlay,html body #vx,html body #vcall,html body #vpick,html body #plg,html body #ved{
+ --bg:#fff!important;--side:#f0f4f9!important;--card:#fff!important;--s2:#f0f4f9;--s3:#e5ebf4;--tx:#1f1f1f!important;--mu:#5f6368!important;--bd:#dfe4ec!important;--line:#dfe4ec!important;--ub:#e9eef6!important;--ac:#2b6bef!important;--acx:#fff!important;--tone:#d3e3fd;--tonetx:#0b2f6b;--sh:0 1px 2px rgba(20,40,80,.1),0 2px 10px rgba(20,40,80,.07);--gs:'Google Sans Flex','Google Sans','Saarthi UI',system-ui,-apple-system,'Segoe UI',sans-serif}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]),html:not([data-theme=light]) body.ux,html:not([data-theme=light]) body.ux #app,html:not([data-theme=light]) body.ux.coding,html:not([data-theme=light]) body.ux.coding #app,html:not([data-theme=light]) body #settingsOverlay,html:not([data-theme=light]) body #vx,html:not([data-theme=light]) body #vpick,html:not([data-theme=light]) body #plg,html:not([data-theme=light]) body #ved{
+ --bg:#131314!important;--side:#1b1c1d!important;--card:#1e1f20!important;--s2:#1e1f20;--s3:#2d2f31;--tx:#e3e3e3!important;--mu:#a2a7ad!important;--bd:#36383b!important;--line:#36383b!important;--ub:#2a2b2d!important;--ac:#7aa7ff!important;--acx:#06214f!important;--tone:#1f3760;--tonetx:#d3e3fd}}
+html[data-theme=dark],html[data-theme=dark] body.ux,html[data-theme=dark] body.ux #app,html[data-theme=dark] body.ux.coding,html[data-theme=dark] body.ux.coding #app,html[data-theme=dark] body #settingsOverlay,html[data-theme=dark] body #vx,html[data-theme=dark] body #vpick,html[data-theme=dark] body #plg,html[data-theme=dark] body #ved{
+ --bg:#131314!important;--side:#1b1c1d!important;--card:#1e1f20!important;--s2:#1e1f20;--s3:#2d2f31;--tx:#e3e3e3!important;--mu:#a2a7ad!important;--bd:#36383b!important;--line:#36383b!important;--ub:#2a2b2d!important;--ac:#7aa7ff!important;--acx:#06214f!important;--tone:#1f3760;--tonetx:#d3e3fd}
+html body,html body button,html body input,html body textarea,html body select,html body.ux #app #main .hello h1,html body #plg .vh h1,html body #ved h1,html body .dialog h2,html body h3{font-family:var(--gs)!important}
+html body,html body.ux,html body.ux #app,html body.ux #app #main{background:var(--bg)!important;color:var(--tx)}
+html body #sea{display:none!important}
+
+/* sidebar */
+html body.ux #app #side{background:var(--side)!important;border:0!important;padding:14px 12px!important;gap:4px}
+html body.ux #app #side .brand{padding:2px 6px 16px!important}
+html body.ux #app #side .brand span{font-size:21px!important;font-weight:500}
+html body.ux #app #side #new{align-self:flex-start;width:auto!important;border:0!important;border-radius:16px!important;background:var(--tone)!important;color:var(--tonetx)!important;padding:14px 20px 14px 16px!important;font-weight:600;box-shadow:none!important;margin-bottom:10px}
+html body.ux #app #side .sbox input{border:0!important;border-radius:999px!important;background:var(--s3)!important;padding:10px 16px!important}
+html body.ux #app #side .nav button,html body.ux #app #side #settingsBtn{border:0!important;border-radius:999px!important;min-height:40px;padding:8px 16px!important;font-weight:450;background:transparent;box-shadow:none!important}
+html body.ux #app #side .nav button:hover,html body.ux #app #side #settingsBtn:hover{background:var(--s3)!important;transform:none!important}
+html body.ux #app #side .recents{font-size:14px!important;font-weight:600;color:var(--tx)!important;padding:18px 16px 6px!important}
+html body.ux #app #list>*:not(.auth-hint){border-radius:999px!important}
+html body.ux #app #list>*:hover{background:var(--s3)!important}
+html body.ux #app #list>.on,html body.ux #app #list>.active,html body.ux #app #list [aria-current=true]{background:var(--tone)!important;color:var(--tonetx)!important}
+html body.ux #app #side .me{border:0!important;border-radius:999px;background:var(--bg);padding:8px 10px!important}
+
+/* top bar and greeting */
+html body.ux #app #main header{background:transparent!important;border:0!important}
+html body.ux #app #main .hello{display:block;text-align:left!important;max-width:760px;margin:0 auto!important;padding:0 10px}
+html body.ux #app #main .hello .mark{width:46px!important;height:46px!important;margin:0 0 14px!important;display:block}
+html body.ux #app #main .hello h1{font-size:clamp(34px,5.4vw,52px)!important;font-weight:500!important;line-height:1.15!important;text-align:left!important;margin:0 0 4px!important}
+html body.ux #app #main .hello p{display:block!important;font-size:clamp(20px,3vw,30px);color:var(--mu)!important;opacity:.75;margin:0 0 10px!important;font-weight:400}
+html body.ux #app #main .hello .sug,html body.ux #app #main .hello .quick-actions{display:none!important}
+html body.ux #app #main #under{max-width:780px;margin-inline:auto}
+html body.ux #under .try{display:flex!important;flex-wrap:wrap;justify-content:center;gap:8px}
+html body.ux #under .try h3{display:none}
+html body.ux #under .try button,html body.ux #under .chiprow button{flex:0 1 auto!important;display:flex!important;flex-direction:row!important;align-items:center!important;width:auto!important;min-height:44px!important;gap:10px!important;padding:10px 18px!important;border:1px solid var(--bd)!important;border-radius:999px!important;background:var(--card)!important;box-shadow:none!important;font-size:14px;animation-delay:var(--d)}
+html body.ux #under .try button:hover,html body.ux #under .chiprow button:hover{background:var(--s2)!important;border-color:var(--bd)!important;transform:none!important}
+html body.ux #under .try button span{order:0!important;flex:0 1 auto!important}
+html body.ux #under .try button .ic:first-child{align-self:center!important;width:18px!important;height:18px!important;padding:0!important;background:none!important}
+
+/* composer */
+html body.ux #app #main #bar{background:var(--card)!important;border:1px solid var(--bd)!important;border-radius:32px!important;box-shadow:var(--sh)!important;animation:none!important;padding:10px 12px!important;max-width:780px;margin-inline:auto}
+html body.ux #app #main #bar:focus-within{box-shadow:0 2px 6px rgba(20,40,80,.1),0 8px 30px rgba(43,107,239,.17)!important;border-color:color-mix(in srgb,var(--ac) 40%,var(--bd))!important}
+html body.ux #app #main #bar .cc{align-self:flex-start!important;margin:0 0 2px!important;transform:none;background:var(--s2)!important;border:0!important}
+html body.ux #app #main #bar textarea{font-size:16px!important;padding:10px 10px!important}
+html body.ux #app #main #bar .barrow button{border:0!important;box-shadow:none!important}
+html body.ux #app #main #bar .sendbtn:not(.stopmode){background:var(--tone)!important;color:var(--tonetx)!important;border-radius:50%!important;box-shadow:none!important}
+
+/* messages */
+html body #chat .m.u .ub{background:var(--ub)!important;color:var(--tx)!important;border:0!important;border-radius:24px 6px 24px 24px!important;padding:12px 18px!important;font-size:16px;box-shadow:none!important}
+html body #chat .m.a{background:none!important;border:0!important;box-shadow:none!important}
+html body #chat .m.a .body{font-size:16px;line-height:1.75}
+html body #chat .m.a .who b{font-weight:600;color:var(--tx)!important}
+html body #chat .m.a .who .elapsed{display:none}
+html body #chat .m.a .who .copy{display:none}
+html body #chat .m.a pre{border-radius:16px!important}
+html body #chat .ab,html body #chat .fb,html body #chat .gemmod,html body #chat .gemexp{border:0!important;border-radius:999px!important;background:transparent!important}
+html body #chat .ab:hover,html body #chat .fb:hover,html body #chat .gemmod:hover,html body #chat .gemexp:hover{background:var(--s2)!important}
+html body #chat .exportbar button:not(.gemexp){border:1px solid var(--bd)!important;border-radius:999px!important}
+
+/* thinking and searching, ChatGPT style */
+html body #chat .task{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:4px 0 12px!important}
+html body #chat .task .thead{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;border:0!important;background:none!important;box-shadow:none!important;padding:2px 0!important;color:var(--mu)!important;font-size:15.5px!important;cursor:pointer}
+html body #chat .task .thead .ttitle,html body #chat .task .thead .ttime,html body #chat .task .thead .tspin{display:none!important}
+html body #chat .task .thead .tcaret{order:2;transition:transform .2s;font-size:17px;line-height:1}
+html body #chat .task.open .thead .tcaret{transform:rotate(90deg)}
+html body #chat .task:not(.open) .sthought,html body #chat .task:not(.open) .tsteps{display:none!important}
+html body #chat .task .sthought,html body #chat .task .tsteps{margin:8px 0 0!important;padding:0 0 0 16px!important;border:0!important;border-left:2px solid var(--bd)!important;border-radius:0!important;background:none!important;color:var(--mu);font-size:14px}
+html body #chat .task .sthlabel{display:none!important}
+html body #chat .task .sthtext{display:block!important;max-height:260px;overflow:auto;white-space:pre-wrap;background:none!important}
+html body #chat .task .step{background:none!important;border:0!important;box-shadow:none!important}
+.g3shim{background:linear-gradient(90deg,var(--mu) 35%,var(--tx) 50%,var(--mu) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-fill-color:transparent;animation:g3shim 1.6s linear infinite}
+@keyframes g3shim{from{background-position:150% 0}to{background-position:-100% 0}}
+html body #chat .srch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:none!important;border:0!important;box-shadow:none!important;padding:2px 0!important;color:var(--mu)!important;font-size:15px}
+html body #chat .srch .globe{display:none}
+html body #chat .srch::before{content:"";width:16px;height:16px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'/%3E%3C/svg%3E") center/contain no-repeat}
+html body #chat .srch:not(.done) span{background:linear-gradient(90deg,var(--mu) 35%,var(--tx) 50%,var(--mu) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:g3shim 1.6s linear infinite}
+html body #chat .srch .qtxt{border:1px solid var(--bd);border-radius:999px;padding:3px 12px;font-size:13px;animation:none!important;color:var(--mu)!important;-webkit-text-fill-color:var(--mu)}
+html body #chat .srchslot .chips{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;margin:8px 0 4px;padding-bottom:4px}
+html body #chat .srchslot .chip{flex:0 0 190px;display:flex;flex-direction:column;gap:3px;border:0!important;border-radius:16px!important;background:var(--s2)!important;padding:10px 12px!important;white-space:normal}
+html body #chat .srchslot .chip .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;font-size:13px}
+html body #chat .m.a:not(.fin) .taskslot:empty+.revslot+.srchslot:empty~.body:empty::before{content:"Thinking";background:linear-gradient(90deg,var(--mu) 35%,var(--tx) 50%,var(--mu) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:g3shim 1.6s linear infinite;font-size:15.5px}
+
+/* menus and popovers */
+html body .popmenu,html body .gemmenu,html body .toast,html body #toolsSheet .sheet{border:0!important;border-radius:20px!important;background:var(--s2)!important;box-shadow:0 4px 24px rgba(0,0,0,.18)!important}
+html body .popmenu{padding:8px!important}
+html body .popmenu button{border:0!important;border-radius:12px!important;background:transparent}
+html body .popmenu button:hover{background:var(--s3)!important}
+html body .popmenu button.on,html body .popmenu button[aria-checked=true],html body .popmenu button.sel{background:var(--tone)!important;color:var(--tonetx)!important}
+html body #gemtemp{border:0!important;background:var(--s2)!important}
+
+/* dialogs and settings */
+html body .overlay{background:rgba(20,28,45,.4)!important;backdrop-filter:blur(3px)}
+html body .overlay .dialog{background:var(--card)!important;color:var(--tx);border:0!important;border-radius:28px!important;box-shadow:0 24px 70px rgba(0,0,0,.28)!important}
+html body .dialog button{border:0;border-radius:999px;background:var(--s2);color:var(--tx);padding:10px 20px}
+html body .dialog button.save{background:var(--ac)!important;color:var(--acx)!important}
+html body .dialog input:not([type=checkbox]):not([type=radio]):not([type=range]),html body .dialog select,html body .dialog textarea{border:1px solid transparent!important;border-radius:14px!important;background:var(--s2)!important;color:var(--tx);padding:12px 14px!important;font-size:16px}
+html body .dialog input:focus,html body .dialog select:focus,html body .dialog textarea:focus{border-color:var(--ac)!important;outline:0}
+html body #settingsOverlay .dialog.wide{width:min(860px,94vw)!important;max-width:none!important;height:min(620px,90dvh);display:flex;flex-direction:column;padding:0!important;overflow:hidden}
+html body #settingsOverlay .shead{border:0!important;padding:22px 28px 10px!important}
+html body #settingsOverlay .shead h2{font-size:26px!important;font-weight:500;margin:0}
+html body #settingsOverlay .sbody{flex:1;min-height:0;display:flex;border:0!important}
+html body #settingsOverlay .snav{width:230px;flex:none;border:0!important;background:none!important;padding:8px 12px!important;display:flex;flex-direction:column;gap:4px}
+html body #settingsOverlay .snav button{display:flex;align-items:center;gap:12px;text-align:left;background:transparent;border-radius:999px!important;padding:12px 18px!important;white-space:nowrap}
+html body #settingsOverlay .snav button.on{background:var(--tone)!important;color:var(--tonetx)!important;font-weight:600}
+html body #settingsOverlay .spanes{flex:1;min-width:0;overflow:auto;padding:6px 28px 20px 16px}
+html body #settingsOverlay .pane{padding:0!important}
+html body #settingsOverlay label{display:block;font-size:14px;font-weight:600;margin:18px 0 8px;color:var(--tx)}
+html body #settingsOverlay .pane select,html body #settingsOverlay .pane textarea{width:100%}
+html body #settingsOverlay .pane textarea{min-height:220px}
+html body #settingsOverlay label.setting-check{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:18px;font-weight:450;background:var(--s2);border-radius:18px;padding:16px 18px;margin:10px 0}
+html body #settingsOverlay .setting-check input{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:32px;margin:0;border-radius:999px;background:var(--s3);border:2px solid var(--mu);position:relative;cursor:pointer;transition:background .2s}
+html body #settingsOverlay .setting-check input::after{content:"";position:absolute;top:6px;left:6px;width:16px;height:16px;border-radius:50%;background:var(--mu);transition:all .2s}
+html body #settingsOverlay .setting-check input:checked{background:var(--ac);border-color:var(--ac)}
+html body #settingsOverlay .setting-check input:checked::after{top:2px;left:22px;width:24px;height:24px;background:#fff}
+html body #settingsOverlay .sfoot{border:0!important;display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:10px 24px 18px!important}
+html body #settingsOverlay .sfoot .dialog-actions{display:flex;gap:8px;width:auto}
+html body #settingsOverlay .sfoot .dialog-actions button{flex:0 0 auto;width:auto}
+html body #settingsOverlay #setColor,html body #settingsOverlay #swatches,html body #settingsOverlay label[for=setColor],html body #settingsOverlay #swatches+.hint{display:none!important}
+.g3theme{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+html body .dialog .g3theme button{display:flex;flex-direction:column;gap:10px;align-items:center;padding:12px!important;border-radius:20px;border:2px solid transparent}
+html body .dialog .g3theme button[aria-pressed=true]{border-color:var(--ac);background:var(--tone);color:var(--tonetx)}
+.g3theme i{display:block;width:100%;height:54px;border-radius:12px;border:1px solid var(--bd);background:#fff}
+.g3theme [data-v=dark] i{background:#131314}.g3theme [data-v=system] i{background:linear-gradient(105deg,#fff 50%,#131314 50%)}
+@media(max-width:640px){html body #settingsOverlay .dialog.wide{width:100vw!important;height:100dvh;border-radius:0!important}html body #settingsOverlay .sbody{flex-direction:column}html body #settingsOverlay .snav{width:auto;flex-direction:row;overflow-x:auto}html body #settingsOverlay .spanes{padding:6px 18px 18px}}
+
+/* full screens */
+html body #vx,html body #plg,html body #ved,html body #vpick{background:var(--bg)!important;color:var(--tx)}
+html body #vx .vh b,html body #plg .vh h1,html body #ved header h1{font-size:clamp(28px,4vw,40px)!important;font-weight:500!important;letter-spacing:-.02em;background:linear-gradient(90deg,#1766e8,#4f8bff 55%,#9a6fe0);-webkit-background-clip:text;background-clip:text;color:transparent!important;flex:1}
+html body #vx .vb,html body #plg button,html body #ved button{box-shadow:none}
+html body #vx .vb{border:0;background:var(--s2);color:var(--tx)}
+html body #vx .vb:hover{background:var(--s3)}
+html body #vx .vb.pri{background:var(--ac)!important;color:var(--acx)!important}
+html body #vx .vw{width:min(1120px,100%);padding-inline:24px}
+.g3cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.g3cols{grid-template-columns:1fr}}
+html body #vx .vbox{background:var(--s2)!important;border:0!important;box-shadow:none!important;border-radius:32px;padding:22px}
+html body #vx .vbox textarea{min-height:240px;font-size:19px;line-height:1.6}
+html body #vx #vx-go{margin-left:auto;padding-inline:28px}
+html body #vx .vsec{background:var(--s2)!important;border:0!important;border-radius:24px;padding:6px 18px;margin:0 0 12px}
+html body #vx .vchips button{border:0;background:var(--card);color:var(--tx)}
+html body #vx .vtake{background:var(--s2)!important;border:0;border-radius:24px}
+html body #vx .vx-in,html body #vx select,html body #vpick input,html body #vpick select{border:0!important;background:var(--card);color:var(--tx)}
+html body #vpick .vcard{background:var(--s2)!important;box-shadow:none;border-radius:24px}
+
+/* voice call: Gemini Live */
+html body #vcall{--bg:#0b0c10!important;--card:#1e1f20!important;--tx:#e8eaed!important;--line:#36383b!important;--ac:#7aa7ff!important;color:#e8eaed!important;background:#0b0c10!important}
+html body #vcall::before{content:"";position:absolute;left:-20%;right:-20%;bottom:-32%;height:68%;background:radial-gradient(closest-side,rgba(43,107,239,.75),rgba(43,107,239,.28) 55%,transparent);filter:blur(30px);animation:g3live 6s ease-in-out infinite alternate;pointer-events:none}
+@keyframes g3live{from{transform:translateX(-7%) scaleY(.9)}to{transform:translateX(7%) scaleY(1.15)}}
+html body #vcall>*{position:relative}
+html body #vcall .vh b{font-weight:500}
+html body #vcall .vb{border:0;background:rgba(255,255,255,.1);color:#fff;backdrop-filter:blur(8px)}
+html body #vcall #vc-text{border:0!important;background:rgba(255,255,255,.1)!important;color:#fff}
+html body #vcall .vc-bar{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+html body #vcall .vc-bar .vb{display:flex;flex-direction:column;align-items:center;justify-content:center;width:76px;height:76px;padding:6px;border-radius:50%;font-size:11.5px;line-height:1.2;text-align:center}
+html body #vcall .vc-bar .vb[aria-pressed=true]{background:#d3e3fd;color:#0b2f6b}
+html body #vcall .vc-bar .vb.end{background:#e5484d!important;color:#fff}
+
+/* plugins: an apps list */
+html body #plg .vw{width:min(920px,100%)}
+html body #plg .vh{border:0!important}
+html body #plg .plg-close,html body #ved header button{border:0!important;border-radius:50%!important;background:var(--s2)!important;color:var(--tx)}
+html body #plg .plg-tabs{background:none;border:0;border-bottom:1px solid var(--bd);border-radius:0;width:100%;padding:0;gap:8px}
+html body #plg .plg-tabs button{border-radius:0!important;background:none!important;box-shadow:none!important;border-bottom:3px solid transparent;padding:12px 14px;font-size:14px}
+html body #plg .plg-tabs button.on{color:var(--ac)!important;border-bottom-color:var(--ac)}
+html body #plg .plg-search{border:0!important;border-radius:999px;background:var(--s2)!important;padding:15px 22px;font-size:16px}
+html body #plg .plg-kinds button{border:1px solid var(--bd);border-radius:10px;background:transparent;padding:8px 14px}
+html body #plg .plg-kinds button[aria-pressed=true]{background:var(--tone);color:var(--tonetx);border-color:transparent}
+html body #plg .plg-group{font-size:18px;font-weight:500;margin:26px 6px 10px}
+html body #plg .plg-grid{display:flex;flex-direction:column;gap:3px;border-radius:24px;overflow:hidden}
+html body #plg .plg-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 16px;border:0!important;border-radius:6px!important;background:var(--s2)!important;padding:16px 18px;box-shadow:none!important}
+html body #plg .plg-card>*{grid-column:1/-1}
+html body #plg .plg-card>.top{grid-column:1;grid-row:1}
+html body #plg .plg-card>p{grid-column:1;grid-row:2;font-size:13.5px}
+html body #plg .plg-card>.vrow{grid-column:2;grid-row:1/span 2;justify-content:flex-end}
+html body #plg .plg-card .vrow button,html body #plg .plg-run button{border:0;border-radius:999px;padding:10px 18px;background:var(--card)}
+html body #plg .plg-card .vrow button.pri,html body #plg .plg-run button.pri{background:var(--tone)!important;color:var(--tonetx)!important;font-weight:600}
+html body #plg .plg-build{background:var(--s2);border:0;border-radius:28px}
+html body #plg .plg-build input:not([type=checkbox]),html body #plg .plg-build textarea{border:0;background:var(--card)}
+@media(max-width:620px){html body #plg .plg-card>.vrow{grid-column:1/-1;grid-row:auto;justify-content:flex-start}}
+
+/* video editor */
+html body #ved .in{max-width:760px}
+html body #ved .drop{border:0!important;border-radius:32px!important;background:var(--s2)!important;padding:36px 20px!important}
+html body #ved .drop:hover{background:var(--s3)!important}
+html body #ved textarea{border:1px solid var(--bd)!important;border-radius:28px!important;background:var(--card)!important;color:var(--tx);box-shadow:var(--sh);padding:20px 22px!important;font-size:16px}
+html body #ved .chips button{border:0!important;background:var(--s2)!important;color:var(--tx);border-radius:10px!important}
+html body #ved .pri{background:var(--ac)!important;color:var(--acx)!important;border-radius:999px!important}
+</style>
+<script id="g3js">
+(()=>{
+'use strict';
+/* Thinking, ChatGPT style: one quiet line that says what is happening, with the details folded away. */
+const keepTask=makeTaskPanel;
+window.makeTaskPanel=function(slot,started){
+ const api=keepTask(slot,started),wrap=slot.querySelector('.task');if(!wrap)return api;
+ const head=wrap.querySelector('.thead'),label=document.createElement('span');head.prepend(label);
+ let touched=false,searched=false;
+ head.addEventListener('click',()=>{touched=true});
+ const fold=()=>{if(!touched){wrap.classList.remove('open');head.setAttribute('aria-expanded','false')}};
+ const paint=()=>{
+  const title=wrap.querySelector('.ttitle'),done=wrap.classList.contains('fin'),active=wrap.querySelector('.step.active .stitle');
+  const all=[...wrap.querySelectorAll('.step:not(.skipped) .stitle')].map(n=>n.textContent).join(' ');
+  searched=searched||/search|web|source/i.test(all);
+  let words;
+  if(done){const s=(title.textContent.match(/\d+/)||['1'])[0];words=/stopped/i.test(title.textContent)?'Stopped thinking':(searched?'Searched the web and thought for ':'Thought for ')+s+(s==='1'?' second':' seconds')}
+  else{const a=active?active.textContent:'';words=/search|web|source/i.test(a)?'Searching the web':/imag|draw|paint/i.test(a)?'Creating your image':/writ|answer|compos/i.test(a)?'Writing':'Thinking'}
+  if(label.textContent!==words)label.textContent=words;
+  label.classList.toggle('g3shim',!done);
+ };
+ new MutationObserver(paint).observe(wrap,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']});
+ const plan=api.plan,restore=api.restore;
+ api.plan=items=>{plan(items);fold();paint()};
+ api.restore=t=>{restore(t);touched=false;fold();paint()};
+ fold();paint();
+ return api;
+};
+
+/* Settings: three theme previews instead of a drop-down; plain section names. */
+const select=document.getElementById('setTheme'),overlay=document.getElementById('settingsOverlay');
+if(select&&overlay){
+ const row=document.createElement('div');row.className='g3theme';
+ [['system','Device'],['light','Light'],['dark','Dark']].forEach(([v,name])=>{const b=document.createElement('button');b.type='button';b.dataset.v=v;b.append(document.createElement('i'),name);b.onclick=()=>{select.value=v;sync()};row.append(b)});
+ const sync=()=>row.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===select.value)));
+ select.after(row);select.style.display='none';
+ new MutationObserver(sync).observe(overlay,{attributes:true,attributeFilter:['class']});sync();
+}
+
+/* Voice studio: script on the left, sound options on the right. */
+const arrange=()=>{
+ const vw=document.querySelector('#vx .vw');if(!vw||vw.querySelector('.g3cols'))return;
+ const parts=[...vw.children].filter(n=>!n.classList.contains('vh'));if(!parts.length)return;
+ const cols=document.createElement('div'),left=document.createElement('div'),right=document.createElement('div');cols.className='g3cols';
+ parts.forEach(n=>(n.tagName==='DETAILS'?right:left).append(n));cols.append(left,right);vw.append(cols);
+};
+new MutationObserver(arrange).observe(document.body,{childList:true});arrange();
+
+/* sources: site names without the emoji in front */
+const keepSources=renderSources;
+window.renderSources=function(slot,results){const out=keepSources(slot,results);slot.querySelectorAll('.chip b').forEach(b=>{const t=b.textContent.replace(/^[^A-Za-z0-9]+/,'');if(t)b.textContent=t});return out};
+
+const hello=()=>{const p=document.querySelector('#chat .hello>p');if(p&&p.textContent!=='Where should we start?')p.textContent='Where should we start?'};
+new MutationObserver(hello).observe(document.getElementById('chat'),{childList:true,subtree:true});hello();
 })();
 </script>
 </body></html>
