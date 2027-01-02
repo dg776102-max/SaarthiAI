@@ -719,6 +719,8 @@ header{min-height:0}
        <option value="auto">Thinking: Auto</option>
        <option value="low">Thinking: Low</option>
        <option value="medium">Thinking: Medium</option>
+       <option value="high">Thinking: High</option>
+       <option value="max">Thinking: Max</option>
       </select>
      </div>
      <button id="send" class="sendbtn" aria-label="Send message" title="Send"></button>
@@ -1659,6 +1661,7 @@ async function send(){
    if(!event)return;if(event==='[DONE]')return;
    let data;try{data=JSON.parse(event)}catch(_){return}
       if(data.status){statusText=data.status; if(elapsed)elapsed.textContent=statusText+' · '+((performance.now()-started)/1000).toFixed(1)+'s'}
+if(data.thinking){statusText='Reasoning…';if(elapsed)elapsed.textContent=statusText+' · '+((performance.now()-started)/1000).toFixed(1)+'s'}
    if(data.search&&data.search.query)showSearching(slot,String(data.search.query));
    if(data.status&&/No web results/i.test(data.status))renderSources(slot,[]);
    if(data.plan&&data.plan.length){panel=makeTaskPanel(box.querySelector('.taskslot'),started);panel.plan(data.plan);scroll()}
@@ -1672,7 +1675,7 @@ async function send(){
    if(data.images&&data.images.length){if(imgPend){imgPend.stop(false);imgPend=null}assistantMessage.images=data.images;renderGallery(galslot,data.images);scroll();
     if(imageTargetKey&&data.imageTarget){const originalImages=data.images.slice();showTargetExportNote(galslot,`Formatting automatically for ${data.imageTarget.label}…`);formatGeneratedImage(originalImages[0],data.imageTarget,isGuest).then(async formatted=>{assistantMessage.images=[formatted];renderGallery(galslot,assistantMessage.images);showTargetExportNote(galslot,`Ready to download · ${data.imageTarget.width}×${data.imageTarget.height} JPG · ${Math.ceil(formatted.exportBytes/1024)} KB`);if(!isGuest&&settings.saveHistory&&cur)await persistChat();scroll()}).catch(error=>{showTargetExportNote(galslot,`Automatic formatting failed: ${error.message||'the original generated image remains available.'}`,true);scroll()})}
    }
-   if(data.chunk){responseText+=data.chunk;box.dataset.copyText=responseText;const shown=window.__hideRun?window.__hideRun(responseText):responseText;const parsed=extractClarifications(shown,true);renderClarifications(body,shown,{streaming:true});if(!parsed.cards.length){const caret=document.createElement('span');caret.className='caret';body.append(caret)}scroll()}
+   if(data.chunk){statusText='Writing…';responseText+=data.chunk;box.dataset.copyText=responseText;const shown=window.__hideRun?window.__hideRun(responseText):responseText;const parsed=extractClarifications(shown,true);renderClarifications(body,shown,{streaming:true});if(!parsed.cards.length){const caret=document.createElement('span');caret.className='caret';body.append(caret)}scroll()}
    if(data.error){const detail=data.detail?' ('+data.detail+')':'';if(!responseText)responseText=data.error+detail;else responseText+='\n\n'+data.error+detail;renderClarifications(body,responseText,{streaming:true})}
    if(data.done){if(Number.isFinite(data.elapsedMs))assistantMessage.elapsedMs=data.elapsedMs;else assistantMessage.elapsedMs=performance.now()-started;if(data.conversationId)cur.id=data.conversationId;if(user&&Number.isFinite(data.pointsRemaining)){user.pointsRemaining=data.pointsRemaining;user.pointsUsed=data.pointsUsed;user.pointsTotal=data.pointsTotal||800000;updateLimit()}}
   };
@@ -2842,8 +2845,8 @@ const lateVoice=setInterval(()=>{const s=head.querySelector('select');if(s)vb.ap
 
 /* composer controls, as in Claude: how much Saarthi may do on the left, model and thinking on the right */
 const effort=$('effort');
-const short={auto:'Auto',low:'Quick',medium:'Deeper',swift:'Swift',smart:'Smart',coder:'Coder'};
-const about={swift:'Fast answers for everyday questions',smart:'Harder questions and long writing',coder:'Writing and fixing code',auto:'Saarthi decides how long to think',low:'Answers straight away',medium:'Thinks longer before answering'};
+const short={auto:'Auto',low:'Quick',medium:'Deeper',high:'High',max:'Max',swift:'Swift',smart:'Smart',coder:'Coder'};
+const about={swift:'Fast answers for everyday questions',smart:'Harder questions and long writing',coder:'Writing and fixing code',auto:'Uses the model’s full default reasoning',low:'Fast, lighter reasoning',medium:'Balanced deeper reasoning',high:'More detailed reasoning',max:'Maximum reasoning for the hardest tasks'};
 const MODES={auto:['bolt','Auto','Uses the terminal and tools by itself'],ask:['eye','Manual','Asks you before it runs anything'],plan:['doc','Plan','Shows a plan first, then waits']};
 const getMode=()=>{let m='auto';try{m=localStorage.getItem('sa_mode')||'auto'}catch(_){}return MODES[m]?m:'auto'};
 let mode=getMode();
@@ -2964,7 +2967,7 @@ const code=(label,text,bad)=>{if(!li)step(label);const d=el('details',bad?'bad':
 const work=msg.work=msg.work||[];let w=null;
 const dl=f=>{const b=button('Download '+f.name,'file',()=>{const bin=atob(f.b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:f.mime||'application/octet-stream'}));a.download=f.name.split('/').pop();a.click()});return b};
 try{
-const r=await fetch('/api/agent/terminal',{method:'POST',signal:activeCtrl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({task,files,isGuest:false})});
+const r=await fetch('/api/agent/terminal',{method:'POST',signal:activeCtrl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({task,files,isGuest:false,effort:$('effort').value})});
 if(!r.ok){let m='Could not start the terminal.';try{m=(await r.json()).error||m}catch(_){}throw new Error(m)}
 const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
 for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const parts=buf.split('\n');buf=parts.pop();
