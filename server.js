@@ -3775,7 +3775,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
             const isG = url === GEMINI_BASE_URL;
             let msgs = messages;
             if (isG) { const sys = messages[0].content; msgs = messages.slice(1).map(m => ({ ...m })); msgs[0].content = sys + '\n\n---\n\n' + msgs[0].content; }
-            const glmOptions = name === 'z-ai/glm-5.3-flash' ? glmFlash.requestOptions(body.effort) : {};
+            const glmOptions = name === 'z-ai/glm-5.3-flash' ? glmFlash.requestOptions(body.effort, task) : {};
             const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.any([gone.signal, AbortSignal.timeout(90000)]), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name, messages: msgs, max_tokens: 6000, ...glmOptions, stream: false }) });
             if (!r.ok) { lastErr = 'HTTP ' + r.status; continue; }
             const j = await r.json();
