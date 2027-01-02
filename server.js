@@ -336,8 +336,10 @@ const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCa
 const AGENT_POWER_USERS = String(process.env.AGENT_POWER_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const CLOUD_RUNNER_URL = String(process.env.SAARTHI_CLOUD_RUNNER_URL || '').trim().replace(/\/+$/, '');
-const CLOUD_RUNNER_PRIVATE_KEY = String(process.env.SAARTHI_CLOUD_RUNNER_PRIVATE_KEY_B64 ? Buffer.from(process.env.SAARTHI_CLOUD_RUNNER_PRIVATE_KEY_B64, 'base64').toString('utf8') : (process.env.SAARTHI_CLOUD_RUNNER_PRIVATE_KEY || '')).replace(/\\n/g, '\n').trim();
-const CLOUD_RUNNER_READY = Boolean(CLOUD_RUNNER_URL && CLOUD_RUNNER_PRIVATE_KEY);
+const CLOUD_RUNNER_KEYS = crypto.generateKeyPairSync('ed25519');
+const CLOUD_RUNNER_PRIVATE_KEY = CLOUD_RUNNER_KEYS.privateKey;
+const CLOUD_RUNNER_PUBLIC_KEY = CLOUD_RUNNER_KEYS.publicKey.export({ type: 'spki', format: 'pem' });
+const CLOUD_RUNNER_READY = Boolean(CLOUD_RUNNER_URL);
 function cloudRunnerToken() {
   const b64 = value => Buffer.from(value).toString('base64url');
   const head = b64(JSON.stringify({ alg: 'EdDSA', typ: 'JWT' }));
@@ -2783,6 +2785,7 @@ const server = http.createServer(async (req, res) => {
   try {
     body = await readBody(req, url.pathname === '/api/upload' ? MAX_UPLOAD_BYTES : url.pathname === '/api/image/transform' ? MAX_IMAGE_TRANSFORM_BODY_BYTES : (url.pathname === '/api/chat' || url.pathname === '/api/chats') ? MAX_CHAT_BODY_BYTES : url.pathname === '/api/agent/terminal' || url.pathname === '/api/device/result' ? 6 * 1024 * 1024 : url.pathname === '/api/workspace/send' ? MAX_UPLOAD_BYTES : MAX_BODY_BYTES);
     const route = `${req.method} ${url.pathname}`;
+    if (route === 'GET /api/cloud-runner/public-key') return json(res, 200, { publicKey: CLOUD_RUNNER_PUBLIC_KEY });
     if (url.pathname.startsWith('/api/ghostlink/')) {
       const configuredToken = String(process.env.SAARTHI_MCP_TOKEN || '').trim();
       const authHeader = String(req.headers.authorization || '');
