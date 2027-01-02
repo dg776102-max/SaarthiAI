@@ -4072,4 +4072,114 @@ window.__voice={speak,stop:()=>{speakTurn++;stop()},speaking:()=>Boolean(now),ma
 })();
 </script>
 
+<style id="gemcss">
+/* Gemini-style layer: gradient greeting, suggestion cards, glowing composer. Same light blue, same logo. */
+html body.ux #app #main .hello h1{font-family:'Saarthi UI',system-ui,sans-serif;font-weight:600;letter-spacing:-.025em}
+html body.ux #app #main .hello h1 .w{background:linear-gradient(100deg,#1766e8 10%,#4f8bff 40%,#9a6fe0 65%,#1766e8 95%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;padding-bottom:.08em}
+html body.ux .try{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+html body.ux .try h3{grid-column:1/-1}
+html body.ux .try button{flex-direction:column;align-items:flex-start;justify-content:space-between;gap:14px;min-height:132px;padding:14px;border:1px solid transparent;border-radius:18px;background:var(--card);box-shadow:0 1px 3px rgba(30,80,170,.09);font-size:13.5px;line-height:1.4;transition:box-shadow .2s,border-color .2s}
+html body.ux .try button:last-child{border:1px solid transparent}
+html body.ux .try button:hover{border-color:#a9c8fb;box-shadow:0 8px 22px rgba(43,107,239,.18)}
+html body.ux .try button span{flex:1 0 auto;order:-1}
+html body.ux .try button .go{display:none}
+html body.ux .try button .ic:first-child{align-self:flex-end;width:32px;height:32px;padding:7px;border-radius:50%;background:rgba(43,107,239,.1)}
+@media(max-width:760px){html body.ux .try{grid-template-columns:repeat(2,minmax(0,1fr))}html body.ux .try button{min-height:112px}}
+html body.ux #app #main #bar{border-radius:30px;animation:gemglow 6s ease-in-out infinite}
+html body.ux #app #main #bar:focus-within{box-shadow:0 0 0 2px rgba(91,132,245,.45),0 10px 38px rgba(91,132,245,.3);animation:none}
+@keyframes gemglow{0%,100%{box-shadow:0 6px 28px rgba(47,134,255,.18)}50%{box-shadow:0 8px 36px rgba(154,111,224,.24)}}
+#chat .m.u .ub{border-radius:22px 6px 22px 22px}
+#chat .m.a:not(.fin) .who b::first-letter{color:#7b74ea}
+#chat .m.a:not(.fin) .who::before{content:"✦";display:inline-block;margin-right:6px;font-size:17px;color:#5b84f5;animation:gemspin 1.4s ease-in-out infinite}
+@keyframes gemspin{50%{transform:rotate(180deg) scale(1.35);color:#9a6fe0}100%{transform:rotate(360deg)}}
+#chat .exportbar:not(.open)>*:not(.gemexp){display:none!important}
+.gemexp,.gemmod{border:1px solid var(--bd);background:var(--card);color:var(--mu,inherit);border-radius:999px;padding:6px 13px;font:inherit;font-size:12.5px;cursor:pointer}
+.gemmenu{position:fixed;z-index:80;display:flex;flex-direction:column;min-width:170px;padding:6px;border:1px solid var(--bd);border-radius:16px;background:var(--card);color:var(--tx);box-shadow:0 14px 34px rgba(15,40,90,.2)}
+.gemmenu button{border:0;background:none;color:inherit;text-align:left;font:inherit;font-size:13.5px;padding:9px 12px;border-radius:10px;cursor:pointer}
+.gemmenu button:hover,.gemmenu button:focus-visible{background:rgba(43,107,239,.12)}
+.gemsel{position:fixed;z-index:80;display:flex;gap:2px;padding:4px;border-radius:999px;background:#1c3766;box-shadow:0 8px 22px rgba(15,40,90,.3)}
+.gemsel button{border:0;background:none;color:#fff;font:inherit;font-size:13px;padding:7px 12px;border-radius:999px;cursor:pointer}
+.gemsel button:hover{background:rgba(255,255,255,.16)}
+#gemtemp{position:fixed;top:12px;right:62px;z-index:25;height:34px;padding:0 13px;border:1px solid var(--bd);border-radius:999px;background:var(--card);color:var(--tx);font:inherit;font-size:12.5px;cursor:pointer}
+#gemtemp[aria-pressed=true]{background:#1c3766;border-color:#1c3766;color:#fff}
+@media(max-width:760px){#gemtemp{right:56px;top:10px}}
+@media(prefers-reduced-motion:reduce){html body.ux #app #main #bar,#chat .m.a:not(.fin) .who::before{animation:none}}
+</style>
+<script id="gemjs">
+(()=>{
+'use strict';
+const chat=document.getElementById('chat'),box=document.getElementById('q');
+if(!chat||!box)return;
+const E=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
+const ask=words=>{if(busy)return;box.value=words;box.dispatchEvent(new Event('input',{bubbles:true}));send()};
+
+/* Temporary chat: nothing is written to history, on this device or on the server. */
+const keep=persistChat;
+const drawList=list;
+window.list=function(){chats=chats.filter(c=>!c.temp);drawList()};
+window.persistChat=async function(){if(cur&&cur.temp)return;return keep()};
+const realFetch=window.fetch.bind(window);
+window.fetch=(url,options)=>{
+ if(url==='/api/chat'&&cur&&cur.temp&&options&&typeof options.body==='string'){try{options={...options,body:JSON.stringify({...JSON.parse(options.body),temporary:true})}}catch(_){}}
+ return realFetch(url,options);
+};
+const temp=E('button','','Temporary chat');temp.type='button';temp.id='gemtemp';temp.title='This chat will not be saved';
+const paint=()=>{temp.setAttribute('aria-pressed',String(Boolean(cur&&cur.temp)));temp.hidden=document.getElementById('app').classList.contains('hide')||isGuest};
+temp.onclick=()=>{const on=!(cur&&cur.temp);newChat();cur.temp=on;paint()};
+document.getElementById('app').append(temp);
+
+/* One-tap rewrites of the latest answer. */
+const CHANGES=[['Shorter','Make your last answer much shorter.'],['Longer','Expand your last answer with more detail and an example.'],['Simpler','Explain your last answer in very simple words.'],['More casual','Rewrite your last answer in a casual, friendly tone.'],['More formal','Rewrite your last answer in a formal, professional tone.'],['In Hindi','Give your last answer in Hindi.']];
+let menu=null;
+const closeMenu=()=>{menu&&menu.remove();menu=null};
+function openMenu(from){
+ closeMenu();menu=E('div','gemmenu');menu.setAttribute('role','menu');
+ CHANGES.forEach(([label,words])=>{const b=E('button','',label);b.type='button';b.setAttribute('role','menuitem');b.onclick=()=>{closeMenu();ask(words)};menu.append(b)});
+ document.body.append(menu);
+ const r=from.getBoundingClientRect(),h=menu.offsetHeight;
+ menu.style.left=Math.max(8,Math.min(r.left,innerWidth-menu.offsetWidth-8))+'px';
+ menu.style.top=(r.bottom+h+8<innerHeight?r.bottom+6:Math.max(8,r.top-h-6))+'px';
+}
+
+/* Selected words in an answer can be asked about. */
+let chip=null;
+const closeChip=()=>{chip&&chip.remove();chip=null};
+function selected(){
+ closeChip();
+ const sel=getSelection();if(!sel||sel.isCollapsed)return;
+ const text=String(sel).trim(),node=sel.anchorNode&&(sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentElement);
+ if(text.length<3||!node||!node.closest('#chat .m.a .body'))return;
+ const quote=text.slice(0,600);
+ chip=E('div','gemsel');
+ const explain=E('button','','Explain');explain.type='button';explain.onclick=()=>{closeChip();ask('Explain this part of your answer: "'+quote+'"')};
+ const about=E('button','','Ask Saarthi');about.type='button';about.onclick=()=>{closeChip();box.value='About "'+quote+'": ';box.dispatchEvent(new Event('input',{bubbles:true}));box.focus()};
+ chip.append(explain,about);chip.onpointerdown=e=>e.preventDefault();document.body.append(chip);
+ const r=sel.getRangeAt(0).getBoundingClientRect();
+ chip.style.left=Math.max(8,Math.min(r.left,innerWidth-chip.offsetWidth-8))+'px';
+ chip.style.top=(r.top>60?r.top-48:r.bottom+10)+'px';
+}
+let pause=0;
+document.addEventListener('selectionchange',()=>{clearTimeout(pause);pause=setTimeout(selected,350)});
+document.addEventListener('click',e=>{if(menu&&!e.target.closest('.gemmenu,.gemmod'))closeMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();closeChip()}});
+document.getElementById('msgs').addEventListener('scroll',()=>{closeMenu();closeChip()},{passive:true});
+
+function decorate(){
+ paint();
+ chat.querySelectorAll('.exportbar').forEach(bar=>{
+  if(bar.querySelector('.gemexp'))return;
+  const b=E('button','gemexp','Export');b.type='button';b.setAttribute('aria-expanded','false');
+  b.onclick=()=>b.setAttribute('aria-expanded',String(bar.classList.toggle('open')));bar.prepend(b);
+ });
+ const answers=chat.querySelectorAll('.m.a'),last=answers[answers.length-1];
+ chat.querySelectorAll('.gemmod').forEach(b=>{if(!last||!last.contains(b))b.remove()});
+ const row=last&&last.classList.contains('fin')&&last.querySelector('.ab')?.parentElement;
+ if(row&&!row.querySelector('.gemmod')){const b=E('button','gemmod','✦ Modify');b.type='button';b.setAttribute('aria-haspopup','menu');b.onclick=()=>menu?closeMenu():openMenu(b);row.append(b)}
+}
+let t=0;
+new MutationObserver(()=>{clearTimeout(t);t=setTimeout(decorate,300)}).observe(chat,{childList:true,subtree:true});
+new MutationObserver(paint).observe(document.getElementById('app'),{attributes:true,attributeFilter:['class']});
+decorate();
+})();
+</script>
 </body></html>

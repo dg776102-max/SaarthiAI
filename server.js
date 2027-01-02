@@ -1862,7 +1862,7 @@ async function handleChat(req, res, body) {
     const elapsedMs = Date.now() - startedAt;
     const completedMessages = messages.concat([{ role: 'assistant', content: assistantText, elapsedMs, model: model.name, at: Date.now() }]);
     const pointsPayload = chargePoints(user, pointCost);
-    if (user && settings.saveHistory) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
+    if (user && settings.saveHistory && body.temporary !== true) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
     streamEvent(res, { done: true, elapsedMs, conversationId: savedConversationId || (isGuest ? null : body.conversationId || null), sources: [], ...pointsPayload });
     res.end('data: [DONE]\n\n');
   }
@@ -1886,7 +1886,7 @@ async function handleChat(req, res, body) {
       const elapsedMs = Date.now() - startedAt;
       const completedMessages = messages.concat([{ role: 'assistant', content: tail, images: [imageRecord], elapsedMs, model: model.name, at: Date.now() }]);
       const pointsPayload = chargePoints(user, pointCost);
-      if (user && settings.saveHistory) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
+      if (user && settings.saveHistory && body.temporary !== true) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
       streamEvent(res, { done: true, elapsedMs, conversationId: savedConversationId || (isGuest ? null : body.conversationId || null), sources: [], ...pointsPayload });
       return res.end('data: [DONE]\n\n');
     }
@@ -1968,7 +1968,7 @@ async function handleChat(req, res, body) {
       const elapsedMs = Date.now() - startedAt;
       const completedMessages = messages.concat([{ role: 'assistant', content: assistantText, images: [imageRecord], elapsedMs, model: model.name, at: Date.now() }]);
       const pointsPayload = chargePoints(user, pointCost);
-      if (user && settings.saveHistory) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
+      if (user && settings.saveHistory && body.temporary !== true) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
       streamEvent(res, { done: true, elapsedMs, conversationId: savedConversationId || (isGuest ? null : body.conversationId || null), sources: [], ...pointsPayload });
       return res.end('data: [DONE]\n\n');
     }
@@ -2018,7 +2018,7 @@ async function handleChat(req, res, body) {
       const elapsedMs = Date.now() - startedAt;
       const completedMessages = messages.concat([{ role: 'assistant', content: assistantText, images: [imageRecord], elapsedMs, model: model.name, at: Date.now() }]);
       const pointsPayload = chargePoints(user, pointCost);
-      if (user && settings.saveHistory) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
+      if (user && settings.saveHistory && body.temporary !== true) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
       streamEvent(res, { done: true, elapsedMs, conversationId: savedConversationId || (isGuest ? null : body.conversationId || null), sources: [], ...pointsPayload });
       return res.end('data: [DONE]\n\n');
     }
@@ -2542,7 +2542,7 @@ async function handleChat(req, res, body) {
     const completedMessages = messages.concat([{ role: 'assistant', content: assistantText, images: webImages, elapsedMs, model: model.name, at: Date.now() }]);
     const pointsPayload = chargePoints(user, pointCost, assistantText.trim());
     if (user && assistantText && settings.saveHistory) {
-      savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
+      if (body.temporary !== true) savedConversationId = upsertChat(email, body.conversationId, body.title, completedMessages);
     }
     streamEvent(res, {
       done: true,
