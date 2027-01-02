@@ -3860,7 +3860,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
           const root = fs.realpathSync(workdir);
           for (const file of result.files) {
             if (!file || !file.b64 || typeof file.name !== 'string' || !/^[\\w./-]{1,120}$/.test(file.name) || file.name.includes('..') || path.isAbsolute(file.name)) continue;
-            const target = path.resolve(workdir, file.name);
+            !/^[\w./-]{1,120}$/.test(file.name) || file.name.includes('..') || path.isAbsolute(file.name)) continue;
             if (!target.startsWith(root + path.sep)) continue;
             fs.mkdirSync(path.dirname(target), { recursive: true });
             fs.writeFileSync(target, Buffer.from(file.b64, 'base64'));
