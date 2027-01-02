@@ -29,7 +29,7 @@ async function verify(token) {
     const now = Math.floor(Date.now() / 1000);
     const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
     if (payload.aud !== 'saarthi-cloud-runner' || !Number.isFinite(payload.exp) || payload.exp < now || payload.exp > now + 180 || typeof payload.jti !== 'string' || payload.jti.length < 16) return false;
-    if (!publicKeyCache.value || Date.now() - publicKeyCache.at > 30000) {
+    if (!publicKeyCache.value || Date.now() - publicKeyCache.at > 1000) {
       const response = await fetch(MAIN_URL + '/api/cloud-runner/public-key', { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
       if (!response.ok) return false;
       const data = await response.json();
