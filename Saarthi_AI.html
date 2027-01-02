@@ -719,8 +719,6 @@ header{min-height:0}
        <option value="auto">Thinking: Auto</option>
        <option value="low">Thinking: Low</option>
        <option value="medium">Thinking: Medium</option>
-       <option value="high">Thinking: High</option>
-       <option value="max">Thinking: Max</option>
       </select>
      </div>
      <button id="send" class="sendbtn" aria-label="Send message" title="Send"></button>
@@ -2845,8 +2843,8 @@ const lateVoice=setInterval(()=>{const s=head.querySelector('select');if(s)vb.ap
 
 /* composer controls, as in Claude: how much Saarthi may do on the left, model and thinking on the right */
 const effort=$('effort');
-const short={auto:'Auto',low:'Quick',medium:'Deeper',high:'High',max:'Max',swift:'Swift',smart:'Smart',coder:'Coder'};
-const about={swift:'Fast answers for everyday questions',smart:'Harder questions and long writing',coder:'Writing and fixing code',auto:'Uses the model’s full default reasoning',low:'Fast, lighter reasoning',medium:'Balanced deeper reasoning',high:'More detailed reasoning',max:'Maximum reasoning for the hardest tasks'};
+const short={auto:'Auto',low:'Quick',medium:'Deeper',swift:'Swift',smart:'Smart',coder:'Coder'};
+const about={swift:'Fast answers for everyday questions',smart:'Harder questions and long writing',coder:'Writing and fixing code',auto:'Uses the model’s full default reasoning',low:'Fast, lighter reasoning',medium:'Balanced deeper reasoning'};
 const MODES={auto:['bolt','Auto','Uses the terminal and tools by itself'],ask:['eye','Manual','Asks you before it runs anything'],plan:['doc','Plan','Shows a plan first, then waits']};
 const getMode=()=>{let m='auto';try{m=localStorage.getItem('sa_mode')||'auto'}catch(_){}return MODES[m]?m:'auto'};
 let mode=getMode();
