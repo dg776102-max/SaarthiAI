@@ -4225,6 +4225,7 @@ server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
   if (ghostlink.start({ db, saveDb })) console.log('[GHOSTLINK] Private GitHub relay polling enabled.');
   else console.log('[GHOSTLINK] Not configured; add its private repository settings to enable the relay.');
+  console.log('[CLOUD_RUNNER] configured=' + CLOUD_RUNNER_READY + ' approved_accounts=' + CLOUD_RUNNER_USERS.length);
   if (CLOUD_RUNNER_READY) setTimeout(async () => {
     try {
       const result = await runCloudRunner({ code: "printf 'SAARTHI_CLOUD_RUNNER_OK\\n'", timeoutSec: 8, files: [] });
