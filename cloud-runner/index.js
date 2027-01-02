@@ -9,7 +9,7 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT || 8787);
-const MAIN_URL = String(process.env.SAARTHI_MAIN_URL || '').trim().replace(/\\/+$/, '');
+const MAIN_URL = String(process.env.SAARTHI_MAIN_URL || '').trim().replace(/\/+$/, '');
 let publicKeyCache = { value: '', at: 0 };
 const MAX_BODY = 5 * 1024 * 1024;
 const MAX_OUTPUT = 180 * 1024;
