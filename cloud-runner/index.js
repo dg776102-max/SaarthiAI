@@ -9,7 +9,8 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT || 8787);
-const PUBLIC_KEY = String(process.env.SAARTHI_RUNNER_PUBLIC_KEY || '').replace(/\\n/g, '\n');
+const MAIN_URL = String(process.env.SAARTHI_MAIN_URL || '').trim().replace(/\\/+$/, '');
+let publicKeyCache = { value: '', at: 0 };
 const MAX_BODY = 5 * 1024 * 1024;
 const MAX_OUTPUT = 180 * 1024;
 const MAX_FILES = 20;
@@ -18,14 +19,22 @@ const MAX_TOTAL = 4 * 1024 * 1024;
 const NETWORK = /(?:\bcurl\b|\bwget\b|\bssh\b|\bscp\b|\bnc\b|\bnetcat\b|\bftp\b|\bping\b|\bpython(?:3)?\s+-c[\s\S]*(?:urllib|requests|socket)|\bnode\s+-e[\s\S]*(?:fetch|https?\.|net\.))/i;
 
 function b64url(value) { return Buffer.from(value).toString('base64url'); }
-function verify(token) {
-  if (!PUBLIC_KEY || !token || token.length > 4096) return false;
+async function verify(token) {
+  if (!MAIN_URL || !token || token.length > 4096) return false;
   const parts = token.split('.');
   if (parts.length !== 3) return false;
   try {
+    const now = Math.floor(Date.now() / 1000);
     const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    if (payload.aud !== 'saarthi-cloud-runner' || !Number.isFinite(payload.exp) || payload.exp < Math.floor(Date.now() / 1000) || payload.exp > Math.floor(Date.now() / 1000) + 180) return false;
-    return crypto.verify(null, Buffer.from(parts[0] + '.' + parts[1]), PUBLIC_KEY, Buffer.from(parts[2], 'base64url'));
+    if (payload.aud !== 'saarthi-cloud-runner' || !Number.isFinite(payload.exp) || payload.exp < now || payload.exp > now + 180) return false;
+    if (!publicKeyCache.value || Date.now() - publicKeyCache.at > 30000) {
+      const response = await fetch(MAIN_URL + '/api/cloud-runner/public-key', { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
+      if (!response.ok) return false;
+      const data = await response.json();
+      if (!data || typeof data.publicKey !== 'string' || !data.publicKey.includes('BEGIN PUBLIC KEY')) return false;
+      publicKeyCache = { value: data.publicKey, at: Date.now() };
+    }
+    return crypto.verify(null, Buffer.from(parts[0] + '.' + parts[1]), publicKeyCache.value, Buffer.from(parts[2], 'base64url'));
   } catch (_) { return false; }
 }
 function readBody(req) {
@@ -120,7 +129,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/healthz') return res.end(JSON.stringify({ ok: true, service: 'saarthi-cloud-runner' }));
   if (req.method !== 'POST' || req.url !== '/v1/run') { res.writeHead(404); return res.end(JSON.stringify({ error: 'Not found' })); }
   const auth = String(req.headers.authorization || '');
-  if (!auth.startsWith('Bearer ') || !verify(auth.slice(7))) { res.writeHead(401); return res.end(JSON.stringify({ error: 'Unauthorized' })); }
+  if (!auth.startsWith('Bearer ') || !(await verify(auth.slice(7)))) { res.writeHead(401); return res.end(JSON.stringify({ error: 'Unauthorized' })); }
   try {
     const body = await readBody(req);
     const result = await run(body);
