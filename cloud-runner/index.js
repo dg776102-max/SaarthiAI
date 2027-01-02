@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const PORT = Number(process.env.PORT || 8787);
 const MAIN_URL = String(process.env.SAARTHI_MAIN_URL || '').trim().replace(/\/+$/, '');
 let publicKeyCache = { value: '', at: 0 };
+const usedTokens = new Map();
 const MAX_BODY = 5 * 1024 * 1024;
 const MAX_OUTPUT = 180 * 1024;
 const MAX_FILES = 20;
@@ -26,7 +27,7 @@ async function verify(token) {
   try {
     const now = Math.floor(Date.now() / 1000);
     const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    if (payload.aud !== 'saarthi-cloud-runner' || !Number.isFinite(payload.exp) || payload.exp < now || payload.exp > now + 180) return false;
+    if (payload.aud !== 'saarthi-cloud-runner' || !Number.isFinite(payload.exp) || payload.exp < now || payload.exp > now + 180 || typeof payload.jti !== 'string' || payload.jti.length < 16) return false;
     if (!publicKeyCache.value || Date.now() - publicKeyCache.at > 30000) {
       const response = await fetch(MAIN_URL + '/api/cloud-runner/public-key', { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
       if (!response.ok) return false;
@@ -34,7 +35,12 @@ async function verify(token) {
       if (!data || typeof data.publicKey !== 'string' || !data.publicKey.includes('BEGIN PUBLIC KEY')) return false;
       publicKeyCache = { value: data.publicKey, at: Date.now() };
     }
-    return crypto.verify(null, Buffer.from(parts[0] + '.' + parts[1]), publicKeyCache.value, Buffer.from(parts[2], 'base64url'));
+    const fingerprint = crypto.createHash('sha256').update(token).digest('hex');
+    for (const [key, expiry] of usedTokens) if (expiry < now) usedTokens.delete(key);
+    if (usedTokens.has(fingerprint)) return false;
+    const valid = crypto.verify(null, Buffer.from(parts[0] + '.' + parts[1]), publicKeyCache.value, Buffer.from(parts[2], 'base64url'));
+    if (valid) usedTokens.set(fingerprint, payload.exp);
+    return valid;
   } catch (_) { return false; }
 }
 function readBody(req) {
