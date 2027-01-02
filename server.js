@@ -4225,6 +4225,12 @@ server.listen(PORT, () => {
   console.log(`Saarthi AI backend listening at http://localhost:${PORT}`);
   if (ghostlink.start({ db, saveDb })) console.log('[GHOSTLINK] Private GitHub relay polling enabled.');
   else console.log('[GHOSTLINK] Not configured; add its private repository settings to enable the relay.');
+  if (CLOUD_RUNNER_READY) setTimeout(async () => {
+    try {
+      const result = await runCloudRunner({ code: "printf 'SAARTHI_CLOUD_RUNNER_OK\\n'", timeoutSec: 8, files: [] });
+      console.log('[CLOUD_RUNNER_PROBE]', result.ok && String(result.stdout || '').includes('SAARTHI_CLOUD_RUNNER_OK') ? 'OK' : 'FAILED', String(result.error || result.stdout || '').replace(/\\s+/g, ' ').slice(0, 160));
+    } catch (error) { console.warn('[CLOUD_RUNNER_PROBE] FAILED', String(error && error.message || error).slice(0, 160)); }
+  }, 10000).unref();
   if (process.env.MODEL_PROBE !== 'false') setTimeout(() => probeModels().catch(() => {}), 15000);
   if (process.env.KIMI_ACCESS_PROBE === 'true') setTimeout(() => probeKimiAccess().catch(() => {}), 5000);
   if (process.env.MODEL_PROBE !== 'false' && NVIDIA_API_KEY) setTimeout(async () => { // can Qwen4 really see? tiny red square test
