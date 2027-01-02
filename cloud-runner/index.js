@@ -89,11 +89,15 @@ function run(body) {
       let total = 0;
       for (const file of files) {
         if (!file || typeof file.name !== 'string' || typeof file.b64 !== 'string' ||
-            !/^[\w./-]{1,120}$/.test(file.name) || file.name.includes('..') || path.isAbsolute(file.name)) continue;
+            !/^[\w./-]{1,120}$/.test(file.name) || file.name.includes('..') || path.isAbsolute(file.name) ||
+            file.name.split('/').some(part => !part || part.startsWith('.'))) continue;
+        const target = path.resolve(dir, file.name);
+        if (!target.startsWith(dir + path.sep)) continue;
         const data = Buffer.from(file.b64, 'base64');
         total += data.length;
         if (data.length > MAX_FILE || total > MAX_TOTAL) continue;
-        fs.writeFileSync(path.join(dir, file.name), data);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, data);
       }
       const code = String(body.code || '');
       if (!code.trim() || code.length > 180000) return finish({ ok: false, error: 'Code is empty or too large.' });
