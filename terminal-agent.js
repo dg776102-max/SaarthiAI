@@ -45,6 +45,17 @@ function allowedUser(email, registered, allowlist) {
   return Boolean(who && registered && allowed.length && allowed.includes(who));
 }
 
+// Route a plain terminal command to the account's own connected desktop when the
+// shared server shell is disabled. Desktop connector actions still require local approval.
+function deviceRunCommand(command, devices) {
+  const list = Array.isArray(devices) ? devices : [];
+  const desktops = list.filter(d => d && d.online && !/android|ios|iphone|ipad|mobile|tablet/i.test(String(d.platform || '')));
+  if (!desktops.length) return { ok: false, error: list.length ? 'No online desktop is connected. Open Saarthi Connect on your computer; mobile companions cannot run arbitrary terminal commands.' : 'No desktop terminal is connected. Pair your computer in Plugins → Your devices, then run Saarthi Connect.' };
+  if (desktops.length > 1) return { ok: false, error: 'More than one desktop is online. Specify which computer to use with a device command and its on="device name" option.' };
+  const device = desktops[0];
+  return { ok: true, command: 'device run ' + JSON.stringify(String(command || '')) + ' on=' + JSON.stringify(String(device.name || 'My computer')) };
+}
+
 // Previous files are written back before each step because every step runs in a fresh folder.
 function restoreScript(files, command) {
   let s = 'set -e\n';
@@ -61,4 +72,4 @@ function mergeFiles(files, fresh) {
   for (const f of m.values()) { total += f.b64.length; if (total > 8000000) break; out.push(f); }
   return out;
 }
-module.exports = { SYSTEM, parseStep, blocked, restoreScript, mergeFiles, allowedUser };
+module.exports = { SYSTEM, parseStep, blocked, restoreScript, mergeFiles, allowedUser, deviceRunCommand };
