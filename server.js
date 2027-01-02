@@ -1828,7 +1828,7 @@ async function handleChat(req, res, body) {
   const hasAttachments = images.length > 0 || /<attached_file /.test(last.content);
   const prevUser = [...messages].slice(0, -1).reverse().find(m => m.role === 'user');
   // Pictures from the web: automatic for explanations and explicit asks ("show me a diagram of ..."); never for coding.
-  const imgPlan = (model.coder || model.imageCreator || model.cfImage || hasAttachments || body.noSearch === true) ? null : imageQuery(last.display !== undefined ? last.display : last.content, prevUser && (prevUser.display !== undefined ? prevUser.display : prevUser.content));
+  const imageSearchCommand = String(last.display !== undefined ? last.display : last.content || '').match(/^\\s*\\/(?:images|image-search)\\s+(.{2,180})\\s*$/i);\n  const imgPlan = (model.coder || model.imageCreator || model.cfImage || hasAttachments || body.noSearch === true) ? null : (imageSearchCommand ? { query: imageSearchCommand[1].trim(), explicit: true } : imageQuery(last.display !== undefined ? last.display : last.content, prevUser && (prevUser.display !== undefined ? prevUser.display : prevUser.content)));
   let results = [];
   let webImages = [];
   let assistantText = '';
