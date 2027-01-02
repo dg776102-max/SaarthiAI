@@ -2211,9 +2211,9 @@ async function handleChat(req, res, body) {
     let writingStarted = false;
     const beginWriting = () => { if (writingStarted) return; writingStarted = true; task.done('personalize', 'Ready to answer', personalization); task.start('write'); };
 
-    // Thinking effort chosen under the chat bar (low / medium). Auto uses GLM's default maximum reasoning.
-    const effort = ['low', 'medium', 'high', 'max'].includes(body.effort) ? body.effort : '';
-    const effortLabel = effort ? effort[0].toUpperCase() + effort.slice(1) : 'Auto';
+    // Auto selects Low or High from the actual request; explicit Low/High always override it.
+    const effort = glmFlash.resolveEffort(body.effort, userMsgText);
+    const effortLabel = body.effort === 'auto' || !body.effort ? `Auto → ${effort[0].toUpperCase() + effort.slice(1)}` : effort[0].toUpperCase() + effort.slice(1);
     task.thought(`Thinking level: ${effortLabel}. I’m organizing your request, checking useful sources and tools, and tailoring the answer to your preferences.`);
     if (model.coder && images.length && AI_STYLE !== 'ollama') {
       // Laguna cannot see pictures: a vision model describes them first, then Laguna writes the code from that description.
