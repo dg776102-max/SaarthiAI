@@ -2984,7 +2984,28 @@ else if(j.status==='browsing')note.textContent=j.note||'Browsing';
 else if(j.command!==undefined){steps++;step(j.thought||'Step '+steps);note.textContent='Running step '+steps;code('Command',j.command);w={title:j.thought||'Step '+steps,command:String(j.command).slice(0,4000),output:'',ok:true};work.push(w)}
 else if(j.output!==undefined){code(j.ok?'Result':'Error, trying again',j.output,!j.ok);if(w){w.output=String(j.output).slice(-4000);w.ok=!!j.ok}}
 else if(j.confirm){const c=el('div','runcard','<p></p><pre></pre>');c.querySelector('p').textContent='Send this with '+j.confirm.name+'?';c.querySelector('pre').textContent=j.confirm.details;c.querySelector('pre').style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto';const acts=el('div','acts');const yes=button('Send it','go',async()=>{yes.disabled=true;try{const done=await api('/api/workspace/plugins/confirm',{method:'POST',body:JSON.stringify({token:j.confirm.token})});c.querySelector('p').textContent='Sent with '+j.confirm.name+'.'+(done.result?' '+done.result:'');acts.remove()}catch(e){c.querySelector('p').textContent=e.message;yes.disabled=false}});acts.append(yes,button('Not now','',()=>c.remove()));c.appendChild(acts);card.after(c);scroll()}
-else if(j.final){summary=j.summary;const p=el('div','body');p.innerHTML=md(j.summary);out.appendChild(p);(j.files||[]).forEach(f=>{if(f.b64)out.appendChild(dl(f))})}
+else if(j.final){
+summary=String(j.summary||'').trim()||'The terminal task finished. Review the commands, outputs and generated files above.';
+const p=el('div','body');p.innerHTML=md(summary);out.appendChild(p);
+(j.files||[]).forEach(f=>{
+ if(!f||!f.name)return;
+ const ext=String(f.name).split('.').pop().toLowerCase();
+ const textLike=/^(?:js|mjs|cjs|ts|tsx|jsx|py|html|htm|css|json|md|txt|xml|yml|yaml|toml|ini|sh|bash|sql|svg|java|go|rs|c|h|cpp|hpp|rb|php|swift|kt|csv)$/i.test(ext);
+ if(f.b64&&textLike&&Number(f.size||0)<=180000){
+  try{
+   const bin=atob(f.b64),bytes=new Uint8Array(bin.length);
+   for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+   const source=new TextDecoder('utf-8',{fatal:false}).decode(bytes);
+   const d=el('details','generated-source');d.open=true;
+   const title=el('summary');title.textContent='Generated code · '+f.name;
+   const pre=el('pre');pre.textContent=source;
+   d.append(title,pre);out.appendChild(d);
+  }catch(_){}
+ }
+ if(f.b64)out.appendChild(dl(f));
+ else if(f.skipped){const n=el('p','err');n.textContent=f.name+': '+f.skipped;out.appendChild(n)}
+});
+}
 else if(j.error)throw new Error(j.error)}}
 head.textContent=steps?'Done in '+steps+' step'+(steps>1?'s':''):'Done';
 }catch(e){const stopped=e.name==='AbortError';head.textContent=stopped?'Stopped':'Could not finish';if(!stopped){const p=el('p','err');p.textContent=e.message||String(e);out.appendChild(p)}summary=summary||head.textContent+': '+(e.message||'')}
