@@ -187,7 +187,7 @@ const NVIDIA_DEFAULTS = {
   deep: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-3-12b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
   // Coder: GLM-5.3 Flash first, Laguna XS 2.1 as backup; Gemini Flash-Lite after those when GEMINI_API_KEY is set.
   // (z-ai/glm-5.3 itself was retired by NVIDIA on 2026-10-28 and answers HTTP 410.)
-  coder: ['z-ai/glm-5.3-flash', 'poolside/laguna-xs-2.1'],
+  coder: ['poolside/laguna-xs-2.1', 'z-ai/glm-5.3-flash'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-3-12b-it', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
@@ -2539,8 +2539,13 @@ async function handleChat(req, res, body) {
       }
     }
 
+    if (!assistantText.trim()) {
+      throw Object.assign(new Error(`The model ${usedName || model.apiModel || model.name} finished without returning answer text.`), {
+        upstreamStatus: 502, modelNames: [usedName || model.apiModel || model.name]
+      });
+    }
     beginWriting();
-    task.done('write', assistantText ? 'Done' : 'The model returned no text');
+    task.done('write', 'Done');
     const elapsedMs = Date.now() - startedAt;
     const completedMessages = messages.concat([{ role: 'assistant', content: assistantText, images: webImages, elapsedMs, model: model.name, at: Date.now() }]);
     const pointsPayload = chargePoints(user, pointCost, assistantText.trim());
