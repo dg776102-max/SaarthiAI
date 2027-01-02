@@ -344,7 +344,7 @@ function cloudRunnerToken() {
   const b64 = value => Buffer.from(value).toString('base64url');
   const head = b64(JSON.stringify({ alg: 'EdDSA', typ: 'JWT' }));
   const now = Math.floor(Date.now() / 1000);
-  const payload = b64(JSON.stringify({ aud: 'saarthi-cloud-runner', iat: now, exp: now + 120 }));
+  const payload = b64(JSON.stringify({ aud: 'saarthi-cloud-runner', iat: now, exp: now + 120, jti: crypto.randomUUID() }));
   const unsigned = head + '.' + payload;
   const signature = crypto.sign(null, Buffer.from(unsigned), CLOUD_RUNNER_PRIVATE_KEY).toString('base64url');
   return unsigned + '.' + signature;
