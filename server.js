@@ -208,7 +208,7 @@ async function probeModels() {
   const ask = async (label, url, key, model) => {
     const t0 = Date.now();
     try {
-      const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Say OK' }], max_tokens: 64, stream: false }) });
+      const r = await fetch(url + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000), headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Say OK' }], max_tokens: 64, ...(model === 'z-ai/glm-5.3-flash' ? glmFlash.requestOptions('low') : {}), stream: false }) });
       let why = ''; if (!r.ok) { try { why = redactSecrets((await r.text()).replace(/\s+/g, ' ').slice(0, 200)); } catch (_) {} }
       console.log('[MODEL_PROBE]', label, model, r.ok ? 'OK' : 'HTTP ' + r.status, (Date.now() - t0) + 'ms', why);
     } catch (e) { console.log('[MODEL_PROBE]', label, model, 'FAILED', String(e && e.message || e).slice(0, 60), (Date.now() - t0) + 'ms'); }
