@@ -335,6 +335,33 @@ const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCa
 // Owner accounts whose terminal agent may also use the internet and install pip / npm packages.
 const AGENT_POWER_USERS = String(process.env.AGENT_POWER_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+const CLOUD_RUNNER_URL = String(process.env.SAARTHI_CLOUD_RUNNER_URL || '').trim().replace(/\/+$/, '');
+const CLOUD_RUNNER_PRIVATE_KEY = String(process.env.SAARTHI_CLOUD_RUNNER_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim();
+const CLOUD_RUNNER_READY = Boolean(CLOUD_RUNNER_URL && CLOUD_RUNNER_PRIVATE_KEY);
+function cloudRunnerToken() {
+  const b64 = value => Buffer.from(value).toString('base64url');
+  const head = b64(JSON.stringify({ alg: 'EdDSA', typ: 'JWT' }));
+  const now = Math.floor(Date.now() / 1000);
+  const payload = b64(JSON.stringify({ aud: 'saarthi-cloud-runner', iat: now, exp: now + 120 }));
+  const unsigned = head + '.' + payload;
+  const signature = crypto.sign(null, Buffer.from(unsigned), CLOUD_RUNNER_PRIVATE_KEY).toString('base64url');
+  return unsigned + '.' + signature;
+}
+async function runCloudRunner({ code, timeoutSec, files = [] }) {
+  if (!CLOUD_RUNNER_READY) return { ok: false, error: 'The cloud runner is not configured.' };
+  const response = await fetch(CLOUD_RUNNER_URL + '/v1/run', {
+    method: 'POST',
+    signal: AbortSignal.timeout((Math.min(120, Math.max(5, Number(timeoutSec) || 60)) + 15) * 1000),
+    headers: { Authorization: 'Bearer ' + cloudRunnerToken(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: String(code || ''), timeoutSec, files: files.slice(0, 20) })
+  });
+  const raw = await response.text();
+  let result;
+  try { result = JSON.parse(raw); } catch (_) { throw new Error('Cloud runner returned an invalid response (HTTP ' + response.status + ').'); }
+  if (!response.ok && !result.error) result.error = 'Cloud runner request failed (HTTP ' + response.status + ').';
+  return result;
+}
+
 function mentionItems(email) {
   const user = email ? db.users[email] : null;
   return mentions.catalog({ plugins: plugins.catalog((user && user.plugins) || {}), custom: Object.values((user && user.customPlugins) || {}).filter(x => x && x.manifest).map(x => x.manifest), devices: email ? devices.list(email) : [] });
@@ -3743,16 +3770,17 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       const pluginUser = signedIn && db.users[signedIn] && plugins.enabled ? db.users[signedIn] : null;
       const connected = pluginUser ? pluginTerminal.connectedList(plugins, pluginUser.plugins, pluginUser.customPlugins) : [];
       const myDevices = signedIn ? devices.list(signedIn) : [];
+      const cloudShell = !AGENT_RUN && CLOUD_RUNNER_READY && Boolean(signedIn);
       let power = false, refusal = null;
-      if (!AGENT_RUN) refusal = [503, 'The shared Render server shell is disabled for public accounts for security. Pair your own computer in Plugins → Your devices and run Saarthi Connect; Saarthi can then run approved terminal commands on your computer.'];
-      else if (AGENT_RUN_ALLOW === 'local') {
+      if (!AGENT_RUN && !cloudShell) refusal = [503, 'Cloud terminal is not configured yet. Pair your own computer in Plugins → Your devices and run Saarthi Connect to execute commands on your Mac or PC.'];
+      else if (AGENT_RUN && AGENT_RUN_ALLOW === 'local') {
         if (!isLocalRequest(req)) refusal = [403, 'Agent Mode is configured for local-only access. The public Render website needs an explicit account allowlist.'];
-      } else {
+      } else if (AGENT_RUN) {
         if (!signedIn) refusal = [403, 'Please sign in to use the terminal agent.'];
         else if (!AGENT_RUN_USERS.length) refusal = [503, 'Remote Agent Mode has no approved account allowlist. Configure AGENT_RUN_USERS for the owner account.'];
         else if (!canUseServerRunner(signedIn)) refusal = [403, 'This account is not approved for remote Agent Mode.'];
         else power = AGENT_POWER_USERS.includes(signedIn);
-      }
+      } else if (!signedIn) refusal = [403, 'Please sign in to use the cloud terminal.'];
       const shell = !refusal;
       if (refusal && !connected.length && !myDevices.length) return json(res, refusal[0], { error: refusal[1] });
       if (signedIn && rateLimited(`tagent:${signedIn}`, 30, 3600000)) return json(res, 429, { error: 'You have used your 30 terminal-agent runs for this hour.' });
@@ -3806,7 +3834,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
           emit({ confirm: { token, name: item.name, details: Object.entries(item.shown).map(([k, v]) => k + ': ' + v).join('\n').slice(0, 3000) } });
         } });
       const runDevices = (command, step) => deviceHub.run(command, { hub: devices, email: signedIn, workdir, signal: gone.signal, fs, path, waiting: name => emit({ step, status: 'browsing', note: 'Asking on ' + name + '. Type y there to allow it.' }) });
-      const owner = AGENT_RUN_ALLOW === 'local' ? 'local@saarthi' : String(authEmail(req, body) || '').toLowerCase();
+      const owner = cloudShell ? signedIn : AGENT_RUN_ALLOW === 'local' ? 'local@saarthi' : String(authEmail(req, body) || '').toLowerCase();
       const ws = require('./workspace');
       let saved = [], canSave = false;
       try { if (shell) { saved = await ws.load(owner); ws.restore(workdir, saved); canSave = true; } } catch (e) { console.warn('[workspace]', String(e.message || e).slice(0, 120)); }
@@ -3820,7 +3848,23 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
         if (total > 4 * 1024 * 1024) break;
         fs.writeFileSync(path.join(workdir, name), data); uploaded.push(name);
       }
-      let files = [];
+      let files = tagent.mergeFiles(saved, uploaded.map(name => { const data = fs.readFileSync(path.join(workdir, name)); return { name, size: data.length, mime: 'application/octet-stream', b64: data.toString('base64') }; }));
+      const executeShell = async ({ code, timeoutSec }) => {
+        const result = cloudShell
+          ? await runCloudRunner({ code, timeoutSec, files })
+          : await runner.run({ language: 'bash', code, timeoutSec, workdir, allowNetwork: power });
+        if (cloudShell && Array.isArray(result.files)) {
+          const root = fs.realpathSync(workdir);
+          for (const file of result.files) {
+            if (!file || !file.b64 || typeof file.name !== 'string' || !/^[\\w./-]{1,120}$/.test(file.name) || file.name.includes('..') || path.isAbsolute(file.name)) continue;
+            const target = path.resolve(workdir, file.name);
+            if (!target.startsWith(root + path.sep)) continue;
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, Buffer.from(file.b64, 'base64'));
+          }
+        }
+        return result;
+      };
       const note = (saved.length ? '\nFiles saved from earlier tasks, already in the working directory: ' + saved.map(f => f.name).join(', ').slice(0, 1500) : '') + (uploaded.length ? '\nUploaded files in the working directory: ' + uploaded.join(', ') : '') + (power ? '\nThe shell has internet access and you may use pip (pip install --user) and npm install.' : '\nThe shell has NO internet access and you cannot install packages: use the standard library, and the search/read blocks for web information.');
       const pluginHelp = connected.length ? '\n\n' + pluginTerminal.usage(connected) : '';
       const deviceHelp = myDevices.length ? '\n\n' + deviceHub.usage(myDevices) : '';
@@ -3844,7 +3888,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
             else { const x = await runDevices(target.command, 1); r = { stdout: x.output, exitCode: x.ok ? 0 : 1, files: x.files }; }
           } else {
             const bad = tagent.blocked(typed);
-            r = bad ? { error: bad } : await runner.run({ language: 'bash', code: typed, timeoutSec: 120, workdir, allowNetwork: power });
+            r = bad ? { error: bad } : await executeShell({ code: typed, timeoutSec: 120 });
           }
           files = tagent.mergeFiles(files, r.files);
           const text = redactSecrets(String(r.error && r.exitCode === undefined ? r.error : (r.stdout || '') + (r.stderr ? '\n' + r.stderr : '')).trim()).slice(-6000) || '(no output)';
@@ -3899,7 +3943,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
               const bad = tagent.blocked(act.command);
               if (bad) observation = 'BLOCKED: ' + bad;
               else {
-                const r = await runner.run({ language: 'bash', code: act.command, timeoutSec: 120, workdir, allowNetwork: power });
+                const r = await executeShell({ code: act.command, timeoutSec: 120 });
                 files = tagent.mergeFiles(files, r.files);
                 const text = String(r.error && r.exitCode === undefined ? 'Could not run: ' + r.error : (r.stdout || '') + (r.stderr ? '\n[stderr]\n' + r.stderr : '')).trim();
                 observation = (r.timedOut ? '[timed out after 120 s]\n' : '') + (text || '(no output)') + '\n[exit code ' + (r.exitCode === undefined ? 'n/a' : r.exitCode) + ']';
