@@ -252,6 +252,7 @@ function createVideoEditor({ ask, safeFetch, root = path.join(os.tmpdir(), 'saar
     });
     try {
       await pipeline(req, limit, fs.createWriteStream(file));
+      if (!require('./any-file').safeForFfmpeg(file)) throw new Error('Playlists are not supported. Upload the video itself.');
       const info = await probe(file);
       const kind = EXT[ext];
       if (!size || (kind === 'audio' ? !info.hasAudio : !info.hasVideo)) throw new Error('That file is not a readable video, picture or audio file.');

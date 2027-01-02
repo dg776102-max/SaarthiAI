@@ -23,6 +23,7 @@ const tagent = require('./terminal-agent');
 const deviceHub = require('./device-hub');
 const mentions = require('./mentions');
 const videoEditor = require('./video-editor');
+const anyFile = require('./any-file');
 const qwenComfy = require('./qwen-comfy');
 const svgmaker = require('./svgmaker'); // AI-written SVG pictures (sanitised)
 const { promisify } = require('util');
@@ -183,8 +184,9 @@ const NVIDIA_DEFAULTS = {
   fast: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'google/gemma-3-12b-it', 'z-ai/glm-5.3-flash', 'google/gemma-3-4b-it'],
   smart: ['qwen/qwen4-35b-a3b', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-4-31b-it', 'google/gemma-3-12b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
   deep: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-3-12b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
-  // Coder: Laguna XS 2.1 only (terminal + agentic coding). Gemini Flash-Lite is the fallback when GEMINI_API_KEY is set.
-  coder: ['poolside/laguna-xs-2.1'],
+  // Coder: GLM-5.3 Flash first, Laguna XS 2.1 as backup; Gemini Flash-Lite after those when GEMINI_API_KEY is set.
+  // (z-ai/glm-5.3 itself was retired by NVIDIA on 2026-10-28 and answers HTTP 410.)
+  coder: ['z-ai/glm-5.3-flash', 'poolside/laguna-xs-2.1'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-3-12b-it', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
@@ -212,10 +214,6 @@ async function probeModels() {
   };
   if (GEMINI_API_KEY) GEMINI_CODER_MODELS.forEach(m => jobs.push(ask('google', GEMINI_BASE_URL, GEMINI_API_KEY, m)));
   if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
-    // Explicit reachability + latency probes for GLM-5.3 and its Flash variant.
-    // Log only HTTP status and timing; never log the key or generated response.
-    jobs.push(ask('nvidia-glm-probe', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'z-ai/glm-5.3'));
-    jobs.push(ask('nvidia-glm-probe', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'z-ai/glm-5.3-flash'));
     const names = new Set([...NVIDIA_DEFAULTS.coder, ...NVIDIA_DEFAULTS.smart, ...NVIDIA_DEFAULTS.fast, ...NVIDIA_DEFAULTS.deep].filter(n => !n.startsWith(GAI) && !n.startsWith(APX)));
     const live = await nvidiaLive().catch(() => null);
     names.forEach(n => { if (!live || live.has(n)) jobs.push(ask('nvidia', NVIDIA_API_BASE_URL, NVIDIA_API_KEY, n)); else console.log('[MODEL_PROBE] nvidia', n, 'NOT AVAILABLE for this key'); });
@@ -343,7 +341,7 @@ function mentionItems(email) {
 // The video editor's planner: free NVIDIA models only (the Gemini key is for the coder model).
 async function videoPlanAsk(messages) {
   if (AI_PROVIDER !== 'nvidia' || !NVIDIA_API_KEY) throw new Error('No planning model.');
-  for (const model of ['poolside/laguna-xs-2.1', 'nvidia/nemotron-3.5-lightning-30b-a3b']) {
+  for (const model of ['z-ai/glm-5.3-flash', 'poolside/laguna-xs-2.1', 'nvidia/nemotron-3.5-lightning-30b-a3b']) {
     try {
       const r = await fetch(`${NVIDIA_API_BASE_URL}/chat/completions`, { method: 'POST', headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: 2000, temperature: 0.2, stream: false }), signal: AbortSignal.timeout(60000) });
       if (!r.ok) continue;
@@ -1345,16 +1343,9 @@ async function extractFile(name, mime, buf) {
     else if (ext === 'xlsx' || ext === 'xlsm') { text = xlsxText(readZip(buf)); kind = 'xlsx'; }
     else if (['odt', 'odp', 'ods'].includes(ext)) { text = odfText(readZip(buf), ext); kind = ext; }
     else if (ext === 'rtf') { text = rtfText(buf.toString('latin1')); kind = 'rtf'; }
-    else if (['doc', 'ppt', 'xls'].includes(ext)) {
-      return { ok: false, error: `Old .${ext} files cannot be read. Open it and use "Save as" ${ext === 'doc' ? '.docx' : ext === 'ppt' ? '.pptx' : '.xlsx'}, then attach that.` };
-    } else if (TEXT_EXT.has(ext) || TEXT_EXT.has(base) || /^text\//.test(mime) || /json|xml|javascript/.test(mime)) {
-      const sample = buf.subarray(0, 4000);
-      let zeros = 0;
-      for (const b of sample) if (b === 0) zeros++;
-      if (zeros > sample.length * 0.02) return { ok: false, error: 'That looks like a binary file, which the AI cannot read.' };
-      text = buf.toString('utf8');
-    } else {
-      return { ok: false, error: `Files of type ".${ext || '?'}" are not supported. You can attach pictures, PDFs, Word, PowerPoint, Excel and text or code files.` };
+    else {
+      // Anything else: text if it reads as text, otherwise what can be told about it (archives, project files, binaries).
+      ({ text, kind } = anyFile.describe(name, buf, readZip));
     }
   } catch (err) {
     console.warn('[file read]', name, err.message);
@@ -2248,7 +2239,8 @@ async function handleChat(req, res, body) {
     if (!candidates.length) throw Object.assign(new Error('No vision model is configured. Set AI_MODEL_VISION to a vision-capable Ollama model ID.'), { vision: true, upstreamStatus: 400, modelNames: [] });
     { const fresh = candidates.filter(n => (modelCooldown.get(n) || 0) < Date.now()); if (fresh.length && fresh.length < candidates.length) candidates = fresh; }
     const known = workingModel.get(key);
-    if (known && candidates.includes(known)) candidates = [known, ...candidates.filter(n => n !== known)];
+    // The coder keeps its set order, so one bad answer from GLM does not leave every later request on the backup.
+    if (known && !model.coder && candidates.includes(known)) candidates = [known, ...candidates.filter(n => n !== known)];
 
     let upstream = null;
     let usedName = candidates[0];
@@ -2418,7 +2410,8 @@ async function handleChat(req, res, body) {
           break;
         }
         const lastOne = name === candidates[candidates.length - 1];
-        const nac = new AbortController(); const ntimer = lastOne ? null : setTimeout(() => nac.abort(), FIRST_REPLY_MS);
+        const firstWait = model.coder ? Math.max(FIRST_REPLY_MS, 20000) : FIRST_REPLY_MS; // GLM thinks before it writes
+        const nac = new AbortController(); const ntimer = lastOne ? null : setTimeout(() => nac.abort(), firstWait);
         try {
           upstream = await fetch(`${AI_BASE_URL}/chat/completions`, {
             method: 'POST',
@@ -2429,7 +2422,7 @@ async function handleChat(req, res, body) {
         } catch (e) {
           if (ntimer) clearTimeout(ntimer);
           if (upstreamAbort.signal.aborted || lastOne) throw e;
-          console.warn('[AI_MODEL_FALLBACK]', JSON.stringify({ requestId, failedModel: name, status: 0, nextModel: candidates[candidates.indexOf(name) + 1], reason: 'no answer within ' + FIRST_REPLY_MS + ' ms' }));
+          console.warn('[AI_MODEL_FALLBACK]', JSON.stringify({ requestId, failedModel: name, status: 0, nextModel: candidates[candidates.indexOf(name) + 1], reason: 'no answer within ' + firstWait + ' ms' }));
           continue;
         }
         if (ntimer) clearTimeout(ntimer);
@@ -2731,6 +2724,16 @@ const server = http.createServer(async (req, res) => {
     }
   }
   // Video files are streamed straight to disk, before anything reads the request body into memory.
+  if (req.method === 'POST' && url.pathname === '/api/attach/file') {
+    // A video, audio, picture or large file attached in the chat bar, streamed to disk and read with ffmpeg.
+    try {
+      const email = videoUser(req, {});
+      if (!email && url.searchParams.get('guest') !== '1') { req.resume(); return json(res, 401, { error: 'Please sign in again.' }); }
+      if (rateLimited(`attach:${email || clientIp(req)}`, email ? 20 : 6, 600000)) { req.resume(); return json(res, 429, { error: 'Too many uploads. Please wait a few minutes.' }); }
+      const speech = cartesia.enabled() ? async buf => (await cartesia.transcribe(buf, 'audio/mpeg')).text : null;
+      return json(res, 200, await anyFile.receive(url.searchParams.get('name'), req, { readZip, transcribe: speech }));
+    } catch (e) { req.resume(); return json(res, 400, { error: String(e.message || e).slice(0, 200) }); }
+  }
   if (req.method === 'POST' && url.pathname === '/api/video/file') {
     try {
       const email = videoUser(req, {});
@@ -3756,6 +3759,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       const ask = async (messages) => {
         const tries = [];
         if (AI_PROVIDER === 'nvidia' && NVIDIA_API_KEY) {
+          tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'z-ai/glm-5.3-flash']);
           tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'poolside/laguna-xs-2.1']);
           tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'nvidia/nemotron-3.5-super-vl-120b-a12b']);
           tries.push([NVIDIA_API_BASE_URL, NVIDIA_API_KEY, 'nvidia/nemotron-3-ultra-550b-a55b']);
