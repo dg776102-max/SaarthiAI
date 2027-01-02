@@ -12,6 +12,7 @@ test('Auto keeps ordinary questions fast and reserves High for involved work', (
   assert.equal(resolveEffort('auto', 'Please explain every edge case and provide a comprehensive deep dive.'), 'high');
   assert.equal(resolveEffort('auto', 'Build a full-stack application with authentication and a database.'), 'high');
   assert.equal(resolveEffort('auto', 'Write a short birthday greeting.'), 'low');
+  assert.equal(resolveEffort('auto', 'Let me know if you need anything else.'), 'low');
 });
 
 test('Manual Low and High always override Auto classification', () => {

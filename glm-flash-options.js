@@ -13,7 +13,7 @@ function resolveEffort(effort, prompt = '') {
   const explicitHigh = /\b(deep dive|in detail|thoroughly|comprehensive|reason carefully|think through|edge cases|all requirements|production[- ]ready|end[- ]to[- ]end)\b/i.test(text);
   const technicalWork = /\b(debug|troubleshoot|refactor|architect(?:ure)?|implement|write code|fix (?:this|the) code|optimi[sz]e|algorithm|proof|derive|multi[- ]step|step[- ]by[- ]step|investigate|research|evaluate|analy[sz]e|compare|trade[- ]offs?|security audit|test suite|unit tests|integration tests)\b/i.test(text);
   const complexBuild = /\b(build|create|design|develop)\b.{0,70}\b(full[- ]stack|application|app|website|platform|system|backend|frontend|api|architecture|automation|workflow)\b/i.test(text);
-  const codePayload = /\`\`\`|\b(function|class|const|let|import|export|stack trace|traceback|exception|error log)\b/i.test(text);
+  const codePayload = /```|\bfunction\s+\w+\s*\(|\bconst\s+\w+\s*=|\bimport\s+[\w{*]|\bexport\s+(?:default|const|function)\b|\b(?:stack trace|traceback|exception|error log|typeerror|syntaxerror)\b/i.test(text);
   const questions = (text.match(/\?/g) || []).length;
   const conjunctions = (text.match(/\b(and|also|then|after that|while|whereas|plus)\b/gi) || []).length;
   const structuredItems = (text.match(/^\s*(?:[-*•]|\d+[.)])\s+/gm) || []).length;
