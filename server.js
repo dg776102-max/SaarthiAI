@@ -2211,7 +2211,7 @@ async function handleChat(req, res, body) {
     let writingStarted = false;
     const beginWriting = () => { if (writingStarted) return; writingStarted = true; task.done('personalize', 'Ready to answer', personalization); task.start('write'); };
 
-    // Thinking effort chosen under the chat bar (low / medium / high). "Auto" sends nothing and uses the model's default.
+    // Thinking effort chosen under the chat bar (low / medium). Auto uses GLM's default maximum reasoning.
     const effort = ['low', 'medium', 'high', 'max'].includes(body.effort) ? body.effort : '';
     const effortLabel = effort ? effort[0].toUpperCase() + effort.slice(1) : 'Auto';
     task.thought(`Thinking level: ${effortLabel}. I’m organizing your request, checking useful sources and tools, and tailoring the answer to your preferences.`);
