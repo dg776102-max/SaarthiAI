@@ -2214,9 +2214,9 @@ async function handleChat(req, res, body) {
     // Auto selects Low or High from the actual request; explicit Low/High always override it.
     const effort = glmFlash.resolveEffort(body.effort, userMsgText);
     outgoing[0].content += effort === 'high'
-      ? '\\n\\nReasoning budget: use careful, thorough analysis for this involved request; check assumptions, dependencies, and edge cases before answering. Give the user the useful conclusion and supporting explanation, not private chain-of-thought.'
-      : '\\n\\nReasoning budget: use a quick, lightweight approach for this straightforward request. Answer directly without unnecessary analysis.';
-    const effortLabel = body.effort === 'auto' || !body.effort ? `Auto → ${effort[0].toUpperCase() + effort.slice(1)}` : effort[0].toUpperCase() + effort.slice(1);
+      ? '\n\nReasoning budget: use careful, thorough analysis for this involved request; check assumptions, dependencies, and edge cases before answering. Give the user the useful conclusion and supporting explanation, not private chain-of-thought.'
+      : '\n\nReasoning budget: use a quick, lightweight approach for this straightforward request. Answer directly without unnecessary analysis.';
+    const effortLabel = body.effort === 'low' || body.effort === 'high' ? effort[0].toUpperCase() + effort.slice(1) : 'Auto → ' + effort[0].toUpperCase() + effort.slice(1);
     task.thought(`Thinking level: ${effortLabel}. I’m organizing your request, checking useful sources and tools, and tailoring the answer to your preferences.`);
     if (model.coder && images.length && AI_STYLE !== 'ollama') {
       // Laguna cannot see pictures: a vision model describes them first, then Laguna writes the code from that description.
