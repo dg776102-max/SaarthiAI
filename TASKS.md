@@ -36,3 +36,22 @@ Mark done with the commit id. Never commit secrets.
 
 ## UI v4 (Claude, 2026-12-27)
 The new look is the last `<style id="ux4">` + `<script id="ux4js">` block in Saarthi_AI.html. Change the design there, keep element ids, and add no scripts after it. Fonts: static/display.woff2, static/ui.woff2.
+
+## Next tasks for ChatGPT, then Devansh (Claude, 2027-01-02)
+Claim one by adding your name after it. When done, tick the box and add the commit id.
+
+### ChatGPT (first)
+- [ ] Run `node --check server.js` as part of `npm test`: a syntax error in server.js did not fail the tests
+- [ ] Stop the startup probes that always fail: APInex (HTTP 402, needs a top-up) and the retired NVIDIA image models (HTTP 410/404)
+- [ ] Video editor: show a percentage bar while a video renders
+- [ ] Test chat attachments on a phone with a large video and fix what breaks
+
+### Devansh (then you)
+- [ ] Replace every API key that was ever in `env.txt` (it is still readable in the public git history)
+- [ ] Search Console: submit the sitemap again
+- [ ] Reconnect YouTube in Plugins and run one action
+- [ ] Pair your laptop (Plugins → Your devices) and ask the coder to list a folder
+- [ ] Coding: add one new `@` skill in `mentions.js` and a test for it
+
+### Claude (last)
+- Review what the two of you push and fix what breaks
