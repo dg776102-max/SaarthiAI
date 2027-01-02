@@ -59,11 +59,11 @@ function collect(dir) {
 function run(body) {
   return new Promise(resolve => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saarthi-cloud-'));
-    let finished = false, stdout = '', stderr = '', size = 0, truncated = false;
+    let finished = false, timer = null, stdout = '', stderr = '', size = 0, truncated = false;
     const finish = result => {
       if (finished) return;
       finished = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       try { result.files = collect(dir); } catch (_) { result.files = []; }
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
       resolve(result);
@@ -103,7 +103,7 @@ function run(body) {
       child.stdout.on('data', chunk => take('out', chunk));
       child.stderr.on('data', chunk => take('err', chunk));
       const timeout = Math.min(120, Math.max(5, Number(body.timeoutSec) || 60));
-      const timer = setTimeout(() => {
+      timer = setTimeout(() => {
         try { process.kill(-child.pid, 'SIGKILL'); } catch (_) { try { child.kill('SIGKILL'); } catch (_) {} }
         finish({ ok: false, exitCode: -1, stdout, stderr, timedOut: true, truncated });
       }, timeout * 1000);
