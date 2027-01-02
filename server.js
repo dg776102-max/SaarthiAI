@@ -430,14 +430,14 @@ const MODELS = [
     name: 'Saarthi Swift',
     description: 'Fast replies for everyday questions',
     apiModels: configuredModels(AI_PROVIDER === 'nvidia' ? process.env.NVIDIA_MODEL_FAST : process.env.AI_MODEL_FAST, DEFAULT_MODELS.fast),
-    think: process.env.AI_THINK_FAST === undefined ? 'low' : process.env.AI_THINK_FAST
+    think: glmFlash.resolveEffort(process.env.AI_THINK_FAST || 'low')
   },
   {
     id: 'smart',
     name: 'Saarthi Smart',
     description: 'More capable analysis, writing, and reasoning',
     apiModels: configuredModels(AI_PROVIDER === 'nvidia' ? process.env.NVIDIA_MODEL_SMART : process.env.AI_MODEL_SMART, DEFAULT_MODELS.smart),
-    think: process.env.AI_THINK_SMART === undefined ? 'medium' : process.env.AI_THINK_SMART
+    think: glmFlash.resolveEffort(process.env.AI_THINK_SMART || 'low')
   },
   {
     id: 'coder',
@@ -446,7 +446,7 @@ const MODELS = [
     // Use NVIDIA's Qwen Coder by default; NVIDIA_MODEL_CODER can override it.
     // On NVIDIA the coder's order is fixed here (GLM, then Laguna); an older NVIDIA_MODEL_CODER setting does not change it.
     apiModels: AI_PROVIDER === 'nvidia' ? NVIDIA_DEFAULTS.coder.slice() : configuredModels(process.env.AI_MODEL_CODER, DEFAULT_MODELS.coder || []),
-    think: process.env.AI_THINK_CODER === undefined ? 'medium' : process.env.AI_THINK_CODER,
+    think: glmFlash.resolveEffort(process.env.AI_THINK_CODER || 'low'),
     coder: true
   },
   {
@@ -2213,6 +2213,9 @@ async function handleChat(req, res, body) {
 
     // Auto selects Low or High from the actual request; explicit Low/High always override it.
     const effort = glmFlash.resolveEffort(body.effort, userMsgText);
+    outgoing[0].content += effort === 'high'
+      ? '\\n\\nReasoning budget: use careful, thorough analysis for this involved request; check assumptions, dependencies, and edge cases before answering. Give the user the useful conclusion and supporting explanation, not private chain-of-thought.'
+      : '\\n\\nReasoning budget: use a quick, lightweight approach for this straightforward request. Answer directly without unnecessary analysis.';
     const effortLabel = body.effort === 'auto' || !body.effort ? `Auto → ${effort[0].toUpperCase() + effort.slice(1)}` : effort[0].toUpperCase() + effort.slice(1);
     task.thought(`Thinking level: ${effortLabel}. I’m organizing your request, checking useful sources and tools, and tailoring the answer to your preferences.`);
     if (model.coder && images.length && AI_STYLE !== 'ollama') {
@@ -2263,7 +2266,7 @@ async function handleChat(req, res, body) {
         const name = candidates[index];
         requestContext.upstreamModel = name;
         requestContext.upstreamStatus = null;
-        const think = effort || model.think;
+        const think = effort;
         let attempt = await ollamaRequest(name, think);
         // Thinking controls are model-dependent in Ollama; retry without them on a 400.
         if (attempt.status === 400 && think) attempt = await ollamaRequest(name, '');
@@ -2412,14 +2415,14 @@ async function handleChat(req, res, body) {
           break;
         }
         const lastOne = name === candidates[candidates.length - 1];
-        const firstWait = model.coder && name === 'z-ai/glm-5.3-flash' ? glmFlash.firstResponseTimeoutMs(FIRST_REPLY_MS) : FIRST_REPLY_MS; // GLM may emit a long reasoning prefill before its first stream chunk.
+        const firstWait = name === 'z-ai/glm-5.3-flash' ? glmFlash.firstResponseTimeoutMs(FIRST_REPLY_MS) : FIRST_REPLY_MS; // GLM may emit a long reasoning prefill before its first stream chunk.
         const nac = new AbortController(); const ntimer = lastOne ? null : setTimeout(() => nac.abort(), firstWait);
         try {
           upstream = await fetch(`${AI_BASE_URL}/chat/completions`, {
             method: 'POST',
             signal: AbortSignal.any([upstreamAbort.signal, nac.signal]),
             headers: { Authorization: `Bearer ${AI_KEY}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: usedName, messages: outgoing, stream: true, ...(model.coder && usedName === 'z-ai/glm-5.3-flash' ? glmFlash.requestOptions(effort) : {}) })
+            body: JSON.stringify({ model: usedName, messages: outgoing, stream: true, ...(usedName === 'z-ai/glm-5.3-flash' ? glmFlash.requestOptions(effort) : {}) })
           });
         } catch (e) {
           if (ntimer) clearTimeout(ntimer);
