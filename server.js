@@ -16,6 +16,7 @@ const cloudflare = require('./cloudflare'); // Saarthi Imagine: real pictures fr
 const nvidiaImage = require('./nvidia-image');
 const imageFetch = require('./image-fetch');
 const coding = require('./coding');
+const glmFlash = require('./glm-flash-options');
 const audit = require('./audit');
 const mcpServer = require('./mcp-server');
 const ghostlink = require('./ghostlink').createGhostlink({ log: message => console.warn(message) });
@@ -2230,7 +2231,7 @@ async function handleChat(req, res, body) {
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
     if (model.coder && !visionTask) { const only = NVIDIA_DEFAULTS.coder.filter(n => candidates.includes(n)); candidates = only.length ? only : NVIDIA_DEFAULTS.coder.slice(); }
-    if (apxUsable() && !visionTask && AI_STYLE !== 'ollama' && model.id !== 'swift') candidates = [APX + APINEX_MODEL, ...candidates]; // DeepSeek V4 Pro first, the rest are fallbacks
+    if (apxUsable() && !visionTask && AI_STYLE !== 'ollama' && model.id !== 'swift' && !model.coder) candidates = [APX + APINEX_MODEL, ...candidates]; // Keep the billing-gated APInex route out of Coder; NVIDIA GLM is the configured coding primary.
     if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
       
       const g = GEMINI_CODER_MODELS.map(m => GAI + m);
@@ -2411,14 +2412,14 @@ async function handleChat(req, res, body) {
           break;
         }
         const lastOne = name === candidates[candidates.length - 1];
-        const firstWait = model.coder ? Math.max(FIRST_REPLY_MS, 20000) : FIRST_REPLY_MS; // GLM thinks before it writes
+        const firstWait = model.coder && name === 'z-ai/glm-5.3-flash' ? glmFlash.firstResponseTimeoutMs(FIRST_REPLY_MS) : FIRST_REPLY_MS; // GLM may emit a long reasoning prefill before its first stream chunk.
         const nac = new AbortController(); const ntimer = lastOne ? null : setTimeout(() => nac.abort(), firstWait);
         try {
           upstream = await fetch(`${AI_BASE_URL}/chat/completions`, {
             method: 'POST',
             signal: AbortSignal.any([upstreamAbort.signal, nac.signal]),
             headers: { Authorization: `Bearer ${AI_KEY}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: usedName, messages: outgoing, stream: true })
+            body: JSON.stringify({ model: usedName, messages: outgoing, stream: true, ...(model.coder && usedName === 'z-ai/glm-5.3-flash' ? glmFlash.requestOptions(effort) : {}) })
           });
         } catch (e) {
           if (ntimer) clearTimeout(ntimer);
