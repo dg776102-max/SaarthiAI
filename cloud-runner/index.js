@@ -15,7 +15,7 @@ const MAX_OUTPUT = 180 * 1024;
 const MAX_FILES = 20;
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_TOTAL = 4 * 1024 * 1024;
-const NETWORK = /(?:\\bcurl\\b|\\bwget\\b|\\bssh\\b|\\bscp\\b|\\bnc\\b|\\bnetcat\\b|\\bftp\\b|\\bping\\b|\\bpython(?:3)?\\s+-c[\\s\\S]*(?:urllib|requests|socket)|\\bnode\\s+-e[\\s\\S]*(?:fetch|https?\\.|net\\.))/i;
+const NETWORK = /(?:\bcurl\b|\bwget\b|\bssh\b|\bscp\b|\bnc\b|\bnetcat\b|\bftp\b|\bping\b|\bpython(?:3)?\s+-c[\s\S]*(?:urllib|requests|socket)|\bnode\s+-e[\s\S]*(?:fetch|https?\.|net\.))/i;
 
 function b64url(value) { return Buffer.from(value).toString('base64url'); }
 function verify(token) {
@@ -53,7 +53,7 @@ function collect(dir) {
     const stat = fs.statSync(file);
     if (stat.size > MAX_FILE || total + stat.size > MAX_TOTAL) return { name: path.relative(dir, file), size: stat.size, skipped: 'too large' };
     total += stat.size;
-    return { name: path.relative(dir, file).replace(/\\\\/g, '/'), size: stat.size, b64: fs.readFileSync(file).toString('base64') };
+    return { name: path.relative(dir, file).replace(/\\/g, '/'), size: stat.size, b64: fs.readFileSync(file).toString('base64') };
   });
 }
 function run(body) {
@@ -73,7 +73,7 @@ function run(body) {
       let total = 0;
       for (const file of files) {
         if (!file || typeof file.name !== 'string' || typeof file.b64 !== 'string' ||
-            !/^[A-Za-z0-9_. -]{1,100}$/.test(file.name) || file.name.startsWith('.') || file.name.includes('..')) continue;
+            !/^[\w./-]{1,120}$/.test(file.name) || file.name.includes('..') || path.isAbsolute(file.name)) continue;
         const data = Buffer.from(file.b64, 'base64');
         total += data.length;
         if (data.length > MAX_FILE || total > MAX_TOTAL) continue;
