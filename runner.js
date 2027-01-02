@@ -108,7 +108,7 @@ function exec(cmd, args, { cwd, env, timeoutMs, onTimeout }) {
 }
 
 function collectFiles(dir) {
-  const skip = new Set(['node_modules', '_pylib', '.npm', '.cache', 'package.json', 'package-lock.json', 'main.js', 'main.mjs', 'main.py', 'main.sh']);
+  const skip = new Set(['node_modules', '_pylib', '.npm', '.cache', 'package.json', 'package-lock.json']);
   const found = [];
   const walk = (d, depth) => {
     let entries = [];
