@@ -4414,6 +4414,35 @@ html body #chat .task:not(.fin)::after{display:block!important;position:absolute
 @keyframes saarthiThinkSweep{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
 @media(prefers-reduced-motion:reduce){html body.ux #app #main .hello::before,html body.ux #app #main .hello h1 .w,html body.ux #app #main #bar,html body #chat .task .thead .tspin,html body #chat .task:not(.fin) .thead .ttitle,html body #chat .task:not(.fin) .step.active .sico,html body #chat .task:not(.fin) .step.active .stitle,html body #chat .task:not(.fin)::after{animation:none!important}}
 
+
+/* Restore the animated blue-to-violet OUTER composer ring, like the earlier Gemini-inspired UI. */
+html body.ux #app #main #bar,
+html body.ux #app #main .bar#bar{
+ border:1.6px solid transparent!important;
+ background-color:var(--card)!important;
+ background-image:linear-gradient(var(--card),var(--card)),linear-gradient(112deg,#1766e8 0%,#3987ff 24%,#8b5cf6 53%,#c084fc 72%,#2563eb 100%)!important;
+ background-origin:border-box!important;
+ background-clip:padding-box,border-box!important;
+ background-size:100% 100%,260% 260%!important;
+ animation:saarthiBarBorderFlow 7s ease-in-out infinite!important;
+ box-shadow:0 5px 26px rgba(37,99,235,.13),0 3px 20px rgba(139,92,246,.10)!important;
+ transition:box-shadow .25s,transform .25s!important;
+}
+html body.ux #app #main #bar:focus-within{
+ border-color:transparent!important;
+ background-image:linear-gradient(var(--card),var(--card)),linear-gradient(112deg,#1766e8 0%,#3987ff 24%,#8b5cf6 53%,#c084fc 72%,#2563eb 100%)!important;
+ background-size:100% 100%,260% 260%!important;
+ animation:saarthiBarBorderFlow 3.2s ease-in-out infinite!important;
+ box-shadow:0 0 0 3px rgba(59,130,246,.12),0 8px 32px rgba(37,99,235,.20),0 4px 26px rgba(139,92,246,.17)!important;
+}
+@keyframes saarthiBarBorderFlow{0%,100%{background-position:0 50%,100% 50%}50%{background-position:0 50%,0 50%}}
+/* Keep the gradient ring visible around the complete rounded bar, including mobile. */
+html body.ux #app #main #bar>*{position:relative;z-index:1}
+html body.ux #chat .work{border:0!important;border-left:2px solid color-mix(in srgb,#397cf4 55%,#9b6cf1)!important;border-radius:0 14px 14px 0!important;background:color-mix(in srgb,var(--card) 94%,#dbeafe)!important;box-shadow:none!important}
+html body.ux #chat .work .result{margin:6px 0 8px;padding:8px 12px;border-left:2px solid rgba(139,92,246,.35);border-radius:0 10px 10px 0;background:color-mix(in srgb,var(--card) 92%,#e9ddff)}
+html body.ux #chat .work .result .body{font-size:14px;line-height:1.6}
+@media(prefers-reduced-motion:reduce){html body.ux #app #main #bar,html body.ux #app #main #bar:focus-within{animation:none!important}}
+
 </style>
 <script id="g3js">
 (()=>{
