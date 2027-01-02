@@ -443,7 +443,8 @@ const MODELS = [
     name: 'Saarthi Coder',
     description: 'Senior-engineer coder: writes, fixes and explains any code and creates downloadable files',
     // Use NVIDIA's Qwen Coder by default; NVIDIA_MODEL_CODER can override it.
-    apiModels: configuredModels(AI_PROVIDER === 'nvidia' ? process.env.NVIDIA_MODEL_CODER : process.env.AI_MODEL_CODER, DEFAULT_MODELS.coder || []),
+    // On NVIDIA the coder's order is fixed here (GLM, then Laguna); an older NVIDIA_MODEL_CODER setting does not change it.
+    apiModels: AI_PROVIDER === 'nvidia' ? NVIDIA_DEFAULTS.coder.slice() : configuredModels(process.env.AI_MODEL_CODER, DEFAULT_MODELS.coder || []),
     think: process.env.AI_THINK_CODER === undefined ? 'medium' : process.env.AI_THINK_CODER,
     coder: true
   },
@@ -2228,7 +2229,7 @@ async function handleChat(req, res, body) {
     const key = visionTask ? 'vision' : model.id;
     let candidates = visionTask ? VISION_MODELS.slice() : (model.coder ? await strongModelCandidates(model.apiModels, { coder: true }) : model.apiModels.slice());
     if (AI_PROVIDER === 'nvidia' && AI_STYLE !== 'ollama') candidates = await nvidiaPick(candidates, { vision: visionTask });
-    if (model.coder && !visionTask) { const only = candidates.filter(n => NVIDIA_DEFAULTS.coder.includes(n)); candidates = only.length ? only : NVIDIA_DEFAULTS.coder.slice(); }
+    if (model.coder && !visionTask) { const only = NVIDIA_DEFAULTS.coder.filter(n => candidates.includes(n)); candidates = only.length ? only : NVIDIA_DEFAULTS.coder.slice(); }
     if (apxUsable() && !visionTask && AI_STYLE !== 'ollama' && model.id !== 'swift') candidates = [APX + APINEX_MODEL, ...candidates]; // DeepSeek V4 Pro first, the rest are fallbacks
     if (GEMINI_API_KEY && model.coder && !visionTask && AI_STYLE !== 'ollama') {
       
