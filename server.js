@@ -336,7 +336,7 @@ const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCa
 const AGENT_POWER_USERS = String(process.env.AGENT_POWER_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const CLOUD_RUNNER_URL = String(process.env.SAARTHI_CLOUD_RUNNER_URL || '').trim().replace(/\/+$/, '');
-const CLOUD_RUNNER_PRIVATE_KEY = String(process.env.SAARTHI_CLOUD_RUNNER_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim();
+const CLOUD_RUNNER_PRIVATE_KEY = String(process.env.SAARTHI_CLOUD_RUNNER_PRIVATE_KEY_B64 ? Buffer.from(process.env.SAARTHI_CLOUD_RUNNER_PRIVATE_KEY_B64, 'base64').toString('utf8') : (process.env.SAARTHI_CLOUD_RUNNER_PRIVATE_KEY || '')).replace(/\\n/g, '\n').trim();
 const CLOUD_RUNNER_READY = Boolean(CLOUD_RUNNER_URL && CLOUD_RUNNER_PRIVATE_KEY);
 function cloudRunnerToken() {
   const b64 = value => Buffer.from(value).toString('base64url');
