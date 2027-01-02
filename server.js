@@ -3878,20 +3878,25 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       const MAX_STEPS = myDevices.length ? 60 : 25, DEADLINE = Date.now() + (myDevices.length ? 30 : 12) * 60000;
       const sendFiles = () => files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 }));
       // "$ ls -la" (or "run ls -la in the terminal") runs exactly that command, without asking a model first.
-      const typed = typedCommand(task);
+      const cloudPrefix = /^(?:cloud|server)(?:\\s+terminal)?\\s*:\\s*/i;
+      const explicitCloud = cloudPrefix.test(task);
+      const typed = explicitCloud ? task.replace(cloudPrefix, '').trim().slice(0, 4000) : typedCommand(task);
       try {
         if (typed) {
-          emit({ step: 1, thought: 'Running your command', command: typed });
+          emit({ step: 1, thought: explicitCloud ? 'Running on the cloud terminal' : 'Running your command', command: typed });
           let r;
           if (deviceHub.isDeviceCommand(typed)) { const x = await runDevices(typed, 1); r = { stdout: x.output, exitCode: x.ok ? 0 : 1, files: x.files }; }
           else if (pluginTerminal.isPluginCommand(typed)) { const x = await runPlugins(typed); r = { stdout: x.output, exitCode: x.ok ? 0 : 1 }; }
-          else if (!shell) {
+          else if (!explicitCloud) {
             const target = tagent.deviceRunCommand(typed, myDevices);
-            if (!target.ok) r = { error: target.error };
-            else { const x = await runDevices(target.command, 1); r = { stdout: x.output, exitCode: x.ok ? 0 : 1, files: x.files }; }
+            if (target.ok) { const x = await runDevices(target.command, 1); r = { stdout: x.output, exitCode: x.ok ? 0 : 1, files: x.files }; }
+            else if (shell) {
+              const bad = tagent.blocked(typed);
+              r = bad ? { error: bad } : await executeShell({ code: typed, timeoutSec: 120 });
+            } else r = { error: target.error };
           } else {
             const bad = tagent.blocked(typed);
-            r = bad ? { error: bad } : await executeShell({ code: typed, timeoutSec: 120 });
+            r = !shell ? { error: 'Cloud terminal is unavailable for this session.' } : bad ? { error: bad } : await executeShell({ code: typed, timeoutSec: 120 });
           }
           files = tagent.mergeFiles(files, r.files);
           const text = redactSecrets(String(r.error && r.exitCode === undefined ? r.error : (r.stdout || '') + (r.stderr ? '\n' + r.stderr : '')).trim()).slice(-6000) || '(no output)';
