@@ -1064,7 +1064,7 @@ function makeTaskPanel(slot,started){
  wrap.append(head,list);slot.append(wrap);
  head.onclick=()=>{const o=wrap.classList.toggle('open');head.setAttribute('aria-expanded',o?'true':'false')};
  const rows=new Map(),order=[];let thought='',finished=false,secs=0,lb2=null;
- const timer=setInterval(()=>{if(!finished)hText.textContent='Working for '+Math.round((performance.now()-started)/1000)+'s'},500);
+ const timer=setInterval(()=>{if(!finished){const sec=Math.max(0,Math.floor((performance.now()-started)/1000));hText.textContent='Working';hTime.textContent=sec+'s'}},250);
  const iconFor=s=>s==='done'?'✓':s==='error'?'!':s==='skipped'?'–':'';
  function ensureRow(id,title){let r=rows.get(id);if(r)return r;
   const li=id==='personalize'?null:document.createElement('li');if(li){li.className='step pending';li.dataset.id=id}
@@ -1083,9 +1083,9 @@ function makeTaskPanel(slot,started){
   plan(items){(items||[]).slice(0,12).forEach(x=>ensureRow(String(x.id),String(x.title||x.id)));if((items||[]).length>3){wrap.classList.add('open');head.setAttribute('aria-expanded','true')}},
   step(d){if(!d||!d.id)return;const r=ensureRow(String(d.id),String(d.id));if(d.state)applyState(r,d.state);if(d.detail!==undefined){r.detail=String(d.detail||'');r.de.textContent=r.detail}if(d.items)setItems(r,d.items);setHead()},
   thought(t){const r=rows.get('personalize');if(!r||!r.th||!t)return;thought+=String(t);if(thought.length>9000)thought=thought.slice(0,9000);r.th.classList.remove('hide');const tx=r.th.querySelector('.sthtext');tx.textContent=thought;tx.scrollTop=tx.scrollHeight},
-  finish(failed){if(finished)return;finished=true;clearInterval(timer);if(!thought){const pr=rows.get('personalize');if(pr&&pr.th){const lines=[];order.forEach(i=>{const r=rows.get(i);if(r.detail)lines.push(r.title+': '+r.detail);(r.items||[]).slice(0,4).forEach(x=>lines.push('• '+x.t))});if(lines.length){thought=lines.join('\n');pr.th.classList.remove('hide');pr.th.querySelector('.sthtext').textContent=thought}}}secs=Math.max(1,Math.round((performance.now()-started)/1000));rows.forEach(r=>{if(r.state==='active')applyState(r,failed?'error':'done');else if(r.state==='pending')applyState(r,'skipped')});wrap.classList.add('fin');spin.remove();hText.textContent=(failed?'Stopped after ':'Worked for ')+secs+'s';hTime.textContent='';wrap.classList.remove('open');head.setAttribute('aria-expanded','false')},
+  finish(failed){if(finished)return;finished=true;clearInterval(timer);if(!thought){const pr=rows.get('personalize');if(pr&&pr.th){const lines=[];order.forEach(i=>{const r=rows.get(i);if(r.detail)lines.push(r.title+': '+r.detail);(r.items||[]).slice(0,4).forEach(x=>lines.push('• '+x.t))});if(lines.length){thought=lines.join('\n');pr.th.classList.remove('hide');pr.th.querySelector('.sthtext').textContent=thought}}}secs=Math.max(1,Math.round((performance.now()-started)/1000));rows.forEach(r=>{if(r.state==='active')applyState(r,failed?'error':'done');else if(r.state==='pending')applyState(r,'skipped')});wrap.classList.add('fin');spin.remove();hText.textContent=(failed?'Stopped after ':'Thought for ')+secs+(secs===1?' second':' seconds');hTime.textContent=secs+'s';wrap.classList.remove('open');head.setAttribute('aria-expanded','false')},
   snapshot(){return{secs,thought:thought.slice(0,6000),steps:order.map(i=>{const r=rows.get(i);return{id:i,title:r.title,state:r.state==='pending'?'skipped':r.state,detail:r.detail,items:r.items.slice(0,8)}})}},
-  restore(t){api.plan(t.steps.map(x=>({id:x.id,title:x.title})));t.steps.forEach(x=>api.step({id:x.id,state:x.state,detail:x.detail,items:x.items}));if(t.thought)api.thought(t.thought);finished=true;clearInterval(timer);secs=t.secs||1;rows.forEach(r=>{if(r.state==='active')applyState(r,'done')});wrap.classList.add('fin');spin.remove();wrap.classList.remove('open');head.setAttribute('aria-expanded','false');hText.textContent='Worked for '+secs+'s';hTime.textContent=''}
+  restore(t){api.plan(t.steps.map(x=>({id:x.id,title:x.title})));t.steps.forEach(x=>api.step({id:x.id,state:x.state,detail:x.detail,items:x.items}));if(t.thought)api.thought(t.thought);finished=true;clearInterval(timer);secs=t.secs||1;rows.forEach(r=>{if(r.state==='active')applyState(r,'done')});wrap.classList.add('fin');spin.remove();wrap.classList.remove('open');head.setAttribute('aria-expanded','false');hText.textContent='Thought for '+secs+(secs===1?' second':' seconds');hTime.textContent=secs+'s'}
  };
  return api;
 }
@@ -1223,6 +1223,61 @@ html body.ux #under .try button:hover,html body.ux #under .chiprow button:hover{
 @media(prefers-reduced-motion:reduce){
  html body.ux #app #main .hello::before,html body.ux #app #main .hello h1 .w,
  html body.ux #app #main #bar{animation:none!important}
+}
+</style>
+
+<style id="saarthi-thinking-timer-restore">
+/* Restore the live elapsed timer and lively reasoning motion without exposing private chain-of-thought. */
+html body #chat .task .thead{gap:9px!important}
+html body #chat .task .thead .ttime{
+ display:inline-flex!important;align-items:center;justify-content:center;order:2;
+ min-width:36px;margin-left:2px;padding:2px 8px!important;border-radius:999px;
+ background:color-mix(in srgb,#397cf4 11%,var(--card))!important;
+ color:var(--ac)!important;font-size:12px!important;font-variant-numeric:tabular-nums;
+ font-weight:650!important;letter-spacing:.01em;
+}
+html body #chat .task .thead .tcaret{order:3!important}
+html body #chat .task .thead .tspin{
+ display:inline-block!important;flex:none;width:13px;height:13px;
+ border:2px solid color-mix(in srgb,var(--ac) 22%,transparent)!important;
+ border-top-color:var(--ac)!important;border-radius:50%;
+ animation:saarthiThinkSpin .8s linear infinite;
+}
+html body #chat .task.fin .thead .tspin{display:none!important}
+html body #chat .task:not(.fin) .thead .ttitle{
+ background:linear-gradient(90deg,var(--mu) 10%,#3478f6 48%,#9b6cf1 72%,var(--mu) 95%)!important;
+ background-size:240% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;
+ color:transparent!important;-webkit-text-fill-color:transparent!important;
+ animation:saarthiThinkShimmer 2.2s linear infinite!important;
+}
+html body #chat .task:not(.fin) .step.active .sico{
+ border-color:#4d83f5!important;border-top-color:transparent!important;
+ box-shadow:0 0 0 4px rgba(59,130,246,.10)!important;
+ animation:saarthiThinkSpin .85s linear infinite!important;
+}
+html body #chat .task:not(.fin) .step.active .stitle{
+ background:linear-gradient(90deg,var(--tx) 0%,#397cf4 48%,#9b6cf1 75%,var(--tx) 100%);
+ background-size:220% 100%;-webkit-background-clip:text;background-clip:text;
+ color:transparent!important;-webkit-text-fill-color:transparent!important;
+ animation:saarthiThinkShimmer 2.6s linear infinite;
+}
+html body #chat .task:not(.fin)::after{
+ display:block!important;position:absolute;left:0;top:0;height:2px;width:34%;
+ content:"";background:linear-gradient(90deg,transparent,#397cf4,#9b6cf1,transparent);
+ animation:saarthiThinkSweep 1.7s ease-in-out infinite;pointer-events:none;
+}
+html body #chat .srch:not(.done)::before{animation:saarthiThinkSpin 1.2s linear infinite}
+html body #chat .galslot .gallery img,html body #chat .galslot img{
+ animation:saarthiImageArrive .45s cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes saarthiThinkSpin{to{transform:rotate(360deg)}}
+@keyframes saarthiThinkShimmer{0%{background-position:120% 50%}100%{background-position:-120% 50%}}
+@keyframes saarthiThinkSweep{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
+@keyframes saarthiImageArrive{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){
+ html body #chat .task .thead .tspin,html body #chat .task:not(.fin) .thead .ttitle,
+ html body #chat .task:not(.fin) .step.active .sico,html body #chat .task:not(.fin) .step.active .stitle,
+ html body #chat .task:not(.fin)::after,html body #chat .galslot img{animation:none!important}
 }
 </style>
 </body></html>';
