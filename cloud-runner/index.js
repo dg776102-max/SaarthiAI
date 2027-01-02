@@ -17,6 +17,7 @@ const MAX_OUTPUT = 180 * 1024;
 const MAX_FILES = 20;
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_TOTAL = 4 * 1024 * 1024;
+let busy = false;
 const NETWORK = /(?:\bcurl\b|\bwget\b|\bssh\b|\bscp\b|\bnc\b|\bnetcat\b|\bftp\b|\bping\b|\bpython(?:3)?\s+-c[\s\S]*(?:urllib|requests|socket)|\bnode\s+-e[\s\S]*(?:fetch|https?\.|net\.))/i;
 
 function b64url(value) { return Buffer.from(value).toString('base64url'); }
@@ -136,6 +137,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'POST' || req.url !== '/v1/run') { res.writeHead(404); return res.end(JSON.stringify({ error: 'Not found' })); }
   const auth = String(req.headers.authorization || '');
   if (!auth.startsWith('Bearer ') || !(await verify(auth.slice(7)))) { res.writeHead(401); return res.end(JSON.stringify({ error: 'Unauthorized' })); }
+  if (busy) { res.writeHead(429); return res.end(JSON.stringify({ error: 'The cloud runner is busy. Try again shortly.' })); }
+  busy = true;
   try {
     const body = await readBody(req);
     const result = await run(body);
@@ -144,6 +147,6 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     res.writeHead(/too large/i.test(error.message) ? 413 : 400);
     res.end(JSON.stringify({ error: String(error.message || error).slice(0, 160) }));
-  }
+  } finally { busy = false; }
 });
 server.listen(PORT, '0.0.0.0', () => console.log('[cloud-runner] listening on', PORT));
