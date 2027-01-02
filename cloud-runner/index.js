@@ -53,7 +53,7 @@ function readBody(req) {
   });
 }
 function collect(dir) {
-  const skip = new Set(['node_modules', '.npm', '.cache']);
+  const skip = new Set(['node_modules', '.npm', '.cache', 'task.sh']);
   const found = [];
   function walk(folder, depth) {
     for (const ent of fs.readdirSync(folder, { withFileTypes: true })) {
