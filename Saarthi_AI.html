@@ -1159,127 +1159,7 @@ function sbxDoc(kind,code){
   if(/<head[^>]*>/i.test(code))return code.replace(/<head[^>]*>/i,m=>m+SBX_HOOK);
   if(/<html[^>]*>/i.test(code))return code.replace(/<html[^>]*>/i,m=>m+'<head>'+SBX_HOOK+'</head>');
   return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}</style></head><body>'+code+'
-<style id="saarthi-visual-regression-fix">
-/* Restore Saarthi's vivid Gemini-inspired greeting without painting a solid block. */
-html body.ux #app #main .hello{position:relative;isolation:isolate}
-html body.ux #app #main .hello::before{
- content:""!important;position:absolute;z-index:-1;pointer-events:none;
- left:-54px;top:-38px;width:min(390px,82vw);height:230px;border-radius:50%;
- background:radial-gradient(ellipse at 38% 42%,rgba(37,99,235,.20),rgba(91,132,245,.12) 38%,rgba(139,92,246,.09) 58%,transparent 74%)!important;
- filter:blur(24px);animation:saarthiGreetingGlow 8s ease-in-out infinite alternate;
-}
-html body.ux #app #main .hello h1{
- background:transparent!important;background-image:none!important;
- color:var(--tx)!important;-webkit-text-fill-color:currentColor!important;
-}
-html body.ux #app #main .hello h1 .w,
-html body.ux.coding #app #main .hello h1 .w{
- display:inline-block!important;white-space:normal!important;
- background-color:transparent!important;
- background-image:linear-gradient(100deg,#1558d6 0%,#2878f0 22%,#579bff 42%,#8b5cf6 67%,#b18af8 82%,#2563eb 100%)!important;
- background-size:260% 100%!important;
- -webkit-background-clip:text!important;background-clip:text!important;
- color:transparent!important;-webkit-text-fill-color:transparent!important;
- text-shadow:none!important;box-shadow:none!important;
- animation:word .7s var(--out) both,saarthiGradientFlow 7s ease-in-out 1s infinite!important;
-}
-@keyframes saarthiGradientFlow{0%,100%{background-position:100% 50%}50%{background-position:0 50%}}
-@keyframes saarthiGreetingGlow{0%{opacity:.65;transform:translate3d(-5px,0,0) scale(.94)}100%{opacity:1;transform:translate3d(14px,8px,0) scale(1.08)}}
 
-/* Bring back the lively blue-violet composer and tactile control effects. */
-html body.ux #app #main #bar{
- border-color:color-mix(in srgb,#397cf4 24%,var(--bd))!important;
- box-shadow:0 5px 24px rgba(37,99,235,.13),0 1px 3px rgba(25,55,110,.08)!important;
- animation:saarthiComposerGlow 7s ease-in-out infinite!important;
- transition:border-color .25s,box-shadow .25s,transform .25s!important;
-}
-html body.ux #app #main #bar:focus-within{
- border-color:#6b8ff5!important;
- box-shadow:0 0 0 3px rgba(59,130,246,.14),0 10px 36px rgba(37,99,235,.22),0 4px 22px rgba(139,92,246,.13)!important;
- animation:none!important;
-}
-@keyframes saarthiComposerGlow{
- 0%,100%{box-shadow:0 5px 24px rgba(37,99,235,.13),0 1px 3px rgba(25,55,110,.08)}
- 50%{box-shadow:0 7px 30px rgba(91,132,245,.19),0 3px 22px rgba(139,92,246,.12)}
-}
-html body.ux #app #main #bar .sendbtn:not(.stopmode){
- background:linear-gradient(135deg,#2563eb,#4388f5 58%,#7560e8)!important;
- color:#fff!important;box-shadow:0 4px 14px rgba(37,99,235,.24)!important;
- transition:transform .2s,filter .2s,box-shadow .2s!important;
-}
-html body.ux #app #main #bar .sendbtn:not(.stopmode):hover{
- filter:brightness(1.09)!important;transform:translateY(-1px) scale(1.06)!important;
- box-shadow:0 7px 20px rgba(37,99,235,.32)!important;
-}
-html body.ux #under .try button,html body.ux #under .chiprow button{
- transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease,background .2s ease!important;
-}
-html body.ux #under .try button:hover,html body.ux #under .chiprow button:hover{
- border-color:rgba(59,130,246,.42)!important;
- background:color-mix(in srgb,var(--card) 92%,#dbeafe)!important;
- box-shadow:0 7px 20px rgba(37,99,235,.11)!important;
- transform:translateY(-2px)!important;
-}
-@media(prefers-reduced-motion:reduce){
- html body.ux #app #main .hello::before,html body.ux #app #main .hello h1 .w,
- html body.ux #app #main #bar{animation:none!important}
-}
-</style>
-
-<style id="saarthi-thinking-timer-restore">
-/* Restore the live elapsed timer and lively reasoning motion without exposing private chain-of-thought. */
-html body #chat .task .thead{gap:9px!important}
-html body #chat .task .thead .ttime{
- display:inline-flex!important;align-items:center;justify-content:center;order:2;
- min-width:36px;margin-left:2px;padding:2px 8px!important;border-radius:999px;
- background:color-mix(in srgb,#397cf4 11%,var(--card))!important;
- color:var(--ac)!important;font-size:12px!important;font-variant-numeric:tabular-nums;
- font-weight:650!important;letter-spacing:.01em;
-}
-html body #chat .task .thead .tcaret{order:3!important}
-html body #chat .task .thead .tspin{
- display:inline-block!important;flex:none;width:13px;height:13px;
- border:2px solid color-mix(in srgb,var(--ac) 22%,transparent)!important;
- border-top-color:var(--ac)!important;border-radius:50%;
- animation:saarthiThinkSpin .8s linear infinite;
-}
-html body #chat .task.fin .thead .tspin{display:none!important}
-html body #chat .task:not(.fin) .thead .ttitle{
- background:linear-gradient(90deg,var(--mu) 10%,#3478f6 48%,#9b6cf1 72%,var(--mu) 95%)!important;
- background-size:240% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;
- color:transparent!important;-webkit-text-fill-color:transparent!important;
- animation:saarthiThinkShimmer 2.2s linear infinite!important;
-}
-html body #chat .task:not(.fin) .step.active .sico{
- border-color:#4d83f5!important;border-top-color:transparent!important;
- box-shadow:0 0 0 4px rgba(59,130,246,.10)!important;
- animation:saarthiThinkSpin .85s linear infinite!important;
-}
-html body #chat .task:not(.fin) .step.active .stitle{
- background:linear-gradient(90deg,var(--tx) 0%,#397cf4 48%,#9b6cf1 75%,var(--tx) 100%);
- background-size:220% 100%;-webkit-background-clip:text;background-clip:text;
- color:transparent!important;-webkit-text-fill-color:transparent!important;
- animation:saarthiThinkShimmer 2.6s linear infinite;
-}
-html body #chat .task:not(.fin)::after{
- display:block!important;position:absolute;left:0;top:0;height:2px;width:34%;
- content:"";background:linear-gradient(90deg,transparent,#397cf4,#9b6cf1,transparent);
- animation:saarthiThinkSweep 1.7s ease-in-out infinite;pointer-events:none;
-}
-html body #chat .srch:not(.done)::before{animation:saarthiThinkSpin 1.2s linear infinite}
-html body #chat .galslot .gallery img,html body #chat .galslot img{
- animation:saarthiImageArrive .45s cubic-bezier(.2,.75,.25,1) both;
-}
-@keyframes saarthiThinkSpin{to{transform:rotate(360deg)}}
-@keyframes saarthiThinkShimmer{0%{background-position:120% 50%}100%{background-position:-120% 50%}}
-@keyframes saarthiThinkSweep{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
-@keyframes saarthiImageArrive{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(prefers-reduced-motion:reduce){
- html body #chat .task .thead .tspin,html body #chat .task:not(.fin) .thead .ttitle,
- html body #chat .task:not(.fin) .step.active .sico,html body #chat .task:not(.fin) .step.active .stitle,
- html body #chat .task:not(.fin)::after,html body #chat .galslot img{animation:none!important}
-}
-</style>
 </body></html>';
  }
  if(kind==='js'){const useCv=/canvas|getElementById\(\s*['"]c['"]\s*\)/i.test(code);return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}canvas{max-width:100%;background:#fff}</style></head><body>'+(useCv?'<canvas id="c" width="640" height="360"></canvas>':'')+'<div id="out"></div><script>\ntry{\n'+safe+'\n}catch(e){console.error(e&&e.stack||e)}\n<\/script></body></html>'}
@@ -4505,6 +4385,37 @@ html body #ved .drop:hover{background:var(--s3)!important}
 html body #ved textarea{border:1px solid var(--bd)!important;border-radius:28px!important;background:var(--card)!important;color:var(--tx);box-shadow:var(--sh);padding:20px 22px!important;font-size:16px}
 html body #ved .chips button{border:0!important;background:var(--s2)!important;color:var(--tx);border-radius:10px!important}
 html body #ved .pri{background:var(--ac)!important;color:var(--acx)!important;border-radius:999px!important}
+
+/* Saarthi Gemini-inspired animated blue-violet greeting and composer. */
+html body.ux #app #main .hello{position:relative;isolation:isolate}
+html body.ux #app #main .hello::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:-54px;top:-38px;width:min(390px,82vw);height:230px;border-radius:50%;background:radial-gradient(ellipse at 38% 42%,rgba(37,99,235,.20),rgba(91,132,245,.12) 38%,rgba(139,92,246,.09) 58%,transparent 74%);filter:blur(24px);animation:saarthiGreetingGlow 8s ease-in-out infinite alternate}
+html body.ux #app #main .hello h1{background:none!important;color:var(--tx)!important;-webkit-text-fill-color:currentColor!important}
+html body.ux #app #main .hello h1 .w{display:inline-block!important;white-space:normal!important;background:linear-gradient(100deg,#1558d6 0%,#2878f0 22%,#579bff 42%,#8b5cf6 67%,#b18af8 82%,#2563eb 100%)!important;background-size:260% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;box-shadow:none!important;animation:word .7s var(--out) both,saarthiGradientFlow 7s ease-in-out 1s infinite!important}
+@keyframes saarthiGradientFlow{0%,100%{background-position:100% 50%}50%{background-position:0 50%}}
+@keyframes saarthiGreetingGlow{0%{opacity:.65;transform:translate3d(-5px,0,0) scale(.94)}100%{opacity:1;transform:translate3d(14px,8px,0) scale(1.08)}}
+html body.ux #app #main #bar{border-color:color-mix(in srgb,#397cf4 24%,var(--bd))!important;box-shadow:0 5px 24px rgba(37,99,235,.13),0 1px 3px rgba(25,55,110,.08)!important;animation:saarthiComposerGlow 7s ease-in-out infinite!important;transition:border-color .25s,box-shadow .25s,transform .25s!important}
+html body.ux #app #main #bar:focus-within{border-color:#6b8ff5!important;box-shadow:0 0 0 3px rgba(59,130,246,.14),0 10px 36px rgba(37,99,235,.22),0 4px 22px rgba(139,92,246,.13)!important;animation:none!important}
+@keyframes saarthiComposerGlow{0%,100%{box-shadow:0 5px 24px rgba(37,99,235,.13),0 1px 3px rgba(25,55,110,.08)}50%{box-shadow:0 7px 30px rgba(91,132,245,.19),0 3px 22px rgba(139,92,246,.12)}}
+html body.ux #app #main #bar .sendbtn:not(.stopmode){background:linear-gradient(135deg,#2563eb,#4388f5 58%,#7560e8)!important;color:#fff!important;box-shadow:0 4px 14px rgba(37,99,235,.24)!important;transition:transform .2s,filter .2s,box-shadow .2s!important}
+html body.ux #app #main #bar .sendbtn:not(.stopmode):hover{filter:brightness(1.09)!important;transform:translateY(-1px) scale(1.06)!important;box-shadow:0 7px 20px rgba(37,99,235,.32)!important}
+html body.ux #under .try button,html body.ux #under .chiprow button{transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease,background .2s ease!important}
+html body.ux #under .try button:hover,html body.ux #under .chiprow button:hover{border-color:rgba(59,130,246,.42)!important;background:color-mix(in srgb,var(--card) 92%,#dbeafe)!important;box-shadow:0 7px 20px rgba(37,99,235,.11)!important;transform:translateY(-2px)!important}
+
+/* Live thinking elapsed timer and restored reasoning motion. */
+html body #chat .task .thead{gap:9px!important}
+html body #chat .task .thead .ttime{display:inline-flex!important;align-items:center;justify-content:center;order:2;min-width:36px;margin-left:2px;padding:2px 8px!important;border-radius:999px;background:color-mix(in srgb,#397cf4 11%,var(--card))!important;color:var(--ac)!important;font-size:12px!important;font-variant-numeric:tabular-nums;font-weight:650!important;letter-spacing:.01em}
+html body #chat .task .thead .tcaret{order:3!important}
+html body #chat .task .thead .tspin{display:inline-block!important;flex:none;width:13px;height:13px;border:2px solid color-mix(in srgb,var(--ac) 22%,transparent)!important;border-top-color:var(--ac)!important;border-radius:50%;animation:saarthiThinkSpin .8s linear infinite}
+html body #chat .task.fin .thead .tspin{display:none!important}
+html body #chat .task:not(.fin) .thead .ttitle{background:linear-gradient(90deg,var(--mu) 10%,#3478f6 48%,#9b6cf1 72%,var(--mu) 95%)!important;background-size:240% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important;animation:saarthiThinkShimmer 2.2s linear infinite!important}
+html body #chat .task:not(.fin) .step.active .sico{border-color:#4d83f5!important;border-top-color:transparent!important;box-shadow:0 0 0 4px rgba(59,130,246,.10)!important;animation:saarthiThinkSpin .85s linear infinite!important}
+html body #chat .task:not(.fin) .step.active .stitle{background:linear-gradient(90deg,var(--tx) 0%,#397cf4 48%,#9b6cf1 75%,var(--tx) 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-fill-color:transparent!important;animation:saarthiThinkShimmer 2.6s linear infinite}
+html body #chat .task:not(.fin)::after{display:block!important;position:absolute;left:0;top:0;height:2px;width:34%;content:"";background:linear-gradient(90deg,transparent,#397cf4,#9b6cf1,transparent);animation:saarthiThinkSweep 1.7s ease-in-out infinite;pointer-events:none}
+@keyframes saarthiThinkSpin{to{transform:rotate(360deg)}}
+@keyframes saarthiThinkShimmer{0%{background-position:120% 50%}100%{background-position:-120% 50%}}
+@keyframes saarthiThinkSweep{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
+@media(prefers-reduced-motion:reduce){html body.ux #app #main .hello::before,html body.ux #app #main .hello h1 .w,html body.ux #app #main #bar,html body #chat .task .thead .tspin,html body #chat .task:not(.fin) .thead .ttitle,html body #chat .task:not(.fin) .step.active .sico,html body #chat .task:not(.fin) .step.active .stitle,html body #chat .task:not(.fin)::after{animation:none!important}}
+
 </style>
 <script id="g3js">
 (()=>{
