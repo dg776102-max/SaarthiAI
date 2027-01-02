@@ -3773,9 +3773,11 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       const pluginUser = signedIn && db.users[signedIn] && plugins.enabled ? db.users[signedIn] : null;
       const connected = pluginUser ? pluginTerminal.connectedList(plugins, pluginUser.plugins, pluginUser.customPlugins) : [];
       const myDevices = signedIn ? devices.list(signedIn) : [];
-      const cloudShell = !AGENT_RUN && CLOUD_RUNNER_READY && Boolean(signedIn);
+      const cloudShell = !AGENT_RUN && CLOUD_RUNNER_READY && canUseServerRunner(signedIn);
       let power = false, refusal = null;
-      if (!AGENT_RUN && !cloudShell) refusal = [503, 'Cloud terminal is not configured yet. Pair your own computer in Plugins → Your devices and run Saarthi Connect to execute commands on your Mac or PC.'];
+      if (!AGENT_RUN && !CLOUD_RUNNER_READY) refusal = [503, 'Cloud terminal is not configured yet. Pair your own computer in Plugins → Your devices and run Saarthi Connect to execute commands on your Mac or PC.'];
+      else if (!AGENT_RUN && !signedIn) refusal = [403, 'Please sign in to use the terminal agent.'];
+      else if (!AGENT_RUN && !cloudShell) refusal = [403, 'Cloud terminal access is limited to approved accounts. You can still pair your own Mac or PC in Plugins → Your devices.'];
       else if (AGENT_RUN && AGENT_RUN_ALLOW === 'local') {
         if (!isLocalRequest(req)) refusal = [403, 'Agent Mode is configured for local-only access. The public Render website needs an explicit account allowlist.'];
       } else if (AGENT_RUN) {
