@@ -52,6 +52,9 @@ Claim one by adding your name after it. When done, tick the box and add the comm
 - [ ] Reconnect YouTube in Plugins and run one action
 - [ ] Pair your laptop (Plugins → Your devices) and ask the coder to list a folder
 - [ ] Coding: add one new `@` skill in `mentions.js` and a test for it
+- [ ] On the live site, attach a short video in the chat bar and ask what happens in it
+- [ ] Make a video in the Video editor from your own clips and note how long it takes
+- [ ] Render: delete the old `NVIDIA_MODEL_CODER` setting (the coder now ignores it)
 
 ### Claude (last)
 - Review what the two of you push and fix what breaks
