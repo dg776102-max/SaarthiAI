@@ -1668,7 +1668,7 @@ async function send(){
    if(!event)return;if(event==='[DONE]')return;
    let data;try{data=JSON.parse(event)}catch(_){return}
       if(data.status){statusText=data.status; if(elapsed)elapsed.textContent=statusText+' · '+((performance.now()-started)/1000).toFixed(1)+'s'}
-if(data.thinking){statusText='Reasoning…';if(elapsed)elapsed.textContent=statusText+' · '+((performance.now()-started)/1000).toFixed(1)+'s';if(panel)panel.thought('Saarthi is reasoning through your request…')}
+if(data.thinking){statusText='Reasoning…';if(elapsed)elapsed.textContent=statusText+' · '+((performance.now()-started)/1000).toFixed(1)+'s'}
    if(data.search&&data.search.query)showSearching(slot,String(data.search.query));
    if(data.status&&/No web results/i.test(data.status))renderSources(slot,[]);
    if(data.plan&&data.plan.length){panel=makeTaskPanel(box.querySelector('.taskslot'),started);panel.plan(data.plan);scroll()}
@@ -4225,7 +4225,6 @@ html[data-theme=dark],html[data-theme=dark] body.ux,html[data-theme=dark] body.u
  --bg:#131314!important;--side:#1b1c1d!important;--card:#1e1f20!important;--s2:#1e1f20;--s3:#2d2f31;--tx:#e3e3e3!important;--mu:#a2a7ad!important;--bd:#36383b!important;--line:#36383b!important;--ub:#2a2b2d!important;--ac:#7aa7ff!important;--acx:#06214f!important;--tone:#1f3760;--tonetx:#d3e3fd}
 html body,html body button,html body input,html body textarea,html body select,html body.ux #app #main .hello h1,html body #plg .vh h1,html body #ved h1,html body .dialog h2,html body h3{font-family:var(--gs)!important}
 html body,html body.ux,html body.ux #app,html body.ux #app #main{background:var(--bg)!important;color:var(--tx)}
-html body #sea{display:none!important}
 
 /* sidebar */
 html body.ux #app #side{background:var(--side)!important;border:0!important;padding:14px 12px!important;gap:4px}
@@ -4276,29 +4275,8 @@ html body #chat .ab,html body #chat .fb,html body #chat .gemmod,html body #chat 
 html body #chat .ab:hover,html body #chat .fb:hover,html body #chat .gemmod:hover,html body #chat .gemexp:hover{background:var(--s2)!important}
 html body #chat .exportbar button:not(.gemexp){border:1px solid var(--bd)!important;border-radius:999px!important}
 
-/* thinking and searching, ChatGPT style */
-html body #chat .task{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:4px 0 12px!important}
-html body #chat .task .thead{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;border:0!important;background:none!important;box-shadow:none!important;padding:2px 0!important;color:var(--mu)!important;font-size:15.5px!important;cursor:pointer}
-html body #chat .task .thead .ttitle,html body #chat .task .thead .ttime,html body #chat .task .thead .tspin{display:none!important}
-html body #chat .task .thead .tcaret{order:2;transition:transform .2s;font-size:17px;line-height:1}
-html body #chat .task.open .thead .tcaret{transform:rotate(90deg)}
-html body #chat .task:not(.open) .sthought,html body #chat .task:not(.open) .tsteps{display:none!important}
-html body #chat .task .sthought,html body #chat .task .tsteps{margin:8px 0 0!important;padding:0 0 0 16px!important;border:0!important;border-left:2px solid var(--bd)!important;border-radius:0!important;background:none!important;color:var(--mu);font-size:14px}
-html body #chat .task .sthlabel{display:none!important}
-html body #chat .task .sthtext{display:block!important;max-height:260px;overflow:auto;white-space:pre-wrap;background:none!important}
-html body #chat .task .step{background:none!important;border:0!important;box-shadow:none!important}
 .g3shim{background:linear-gradient(90deg,var(--mu) 35%,var(--tx) 50%,var(--mu) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-fill-color:transparent;animation:g3shim 1.6s linear infinite}
 @keyframes g3shim{from{background-position:150% 0}to{background-position:-100% 0}}
-html body #chat .srch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:none!important;border:0!important;box-shadow:none!important;padding:2px 0!important;color:var(--mu)!important;font-size:15px}
-html body #chat .srch .globe{display:none}
-html body #chat .srch::before{content:"";width:16px;height:16px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'/%3E%3C/svg%3E") center/contain no-repeat}
-html body #chat .srch:not(.done) span{background:linear-gradient(90deg,var(--mu) 35%,var(--tx) 50%,var(--mu) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:g3shim 1.6s linear infinite}
-html body #chat .srch .qtxt{border:1px solid var(--bd);border-radius:999px;padding:3px 12px;font-size:13px;animation:none!important;color:var(--mu)!important;-webkit-text-fill-color:var(--mu)}
-html body #chat .srchslot .chips{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;margin:8px 0 4px;padding-bottom:4px}
-html body #chat .srchslot .chip{flex:0 0 190px;display:flex;flex-direction:column;gap:3px;border:0!important;border-radius:16px!important;background:var(--s2)!important;padding:10px 12px!important;white-space:normal}
-html body #chat .srchslot .chip .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;font-size:13px}
-html body #chat .m.a:not(.fin) .taskslot:empty+.revslot+.srchslot:empty~.body:empty::before{content:"Thinking";background:linear-gradient(90deg,var(--mu) 35%,var(--tx) 50%,var(--mu) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:g3shim 1.6s linear infinite;font-size:15.5px}
-
 /* menus and popovers */
 html body .popmenu,html body .gemmenu,html body .toast,html body #toolsSheet .sheet{border:0!important;border-radius:20px!important;background:var(--s2)!important;box-shadow:0 4px 24px rgba(0,0,0,.18)!important}
 html body .popmenu{padding:8px!important}
@@ -4420,22 +4398,6 @@ html body.ux #app #main #bar .sendbtn:not(.stopmode):hover{filter:brightness(1.0
 html body.ux #under .try button,html body.ux #under .chiprow button{transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease,background .2s ease!important}
 html body.ux #under .try button:hover,html body.ux #under .chiprow button:hover{border-color:rgba(59,130,246,.42)!important;background:color-mix(in srgb,var(--card) 92%,#dbeafe)!important;box-shadow:0 7px 20px rgba(37,99,235,.11)!important;transform:translateY(-2px)!important}
 
-/* Live thinking elapsed timer and restored reasoning motion. */
-html body #chat .task .thead{gap:9px!important}
-html body #chat .task .thead .ttime{display:inline-flex!important;align-items:center;justify-content:center;order:2;min-width:36px;margin-left:2px;padding:2px 8px!important;border-radius:999px;background:color-mix(in srgb,#397cf4 11%,var(--card))!important;color:var(--ac)!important;font-size:12px!important;font-variant-numeric:tabular-nums;font-weight:650!important;letter-spacing:.01em}
-html body #chat .task .thead .tcaret{order:3!important}
-html body #chat .task .thead .tspin{display:inline-block!important;flex:none;width:13px;height:13px;border:2px solid color-mix(in srgb,var(--ac) 22%,transparent)!important;border-top-color:var(--ac)!important;border-radius:50%;animation:saarthiThinkSpin .8s linear infinite}
-html body #chat .task.fin .thead .tspin{display:none!important}
-html body #chat .task:not(.fin) .thead .ttitle{background:linear-gradient(90deg,var(--mu) 10%,#3478f6 48%,#9b6cf1 72%,var(--mu) 95%)!important;background-size:240% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important;animation:saarthiThinkShimmer 2.2s linear infinite!important}
-html body #chat .task:not(.fin) .step.active .sico{border-color:#4d83f5!important;border-top-color:transparent!important;box-shadow:0 0 0 4px rgba(59,130,246,.10)!important;animation:saarthiThinkSpin .85s linear infinite!important}
-html body #chat .task:not(.fin) .step.active .stitle{background:linear-gradient(90deg,var(--tx) 0%,#397cf4 48%,#9b6cf1 75%,var(--tx) 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-fill-color:transparent!important;animation:saarthiThinkShimmer 2.6s linear infinite}
-html body #chat .task:not(.fin)::after{display:block!important;position:absolute;left:0;top:0;height:2px;width:34%;content:"";background:linear-gradient(90deg,transparent,#397cf4,#9b6cf1,transparent);animation:saarthiThinkSweep 1.7s ease-in-out infinite;pointer-events:none}
-@keyframes saarthiThinkSpin{to{transform:rotate(360deg)}}
-@keyframes saarthiThinkShimmer{0%{background-position:120% 50%}100%{background-position:-120% 50%}}
-@keyframes saarthiThinkSweep{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
-@media(prefers-reduced-motion:reduce){html body.ux #app #main .hello::before,html body.ux #app #main .hello h1 .w,html body.ux #app #main #bar,html body #chat .task .thead .tspin,html body #chat .task:not(.fin) .thead .ttitle,html body #chat .task:not(.fin) .step.active .sico,html body #chat .task:not(.fin) .step.active .stitle,html body #chat .task:not(.fin)::after{animation:none!important}}
-
-
 /* Restore the animated blue-to-violet OUTER composer ring, like the earlier Gemini-inspired UI. */
 html body.ux #app #main #bar,
 html body.ux #app #main .bar#bar{
@@ -4468,32 +4430,6 @@ html body.ux #chat .work .result .body{font-size:14px;line-height:1.6}
 <script id="g3js">
 (()=>{
 'use strict';
-/* Thinking, ChatGPT style: one quiet line that says what is happening, with the details folded away. */
-const keepTask=makeTaskPanel;
-window.makeTaskPanel=function(slot,started){
- const api=keepTask(slot,started),wrap=slot.querySelector('.task');if(!wrap)return api;
- const head=wrap.querySelector('.thead'),label=document.createElement('span');head.prepend(label);
- let touched=false,searched=false;
- head.addEventListener('click',()=>{touched=true});
- const fold=()=>{if(!touched){wrap.classList.remove('open');head.setAttribute('aria-expanded','false')}};
- const paint=()=>{
-  const title=wrap.querySelector('.ttitle'),done=wrap.classList.contains('fin'),active=wrap.querySelector('.step.active .stitle');
-  const all=[...wrap.querySelectorAll('.step:not(.skipped) .stitle')].map(n=>n.textContent).join(' ');
-  searched=searched||/search|web|source/i.test(all);
-  let words;
-  if(done){const s=(title.textContent.match(/\d+/)||['1'])[0];words=/stopped/i.test(title.textContent)?'Stopped thinking':(searched?'Searched the web and thought for ':'Thought for ')+s+(s==='1'?' second':' seconds')}
-  else{const a=active?active.textContent:'';words=/search|web|source/i.test(a)?'Searching the web':/imag|draw|paint/i.test(a)?'Creating your image':/writ|answer|compos/i.test(a)?'Writing':'Thinking'}
-  if(label.textContent!==words)label.textContent=words;
-  label.classList.toggle('g3shim',!done);
- };
- new MutationObserver(paint).observe(wrap,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']});
- const plan=api.plan,restore=api.restore;
- api.plan=items=>{plan(items);fold();paint()};
- api.restore=t=>{restore(t);touched=false;fold();paint()};
- fold();paint();
- return api;
-};
-
 /* Settings: three theme previews instead of a drop-down; plain section names. */
 const select=document.getElementById('setTheme'),overlay=document.getElementById('settingsOverlay');
 if(select&&overlay){
@@ -4519,6 +4455,211 @@ window.renderSources=function(slot,results){const out=keepSources(slot,results);
 
 const hello=()=>{const p=document.querySelector('#chat .hello>p');if(p&&p.textContent!=='Where should we start?')p.textContent='Where should we start?'};
 new MutationObserver(hello).observe(document.getElementById('chat'),{childList:true,subtree:true});hello();
+})();
+</script>
+<style id="g4">
+/* Activity, ChatGPT style: quiet grey rows for each thing Saarthi actually does */
+html body #chat .task{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:2px 0 14px!important;position:static}
+html body #chat .task::after{display:none!important}
+html body #chat .task>.thead,html body #chat .task>.sthought,html body #chat .task>.tsteps{display:none!important}
+.g4{display:flex;flex-direction:column;gap:12px;color:var(--mu);font-size:15.5px;line-height:1.45}
+html body #chat .g4 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;display:flex;align-items:center;gap:11px;width:fit-content;max-width:100%;min-height:24px}
+html body #chat .g4 button:hover{color:var(--tx)}
+.g4 svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.g4 .g4caret{width:15px;height:15px;transition:transform .2s}.g4 [aria-expanded=true]>.g4caret{transform:rotate(90deg)}
+.g4 .g4row{animation:g4in .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes g4in{from{opacity:0;transform:translateY(6px)}}
+.g4 .g4sub{margin:6px 0 0 8px;padding:2px 0 2px 20px;border-left:2px solid var(--bd);font-size:13.5px;display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto;overflow-wrap:anywhere}
+.g4dot{width:13px;height:13px;border-radius:50%;background:var(--ac);animation:g4pulse 1.1s ease-in-out infinite;flex:none;margin:0 3px}
+@keyframes g4pulse{50%{transform:scale(.6);opacity:.55}}
+.g4now{display:flex;align-items:center;gap:11px;min-height:24px}
+.g4sec{font-size:12.5px;opacity:.7;font-variant-numeric:tabular-nums}
+.g4fav{display:flex;flex:none}.g4fav i{width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font:700 10px/1 var(--gs);font-style:normal;color:#fff;border:2px solid var(--bg);margin-left:-5px}.g4fav i:first-child{margin-left:0}
+html body #chat .srchslot .srch{display:none!important}
+html body #chat .taskslot:empty~.srchslot .srch{display:flex!important}
+html body #chat .m.a:not(.fin) .taskslot:empty+.revslot+.srchslot:empty~.body:empty::before{content:""!important;display:block;width:14px;height:14px;border-radius:50%;background:var(--ac)!important;animation:g4pulse 1.1s ease-in-out infinite!important}
+
+/* terminal work: the same rows, with the command and what it printed */
+html body.ux #chat .work{border:0!important;border-radius:0!important;background:none!important;padding:0!important;margin:2px 0 14px!important;box-shadow:none!important}
+html body.ux #chat .work>details>summary{color:var(--mu);font-size:15.5px;padding:0 0 10px;gap:8px;width:fit-content;max-width:100%}
+html body.ux #chat .work>details>summary b{font-weight:450}
+html body.ux #chat .work>details>summary::after{content:"›";font-size:18px;line-height:1;transition:transform .2s}
+html body.ux #chat .work>details[open]>summary::after{transform:rotate(90deg)}
+html body.ux #chat .work>details>summary .spin{display:none}
+html body.ux #chat .work:not(.over)>details>summary b{background:linear-gradient(90deg,var(--mu) 35%,var(--tx) 50%,var(--mu) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:g3shim 1.6s linear infinite}
+html body.ux #chat .work>details>summary span{margin-left:4px;max-width:100%;text-align:left;font-size:12.5px}
+html body.ux #chat .work ol{padding:0!important}
+html body.ux #chat .work li{border:0!important;margin:0!important;padding:0 0 12px!important;animation:g4in .35s both}
+html body.ux #chat .work li::before{display:none}
+html body.ux #chat .work li>p{display:flex;align-items:center;gap:11px;color:var(--mu);font-size:15px;margin:0 0 6px}
+html body.ux #chat .work li>p::before{content:">_";flex:none;width:18px;height:18px;border:1.6px solid currentColor;border-radius:5px;display:grid;place-items:center;font:700 8px/1 ui-monospace,monospace}
+html body.ux #chat .work li details{background:var(--s2);border-radius:16px;padding:4px 14px;margin:0 0 6px}
+html body.ux #chat .work li details summary{padding:7px 0;font-size:12.5px;color:var(--mu);font-weight:600}
+html body.ux #chat .work pre,html body.ux #chat .generated-source pre{background:none!important;color:var(--tx)!important;padding:0 0 10px!important;margin:0!important;border-radius:0;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto}
+html body.ux #chat .generated-source{background:var(--s2);border-radius:16px;padding:8px 14px;margin:8px 0}
+html body.ux #chat .work .result{background:none!important;border:0!important;padding:0!important;margin:0!important}
+html body.ux #chat .work .result .body{font-size:16px!important;line-height:1.75}
+
+/* the greeting gradient is painted once, by the words (painting it twice garbled the text) */
+html body.ux #app #main .hello h1,html body.ux.coding #app #main .hello h1{background:none!important;animation:none!important}
+html body.ux #app #main .hello h1 .w,html body.ux.coding #app #main .hello h1 .w{background-image:linear-gradient(100deg,#1558d6,#579bff 45%,#8b5cf6 70%,#2563eb)!important;background-size:260% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important;filter:none!important;text-shadow:none!important}
+/* chat does these directly, so they are no longer places in the sidebar */
+html body #app #side #workspaceBtn,html body #app #side button.g4gone{display:none!important}
+html body.coding #app #callBtn,html body.coding #app #side button.g4call,html body.coding #ved{display:none!important}
+.g4video{width:min(100%,520px);max-height:60vh;border-radius:22px;background:#000;display:block;margin:6px 0;animation:g4in .5s both}
+.g4act{background:var(--s2);border-radius:20px;padding:14px 16px;margin:10px 0;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;animation:g4in .4s both}
+.g4act span{flex:1 1 220px;overflow-wrap:anywhere;font-size:14.5px}
+html body #chat .g4act button{border:0;border-radius:999px;background:var(--tone);color:var(--tonetx);font-weight:600;padding:10px 20px;cursor:pointer}
+html body #chat .m.a .who::before{transition:transform .3s}
+html body #chat .m.a:not(.fin) .who::before{animation:g4spin 2.4s linear infinite!important;display:inline-block}
+@keyframes g4spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.g4 *,.g4act,.g4video{animation:none!important}}
+</style>
+<script id="g4js">
+(()=>{
+'use strict';
+const E=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
+const SVG={globe:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',play:'M4 6h16v12H4zM10 9l5 3-5 3z',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',memory:'M4 5h16v11H9l-5 4z',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',film:'M4 5h16v14H4zM8 5v14M16 5v14M4 10h4M16 10h4M4 15h4M16 15h4',spark:'M12 3c.6 4.8 4.2 8.4 9 9-4.8.6-8.4 4.2-9 9-.6-4.8-4.2-8.4-9-9 4.8-.6 8.4-4.2 9-9z',caret:'M9 6l6 6-6 6'};
+const svg=(name,cls)=>{const n=document.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('aria-hidden','true');if(cls)n.setAttribute('class',cls);const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',SVG[name]||SVG.spark);n.append(p);return n};
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+/* id -> [icon, while running, when finished] */
+const WORDS={web:['globe','Searching the web',n=>n?'Searched '+plural(n,'website'):'Searched the web'],youtube:['play','Searching YouTube',n=>n?'Searched YouTube · '+plural(n,'video'):'Searched YouTube'],watch:['play','Watching the videos',n=>n?'Watched '+plural(n,'video'):'Read the videos'],links:['link','Opening the link',n=>n?'Read '+plural(n,'page'):'Read the link'],memory:['memory','Looking through past chats',()=>'Checked past chats'],images:['image','Finding pictures',n=>n?'Found '+plural(n,'picture'):'Looked for pictures'],enhance:['spark','Improving your image idea',()=>'Improved the image prompt'],paint:['image','Creating your image',()=>'Created your image'],edit:['film','Editing your video',()=>'Edited your video'],upload:['film','Reading your clips',n=>'Read '+plural(n||1,'clip')],workspace:['spark','Opening your business records',()=>'Checked your business records']};
+const QUIET=new Set(['think','personalize','write']);
+const inner=makeTaskPanel===window.makeTaskPanel?makeTaskPanel:window.makeTaskPanel;
+window.makeTaskPanel=function(slot,started){
+ const api=inner(slot,started),wrap=slot.querySelector('.task');if(!wrap)return api;
+ const view=E('div','g4'),head=E('button'),rows=E('div','g4'),now=E('div','g4now');head.type='button';
+ const label=E('span'),caret=svg('caret','g4caret');head.append(label,caret);now.append(E('span','g4dot'),E('span','g3shim','Thinking'),E('span','g4sec'));
+ view.append(head,rows,now);wrap.append(view);
+ let open=true,restored=false;const subs=new Set();
+ head.onclick=()=>{open=!open;paint()};
+ const icon=(id,n)=>{
+  const chips=id==='web'?[...(wrap.closest('.m')||wrap).querySelectorAll('.srchslot .chip b')].slice(0,3):[];
+  if(!chips.length)return svg((WORDS[id]||['spark'])[0]);
+  const box=E('span','g4fav');chips.forEach(c=>{const name=c.textContent.replace(/^www\./,''),i=E('i','',name.charAt(0).toUpperCase());i.style.background='hsl('+([...name].reduce((a,ch)=>a+ch.charCodeAt(0),0)*37%360)+' 55% 46%)';box.append(i)});return box;
+ };
+ let last='';
+ function paint(){
+  const done=wrap.classList.contains('fin');
+  const steps=[...wrap.querySelectorAll('.tsteps>li.step')].map(li=>({id:li.dataset.id,state:['active','done','error','skipped','pending'].find(s=>li.classList.contains(s))||'pending',title:(li.querySelector('.stitle')||{}).textContent||'',detail:(li.querySelector('.sdetail')||{}).textContent||'',items:[...li.querySelectorAll('.sitems li')].map(x=>x.textContent)}));
+  const shown=steps.filter(s=>!QUIET.has(s.id)&&(s.state==='active'||s.state==='done'||s.state==='error')&&!(s.id==='images'&&s.state==='done'&&!s.items.length));
+  const thought=(wrap.querySelector('.sthtext')||{}).textContent||'';
+  const secs=done?Number(((wrap.querySelector('.ttitle')||{}).textContent.match(/\d+/)||[1])[0]):Math.max(0,Math.floor((performance.now()-started)/1000));
+  const time=secs>=60?Math.floor(secs/60)+'m '+(secs%60)+'s':secs+'s';
+  const stopped=/stopped/i.test((wrap.querySelector('.ttitle')||{}).textContent||'');
+  head.style.display=done?'':'none';
+  label.textContent=stopped?'Stopped':(shown.length?'Worked for ':'Thought for ')+time;
+  head.setAttribute('aria-expanded',String(shown.length?open:!open));
+  now.style.display=!done&&!shown.some(s=>s.state==='active')?'':'none';
+  now.lastChild.textContent=secs>1?time:'';
+  const showRows=!done||(shown.length?open:!open);
+  rows.style.display=showRows?'':'none';
+  const sig=JSON.stringify([done,showRows,shown,shown.length?'':thought.slice(0,200),[...subs],(wrap.closest('.m')||wrap).querySelectorAll('.srchslot .chip').length]);
+  if(sig===last)return;last=sig;
+  const list=shown.map(s=>{
+   const w=WORDS[s.id],running=s.state==='active'&&!done,n=s.items.length;
+   const words=s.state==='error'?(s.title+' did not work'):w?(running?w[1]:w[2](n)):s.title;
+   const box=E('div','g4row'),b=E('button');b.type='button';const t=E('span',running?'g3shim':'',words);b.append(icon(s.id,n),t);box.append(b);
+   const more=[s.detail,...s.items].filter(Boolean);
+   if(more.length){b.setAttribute('aria-expanded',String(subs.has(s.id)));b.onclick=()=>{subs.has(s.id)?subs.delete(s.id):subs.add(s.id);paint()};if(subs.has(s.id)){const sub=E('div','g4sub');more.forEach(x=>sub.append(E('div','',x)));box.append(sub)}}
+   return box;
+  });
+  if(!shown.length&&thought){const sub=E('div','g4sub',thought);sub.style.whiteSpace='pre-wrap';list.push(sub)}
+  rows.replaceChildren(...list);
+ }
+ new MutationObserver(paint).observe(wrap.querySelector('.tsteps'),{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']});
+ new MutationObserver(paint).observe(wrap,{attributes:true,attributeFilter:['class']});
+ const timer=setInterval(()=>{if(wrap.classList.contains('fin')){clearInterval(timer);paint();return}if(wrap.isConnected)paint()},250);
+ const restore=api.restore;api.restore=t=>{restored=true;open=true;restore(t);paint()};
+ paint();return api;
+};
+
+/* The sidebar keeps places you visit. Things Saarthi can do for you happen in the chat. */
+const tidy=()=>document.querySelectorAll('#side .nav button').forEach(b=>{const t=b.textContent.trim();if(t==='Video editor')b.classList.add('g4gone');if(t==='Voice call')b.classList.add('g4call')});
+
+const codingNow=()=>document.body.classList.contains('coding');
+const member=()=>{try{return Boolean(token)&&!isGuest}catch(_){return false}};
+function turn(text,ready){
+ q.value='';q.style.height='auto';atts=[];renderTray();
+ const hello=chat.querySelector('.hello');if(hello)hello.remove();
+ if(!cur.msgs.length){cur.title=(text||'Video edit').slice(0,55);if(!chats.some(c=>c.id===cur.id))chats.unshift(cur)}
+ cur.msgs.push({role:'user',text});bubble('user',text,undefined,{idx:cur.msgs.length-1,files:ready.map(a=>({name:a.name,kind:a.kind,thumb:a.thumb}))});
+ const msg={role:'assistant',text:'',model:'Saarthi'};cur.msgs.push(msg);
+ const box=bubble('assistant','','Saarthi',{pending:true});box._msg=msg;const body=box.querySelector('.body');body.textContent='';const el0=box.querySelector('.elapsed');if(el0)el0.textContent='';
+ const panel=makeTaskPanel(box.querySelector('.taskslot'),performance.now());
+ return{box,body,msg,panel};
+}
+function end(t,text,failed){t.msg.text=text;t.panel.finish(failed);t.msg.task=t.panel.snapshot();finishBubble(t.box);busy=false;setSendMode(false);scroll();persistChat()}
+const auth=()=>({Authorization:'Bearer '+token});
+const say=(t,text)=>{const p=E('p','',text);t.body.append(p);scroll()};
+
+/* Video editing happens right in the chat: attach the clips, say what you want. */
+const isVideo=a=>a.file&&(/^video\//.test(a.file.type)||/\.(mp4|mov|webm|mkv|avi|m4v|3gp|flv|wmv|mpg|mpeg)$/i.test(a.name));
+const EDIT=/\b(?:edit|cut|trim|join|merge|combine|caption|subtitle|add|put|remove|mute|speed|slow|crop|rotate|resize|zoom|filter|transition|music|vertical|short|reel|cinematic|compress|convert|make (?:it|this|a)|title)\b/i;
+async function editVideo(text,ready){
+ const media=ready.filter(a=>a.file&&(isVideo(a)||/^(image|audio)\//.test(a.file.type)));
+ const t=turn(text,ready);busy=true;setSendMode(true);
+ t.panel.plan([{id:'upload',title:'Reading your clips'},{id:'edit',title:'Editing your video'}]);
+ try{
+  t.panel.step({id:'upload',state:'active'});const ids=[];
+  for(const a of media){const r=await fetch('/api/video/file?name='+encodeURIComponent(a.name),{method:'POST',headers:{...auth(),'Content-Type':'application/octet-stream'},body:a.file}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'The upload did not work.');ids.push(d.id)}
+  t.panel.step({id:'upload',state:'done',items:media.map(a=>a.name)});t.panel.step({id:'edit',state:'active'});
+  const r=await fetch('/api/video/edit',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({files:ids,instruction:text})}),d=await r.json();
+  if(!r.ok)throw new Error(d.error||'The edit could not start.');
+  let j,misses=0;
+  for(;;){await new Promise(ok=>setTimeout(ok,2500));
+   try{const s=await fetch('/api/video/job/'+d.job,{headers:auth()});j=await s.json();if(!s.ok)throw new Error(j.error||'That video is no longer here.');misses=0}catch(e){if(++misses>15)throw e;continue}
+   if(j.status==='failed')throw new Error(j.note);if(j.status==='done')break;t.panel.step({id:'edit',state:'active',detail:j.note});
+  }
+  t.panel.step({id:'edit',state:'done',detail:j.warning||''});
+  const v=E('video','g4video');v.controls=true;v.playsInline=true;v.src=j.url;t.body.append(v);
+  const a=E('a','','Save video');a.href=j.url;a.download='saarthi-video.mp4';t.body.append(a);
+  if(j.credit)say(t,j.credit+' (keep this credit when you share the video)');
+  const words='Your video is ready. [Save video]('+j.url+') (the link works for about an hour).';
+  end(t,words);
+ }catch(e){t.panel.step({id:'edit',state:'error',detail:e.message});say(t,e.message);end(t,'I could not edit that video: '+e.message,true)}
+}
+
+/* Business workspace, from the chat: Saarthi proposes, you tap to apply. */
+const BIZ=/@business\b|\b(?:add|create|record|log|book|schedule|make|send|save|list|show)\b[^.?!\n]{0,60}\b(?:bookings?|appointments?|invoices?|quotation|quote for|sales leads?|new lead|follow[- ]?ups?|customer orders?|marketing campaigns?|handoffs?|business reminders?|FAQs?)\b/i;
+const NOTBIZ=/\b(?:code|html|css|python|javascript|website|web page|app|script|database|api|function)\b|^\s*(?:how|what|why|explain|kya|kaise)\b/i;
+async function business(text,ready){
+ const t=turn(text,ready);busy=true;setSendMode(true);
+ t.panel.plan([{id:'workspace',title:'Opening your business records'}]);t.panel.step({id:'workspace',state:'active'});
+ try{
+  const r=await api('/api/workspace/assistant',{method:'POST',body:JSON.stringify({request:text.replace(/@business\b/i,'').trim()||text,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone})});
+  t.panel.step({id:'workspace',state:'done'});say(t,r.reply||'Here is what I can do.');
+  (r.actions||[]).forEach(a=>{
+   const what=a.type==='add'?'Add to '+a.tab+': '+Object.values(a.record).filter(Boolean).join(', '):a.type==='send'?'Send with '+a.plugin+(a.to?' to '+a.to:'')+': '+(a.subject?a.subject+'. ':'')+a.message:'Run '+(a.pluginName||a.plugin)+': '+a.message;
+   const card=E('div','g4act'),label=E('span','',what.slice(0,600)),go=E('button','',a.type==='add'?'Add':a.type==='send'?'Send':'Run');go.type='button';card.append(label,go);t.body.append(card);
+   go.onclick=async()=>{go.disabled=true;try{
+     if(a.type==='add'){const w=(await api('/api/workspace')).workspace||{};(w[a.tab]=w[a.tab]||[]).push(a.record);await api('/api/workspace',{method:'POST',body:JSON.stringify({workspace:w})})}
+     else if(a.type==='send')await api('/api/workspace/send',{method:'POST',body:JSON.stringify({id:a.plugin,to:a.to,subject:a.subject,message:a.message})});
+     else await api('/api/workspace/plugins/custom/run',{method:'POST',body:JSON.stringify({id:a.plugin,message:a.message})});
+     go.textContent=a.type==='add'?'Added':'Done';
+    }catch(e){go.disabled=false;label.textContent=e.message}};
+  });
+  end(t,(r.reply||'')+((r.actions||[]).length?'\n\n(Proposed business actions were shown for approval.)':''));
+ }catch(e){t.panel.step({id:'workspace',state:'error'});say(t,e.message);end(t,e.message,true)}
+}
+
+/* added after the page's own routing is in place */
+const install=()=>{
+ tidy();
+ const intent=window.__agentIntent,run=window.__agentRun;let mine=null;
+ window.__agentIntent=(text,ready,...rest)=>{
+  mine=null;const files=ready||[];
+  if(!busy&&!codingNow()&&files.some(isVideo)&&(EDIT.test(text)||/@video-editor\b/i.test(text))){if(!member()){window.__signIn&&window.__signIn(false);mine=()=>{};return true}mine=()=>editVideo(text,files);return true}
+  if(!busy&&!codingNow()&&!files.length&&member()&&BIZ.test(text)&&!NOTBIZ.test(text)){mine=()=>business(text,files);return true}
+  if(codingNow()&&/^\s*@video-editor\b/i.test(text))return false;
+  return intent?intent(text,ready,...rest):false;
+ };
+ window.__agentRun=(...args)=>{if(mine){const go=mine;mine=null;return go()}return run&&run(...args)};
+};
+if(document.readyState==='complete')setTimeout(install,60);else addEventListener('load',()=>setTimeout(install,60));
+/* no voice call or video editing in Coding */
+const editor=window.__videoEditor;if(editor)window.__videoEditor=words=>{if(!codingNow())editor(words)};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#callBtn,#vx-call,.g4call');if(b&&codingNow()){e.preventDefault();e.stopImmediatePropagation()}},true);
 })();
 </script>
 </body></html>
