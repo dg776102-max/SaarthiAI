@@ -3878,7 +3878,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       const MAX_STEPS = myDevices.length ? 60 : 25, DEADLINE = Date.now() + (myDevices.length ? 30 : 12) * 60000;
       const sendFiles = () => files.map(f => ({ name: f.name, size: f.size, mime: f.mime, b64: f.b64 }));
       // "$ ls -la" (or "run ls -la in the terminal") runs exactly that command, without asking a model first.
-      const cloudPrefix = /^(?:cloud|server)(?:\\s+terminal)?\\s*:\\s*/i;
+      const cloudPrefix = /^(?:cloud|server)(?:\s+terminal)?\s*:\s*/i;
       const explicitCloud = cloudPrefix.test(task);
       const typed = explicitCloud ? task.replace(cloudPrefix, '').trim().slice(0, 4000) : typedCommand(task);
       try {
