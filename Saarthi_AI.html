@@ -1668,7 +1668,7 @@ async function send(){
    if(!event)return;if(event==='[DONE]')return;
    let data;try{data=JSON.parse(event)}catch(_){return}
       if(data.status){statusText=data.status; if(elapsed)elapsed.textContent=statusText+' · '+((performance.now()-started)/1000).toFixed(1)+'s'}
-if(data.thinking){statusText='Reasoning…';if(elapsed)elapsed.textContent=statusText+' · '+((performance.now()-started)/1000).toFixed(1)+'s'}
+if(data.thinking){statusText='Reasoning…';if(elapsed)elapsed.textContent=statusText+' · '+((performance.now()-started)/1000).toFixed(1)+'s';if(panel)panel.thought('Saarthi is reasoning through your request…')}
    if(data.search&&data.search.query)showSearching(slot,String(data.search.query));
    if(data.status&&/No web results/i.test(data.status))renderSources(slot,[]);
    if(data.plan&&data.plan.length){panel=makeTaskPanel(box.querySelector('.taskslot'),started);panel.plan(data.plan);scroll()}
