@@ -32,3 +32,25 @@ test('blocks common secret and destructive command access', () => {
   assert.ok(agent.blocked('cat .env'));
   assert.ok(agent.blocked('sudo rm -rf /'));
 });
+
+
+test('plain terminal commands route to one online desktop with explicit device approval', () => {
+  const result = agent.deviceRunCommand('ls -la', [{ id: 'd1', name: 'My Mac', platform: 'macOS', online: true }]);
+  assert.equal(result.ok, true);
+  assert.equal(result.command, 'device run "ls -la" on="My Mac"');
+});
+
+test('mobile companions are not treated as arbitrary shell terminals', () => {
+  const result = agent.deviceRunCommand('pwd', [{ id: 'd1', name: 'My iPhone', platform: 'iOS', online: true }]);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /mobile companions cannot run arbitrary terminal commands/);
+});
+
+test('terminal routing does not guess between multiple online desktops', () => {
+  const result = agent.deviceRunCommand('pwd', [
+    { id: 'd1', name: 'Mac', platform: 'macOS', online: true },
+    { id: 'd2', name: 'PC', platform: 'Windows', online: true }
+  ]);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /More than one desktop is online/);
+});
