@@ -187,7 +187,7 @@ const NVIDIA_DEFAULTS = {
   deep: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-3-12b-it', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
   // Coder: GLM-5.3 Flash first, Laguna XS 2.1 as backup; Gemini Flash-Lite after those when GEMINI_API_KEY is set.
   // (z-ai/glm-5.3 itself was retired by NVIDIA on 2026-10-28 and answers HTTP 410.)
-  coder: ['poolside/laguna-xs-2.1', 'z-ai/glm-5.3-flash'],
+  coder: ['z-ai/glm-5.3-flash', 'poolside/laguna-xs-2.1'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'google/gemma-3-12b-it', 'google/gemma-4-31b-it']
 };
 // Live model check: ask NVIDIA which models this key can use right now and keep only those (cached 20 min).
@@ -3686,7 +3686,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
         for (const m of (await nvidiaPick(NVIDIA_DEFAULTS.coder)).slice(0, 3)) {
           if (gone.signal.aborted) return '';
           try {
-            const r = await fetch(`${NVIDIA_API_BASE_URL}/chat/completions`, { method: 'POST', headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: m, messages, max_tokens: maxTokens, temperature: 0.2, stream: false }), signal: AbortSignal.any([gone.signal, AbortSignal.timeout(90000)]) });
+            const r = await fetch(`${NVIDIA_API_BASE_URL}/chat/completions`, { method: 'POST', headers: { Authorization: 'Bearer ' + NVIDIA_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: m, messages, max_tokens: maxTokens, temperature: 0.2, stream: false }), signal: AbortSignal.any([gone.signal, AbortSignal.timeout(60000)]) });
             if (!r.ok) { lastErr = new Error('HTTP ' + r.status); continue; }
             const j = await r.json();
             const t = String(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '');
