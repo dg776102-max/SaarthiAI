@@ -1158,9 +1158,7 @@ function sbxDoc(kind,code){
  if(kind==='html'){
   if(/<head[^>]*>/i.test(code))return code.replace(/<head[^>]*>/i,m=>m+SBX_HOOK);
   if(/<html[^>]*>/i.test(code))return code.replace(/<html[^>]*>/i,m=>m+'<head>'+SBX_HOOK+'</head>');
-  return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}</style></head><body>'+code+'
-
-</body></html>';
+  return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}</style></head><body>'+code+'</body></html>';
  }
  if(kind==='js'){const useCv=/canvas|getElementById\(\s*['"]c['"]\s*\)/i.test(code);return '<!doctype html><html><head>'+base+SBX_HOOK+'<style>body{margin:8px;font-family:system-ui,sans-serif}canvas{max-width:100%;background:#fff}</style></head><body>'+(useCv?'<canvas id="c" width="640" height="360"></canvas>':'')+'<div id="out"></div><script>\ntry{\n'+safe+'\n}catch(e){console.error(e&&e.stack||e)}\n<\/script></body></html>'}
  const py=JSON.stringify(String(code)).replace(/</g,'\\u003c');
