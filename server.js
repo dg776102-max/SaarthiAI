@@ -335,6 +335,11 @@ const AGENT_RUN_ALLOW = String(process.env.AGENT_RUN_ALLOW || 'local').toLowerCa
 // Owner accounts whose terminal agent may also use the internet and install pip / npm packages.
 const AGENT_POWER_USERS = String(process.env.AGENT_POWER_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const AGENT_RUN_USERS = String(process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+const CLOUD_RUNNER_USERS = String(process.env.SAARTHI_CLOUD_RUNNER_USERS || process.env.AGENT_RUN_USERS || '').split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+function canUseCloudRunner(email) {
+  const who = String(email || '').trim().toLowerCase();
+  return Boolean(who && db.users && db.users[who] && CLOUD_RUNNER_USERS.length && CLOUD_RUNNER_USERS.includes(who));
+}
 const CLOUD_RUNNER_URL = String(process.env.SAARTHI_CLOUD_RUNNER_URL || '').trim().replace(/\/+$/, '');
 const CLOUD_RUNNER_KEYS = crypto.generateKeyPairSync('ed25519');
 const CLOUD_RUNNER_PRIVATE_KEY = CLOUD_RUNNER_KEYS.privateKey;
@@ -3773,7 +3778,7 @@ Records: ${JSON.stringify(records).slice(0, 14000)}`;
       const pluginUser = signedIn && db.users[signedIn] && plugins.enabled ? db.users[signedIn] : null;
       const connected = pluginUser ? pluginTerminal.connectedList(plugins, pluginUser.plugins, pluginUser.customPlugins) : [];
       const myDevices = signedIn ? devices.list(signedIn) : [];
-      const cloudShell = !AGENT_RUN && CLOUD_RUNNER_READY && canUseServerRunner(signedIn);
+      const cloudShell = !AGENT_RUN && CLOUD_RUNNER_READY && canUseCloudRunner(signedIn);
       let power = false, refusal = null;
       if (!AGENT_RUN && !CLOUD_RUNNER_READY) refusal = [503, 'Cloud terminal is not configured yet. Pair your own computer in Plugins → Your devices and run Saarthi Connect to execute commands on your Mac or PC.'];
       else if (!AGENT_RUN && !signedIn) refusal = [403, 'Please sign in to use the terminal agent.'];
