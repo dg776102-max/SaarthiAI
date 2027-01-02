@@ -2466,7 +2466,6 @@ async function handleChat(req, res, body) {
     let buffer = AI_STYLE === 'ollama' && ollamaStreamState ? ollamaStreamState.buffer : '';
     let finished = false;
     let announcedThinking = false;
-    let thoughtChars = 0;
     let streamAtEnd = Boolean(AI_STYLE === 'ollama' && ollamaStreamState && ollamaStreamState.done);
     const processStreamLine = rawLine => {
       const line = String(rawLine || '').trim();
